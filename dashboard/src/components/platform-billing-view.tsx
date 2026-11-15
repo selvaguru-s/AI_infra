@@ -6,6 +6,7 @@ import { grantCredit, saveOrgPricing, savePlatformSettings, type PlatformSetting
 import { money } from "@/components/billing-view";
 import { Dialog } from "@/components/dialog";
 import { FlashAlert, type Flash } from "@/components/notice";
+import { PageHeader } from "@/components/page-header";
 
 export type OrgRow = { org_id: string; org_name: string; markup_pct: number | null; byok_fee_pct: number | null; enforced: boolean | null; balance_micro: number };
 
@@ -30,10 +31,7 @@ export function PlatformBillingView({ settings, orgs }: { settings: PlatformSett
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">Platform pricing</h1>
-        <p className="text-sm text-muted">Operator settings. They apply to every organization unless it has its own override.</p>
-      </div>
+      <PageHeader title="Platform pricing" description="Operator settings. They apply to every organization unless it has its own override." />
       <FlashAlert flash={flash} />
       <Card>
         <Card.Header><Card.Title>Defaults</Card.Title></Card.Header>

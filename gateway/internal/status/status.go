@@ -245,7 +245,21 @@ func Compute(ctx context.Context, src Source, cfg Config, now time.Time) (Snapsh
 		return snap, err
 	}
 	snap.Incidents = buildIncidents(mins, cfg, now)
+	snap.ensureLists()
 	return snap, nil
+}
+
+// ensureLists makes the public JSON always carry arrays: a nil slice would serialize as null and break clients that call .map on it.
+func (s *Snapshot) ensureLists() {
+	if s.Providers == nil {
+		s.Providers = []ProviderStatus{}
+	}
+	if s.Models == nil {
+		s.Models = []ModelStatus{}
+	}
+	if s.Incidents == nil {
+		s.Incidents = []Incident{}
+	}
 }
 
 // A provider outage that failover hides from users makes the PAGE degraded, not an outage of the service: the overall

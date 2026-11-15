@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Button, Card, Chip, Input, Label, ListBox, Select, Table, TextField } from "@heroui/react";
 import { changeRole, inviteMember, removeMember, revokeInvite } from "@/app/(app)/actions";
 import { FlashAlert, type Flash } from "@/components/notice";
+import { PageHeader } from "@/components/page-header";
 import { assignableRoles, canManageMember, isRole, ROLE_BLURB, ROLE_LABEL, ROLES, type Role } from "@/lib/roles";
 
 export type Member = { user_id: string; email: string; role: string; created_at: string };
@@ -41,7 +42,7 @@ export function MembersView({ orgId, myId, myRole, members, invites }: { orgId: 
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Members</h1>
+      <PageHeader title="Members" />
       <FlashAlert flash={flash} />
 
       {canManage ? (

@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { Card, Chip } from "@heroui/react";
+import { Card, Chip, ProgressCircle } from "@heroui/react";
+import { PageHeader } from "@/components/page-header";
+import { StatCard } from "@/components/stat-card";
 import { can, ROLE_BLURB, ROLE_LABEL, type Role } from "@/lib/roles";
 
 type Step = { id: string; title: string; help: string; done: boolean; href: string; cta: string };
+
+const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1); // keeps acronyms: "Create an API key" -> "create an API key"
 
 /** The setup steps THIS role can actually do, in order. */
 function stepsFor(role: Role, p: { projects: number; keys: number; used: boolean; credit: boolean }): Step[] {
@@ -30,37 +34,45 @@ export function OverviewView({ orgName, email, role, projects, members, keys, us
   const todo = steps.filter((s) => !s.done);
   const next = todo[0];
   const doneCount = steps.length - todo.length;
+  const pct = steps.length ? Math.round((doneCount / steps.length) * 100) : 0;
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold">{orgName}</h1>
-        <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
-          Signed in as {email} <Chip size="sm" color="accent">{ROLE_LABEL[role]}</Chip>
-        </p>
-        <p className="mt-1 text-sm text-muted">{ROLE_BLURB[role]}</p>
-      </div>
+      <PageHeader
+        title={orgName}
+        description={<>Signed in as {email} <Chip size="sm" color="accent" className="ml-1 align-middle">{ROLE_LABEL[role]}</Chip><span className="mt-1 block">{ROLE_BLURB[role]}</span></>}
+      />
 
       {steps.length > 0 && (
-        <Card>
-          <Card.Header>
-            <Card.Title>{todo.length === 0 ? "You're all set" : "Get started"}</Card.Title>
-            <Card.Description>
-              {todo.length === 0 ? "Every setup step is done." : `${doneCount} of ${steps.length} steps done. Next: ${next.title.toLowerCase()}.`}
-            </Card.Description>
+        <Card className="rounded-[var(--radius-panel)]">
+          <Card.Header className="flex-row items-center gap-4">
+            <div className="relative shrink-0">
+              <ProgressCircle aria-label="Setup progress" value={pct} size="lg" color="accent">
+                <ProgressCircle.Track><ProgressCircle.TrackCircle /><ProgressCircle.FillCircle /></ProgressCircle.Track>
+              </ProgressCircle>
+              <span aria-hidden className="absolute inset-0 flex items-center justify-center text-xs font-semibold">{doneCount}/{steps.length}</span>
+            </div>
+            <div className="min-w-0">
+              <Card.Title>{todo.length === 0 ? "You're all set" : "Get started"}</Card.Title>
+              <Card.Description>
+                {todo.length === 0 ? "Every setup step is done." : `${doneCount} of ${steps.length} steps done. Next: ${lowerFirst(next.title)}.`}
+              </Card.Description>
+            </div>
           </Card.Header>
           <Card.Content>
-            <ol className="flex flex-col gap-3" aria-label="Setup steps">
+            <ol className="flex flex-col gap-2" aria-label="Setup steps">
               {steps.map((s, i) => {
                 const isNext = s === next;
                 return (
-                  <li key={s.id} data-testid={`step-${s.id}`} data-done={s.done} className={`flex items-start gap-3 rounded-lg p-3 ${isNext ? "bg-accent/10" : ""}`}>
-                    <span aria-hidden className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium ${s.done ? "bg-success text-success-foreground" : "border border-border text-muted"}`}>{s.done ? "✓" : i + 1}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className={`text-sm font-medium ${s.done ? "text-muted line-through" : ""}`}>{s.title}<span className="sr-only">{s.done ? " (done)" : ""}</span></div>
-                      {!s.done && <p className="mt-0.5 text-sm text-muted">{s.help}</p>}
+                  <li key={s.id} data-testid={`step-${s.id}`} data-done={s.done} className={`flex flex-col gap-2 rounded-xl p-3 sm:flex-row sm:items-start sm:gap-3 ${isNext ? "bg-accent/12" : ""}`}>
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <span aria-hidden className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium ${s.done ? "bg-success text-success-foreground" : "border border-border text-muted"}`}>{s.done ? "✓" : i + 1}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className={`text-sm font-medium ${s.done ? "text-muted line-through" : ""}`}>{s.title}<span className="sr-only">{s.done ? " (done)" : ""}</span></div>
+                        {!s.done && <p className="mt-0.5 text-sm text-muted">{s.help}</p>}
+                      </div>
                     </div>
-                    {!s.done && <Link href={s.href} className={`shrink-0 text-sm ${isNext ? "font-medium text-accent" : "text-muted"} hover:underline`}>{s.cta} →</Link>}
+                    {!s.done && <Link href={s.href} className={`ml-9 shrink-0 text-sm sm:ml-0 ${isNext ? "font-medium text-accent" : "text-muted"} hover:underline`}>{s.cta} →</Link>}
                   </li>
                 );
               })}
@@ -72,22 +84,9 @@ export function OverviewView({ orgName, email, role, projects, members, keys, us
       {steps.length === 0 && <p className="text-sm text-muted">Nothing to set up for your role. Use the menu to look around.</p>}
 
       <div className="grid gap-4 sm:grid-cols-3">
-        {can(role, "projects.view") && (
-          <Card>
-            <Card.Header><Card.Description>Projects</Card.Description><Card.Title>{projects}</Card.Title></Card.Header>
-            <Card.Content><Link href="/projects" className="text-sm text-accent hover:underline">Manage projects</Link></Card.Content>
-          </Card>
-        )}
-        <Card>
-          <Card.Header><Card.Description>Members</Card.Description><Card.Title>{members}</Card.Title></Card.Header>
-          <Card.Content><Link href="/members" className="text-sm text-accent hover:underline">View members and roles</Link></Card.Content>
-        </Card>
-        {can(role, "billing.view") && (
-          <Card>
-            <Card.Header><Card.Description>Credit balance</Card.Description><Card.Title>${(balanceMicro / 1e6).toFixed(2)}</Card.Title></Card.Header>
-            <Card.Content><Link href="/billing" className="text-sm text-accent hover:underline">Billing</Link></Card.Content>
-          </Card>
-        )}
+        {can(role, "projects.view") && <StatCard label="Projects" value={projects} href="/projects" linkText="Manage projects" />}
+        <StatCard label="Members" value={members} href="/members" linkText="View members and roles" />
+        {can(role, "billing.view") && <StatCard label="Credit balance" value={`$${(balanceMicro / 1e6).toFixed(2)}`} href="/billing" linkText="Billing" tone={balanceMicro > 0 ? "good" : undefined} />}
       </div>
     </div>
   );

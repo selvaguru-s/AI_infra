@@ -1,2 +1,122 @@
 @import "tailwindcss";
 @import "@heroui/styles";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/dm-sans";
+
+/*
+ * Theme. HeroUI declares its defaults inside `@layer base`; everything below is unlayered, so it wins without !important.
+ * Structure: shared shape/type -> light -> dark -> accent choices (data-accent on <html>) -> motion.
+ */
+
+/* ---------- shared: type and shape ---------- */
+:root,
+:host {
+  --font-sans: "DM Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --default-font-family: var(--font-sans);
+  --font-display: "Bricolage Grotesque Variable", var(--font-sans);
+  --font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  --default-mono-font-family: var(--font-mono);
+
+  /* hierarchical radius: controls 10px, cards 16px, hero panels 24px */
+  --radius: 0.625rem;
+  --field-radius: 0.625rem;
+  --radius-card: 1rem;
+  --radius-panel: 1.5rem;
+
+  --field-border-width: 1px;
+  --ink: #1b1a3a;
+
+  /* meaning colors (same in both themes unless overridden below) */
+  --success: #12b981;
+  --success-foreground: var(--ink);
+  --warning: #ffb020;
+  --warning-foreground: var(--ink);
+  --info: #2b9bff;
+  --tint-build: #7c5cff;   /* nav group hues: where you are */
+  --tint-monitor: #2b9bff;
+  --tint-account: #12b981;
+}
+
+/* ---------- light ---------- */
+:root,
+.light,
+[data-theme="light"] {
+  --background: #fff8f4;
+  --foreground: var(--ink);
+  --surface: #ffffff;
+  --surface-secondary: #fdf1ea;
+  --surface-tertiary: #f8e7de;
+  --overlay: #ffffff;
+  --muted: #5e5c80;
+  --default: #f4ece6;
+  --default-foreground: var(--ink);
+  --border: #eadfd7;
+  --separator: #f0e6df;
+  --field-background: #ffffff;
+  --field-border: #e0d4cb;
+  --danger: #c62a40;
+  --danger-foreground: #ffffff;
+  --shadow-card: 0 1px 2px rgb(27 26 58 / 0.04), 0 8px 24px -12px rgb(27 26 58 / 0.12);
+}
+
+/* ---------- dark ---------- */
+.dark,
+[data-theme="dark"] {
+  --background: #12112a;
+  --foreground: #edebff;
+  --surface: #1c1b3d;
+  --surface-secondary: #262552;
+  --surface-tertiary: #2f2e63;
+  --overlay: #232250;
+  --muted: #a9a8cc;
+  --default: #262552;
+  --default-foreground: #edebff;
+  --border: rgb(255 255 255 / 0.1);
+  --separator: rgb(255 255 255 / 0.07);
+  --field-background: #1c1b3d;
+  --field-border: rgb(255 255 255 / 0.14);
+  --danger: #ff6b81;
+  --danger-foreground: #12112a;
+  --success-foreground: #0b1f1a;
+  --shadow-card: none;
+}
+
+/* ---------- accent: coral (chosen at the palette checkpoint) ---------- */
+:root,
+.light,
+[data-theme="light"] {
+  --accent: #f2603b;
+  --accent-foreground: var(--ink);   /* white on this coral is only 3.2:1; ink is 5.2:1 */
+  --accent-ink: #b8350f;             /* the accent used as TEXT on light surfaces (links): 5.6:1 */
+}
+.dark,
+[data-theme="dark"] {
+  --accent: #ff7a59;
+  --accent-foreground: #12112a;
+  --accent-ink: #ff8f72;
+}
+
+/* accent as text must stay readable: our views use `text-accent` for links */
+.text-accent { color: var(--accent-ink); }
+a.text-accent { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
+/* amber chip text is too faint on its tinted background in light mode (axe: color-contrast); #8a5a00 is >= 5:1 there */
+:root .chip--warning,
+.light .chip--warning,
+[data-theme="light"] .chip--warning { color: #8a5a00; }
+.dark .chip--warning,
+[data-theme="dark"] .chip--warning { color: var(--warning); }
+
+/* ---------- base ---------- */
+body { font-family: var(--font-sans); font-optical-sizing: auto; }
+h1, h2, h3, [data-slot="card-title"] { font-family: var(--font-display); letter-spacing: -0.015em; }
+h1 { font-weight: 650; }
+::selection { background: color-mix(in oklab, var(--accent) 30%, transparent); }
+:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+
+/* ---------- motion: one page fade; everything else answers an action ---------- */
+@keyframes gw-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.gw-page { animation: gw-fade 0.22s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

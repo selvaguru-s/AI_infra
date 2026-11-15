@@ -52,7 +52,7 @@ test("create a key in the UI, call the gateway with it, then edit, rotate and re
   // ---- create ----
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "API keys" }).click();
   await expect(page.getByRole("heading", { name: "API keys" })).toBeVisible();
-  await expect(page.getByText("No keys yet.")).toBeVisible();
+  await expect(page.getByText("No keys yet", { exact: true })).toBeVisible();
   await expect(page.getByText(/YOUR_GATEWAY_KEY/)).toBeVisible(); // quickstart with the base URL
   await page.getByRole("button", { name: "Create key" }).first().click();
   await page.getByLabel("Name", { exact: true }).fill("backend-prod");
@@ -125,7 +125,7 @@ test("provider keys (BYOK): verify, save, mode, revoke; a bad key is refused", a
   await page.getByLabel("API key").fill("sk-e2e-BADKEY-0000");
   await page.getByRole("button", { name: "Save key" }).click();
   await expect(page.getByRole("alert").filter({ hasText: /\S/ }).first()).toBeVisible();
-  await expect(page.getByText("No provider keys yet.")).toBeVisible();
+  await expect(page.getByText("No provider keys yet", { exact: true })).toBeVisible();
 
   await page.getByLabel("Label (optional)").fill("Prod account");
   await page.getByLabel("API key").fill("sk-e2e-tenant-key-AAAA");
@@ -142,7 +142,7 @@ test("provider keys (BYOK): verify, save, mode, revoke; a bad key is refused", a
 
   await row.getByRole("button", { name: "Revoke" }).click();
   await expect(page.getByText(/revoked and its secret deleted/)).toBeVisible();
-  await expect(page.getByText("No provider keys yet.")).toBeVisible();
+  await expect(page.getByText("No provider keys yet", { exact: true })).toBeVisible();
 });
 
 test("models page lists the catalog without prices", async ({ page }) => {

@@ -22,6 +22,7 @@ test("every page explains itself, the note can be hidden for good, and the Help 
   await expect(page.getByRole("heading", { name: "API keys" })).toBeVisible();
   await expect(page.getByTestId("page-help")).toHaveCount(0); // stays hidden after a reload
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Logs" }).click();
+  await expect(page.getByRole("heading", { name: "Logs" })).toBeVisible(); // the real page, not just its loading skeleton (navigations queue behind it)
   await expect(page.getByTestId("page-help")).toContainText("Every request your apps made"); // other pages still show theirs
 
   await page.getByRole("link", { name: "Help", exact: true }).click();

@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { Button, Card, Chip, Input, Label, ListBox, Select, Table, TextField } from "@heroui/react";
+import { Alert, Button, Card, Chip, Input, Label, ListBox, Select, Table, TextField } from "@heroui/react";
+import { KeyRound } from "lucide-react";
 import { createKey, revokeKey, rotateKey, updateKey, type KeySettingsInput } from "@/app/(app)/actions";
 import { Dialog } from "@/components/dialog";
 import { FlashAlert, type Flash } from "@/components/notice";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
 
 export type KeyRow = {
   id: string; name: string; prefix: string; environment: string;
@@ -159,13 +162,11 @@ print(client.chat.completions.create(model="gpt-5-mini", messages=[{"role": "use
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">API keys</h1>
-          <p className="text-sm text-muted">{project ? `Project: ${project.name}` : "No project selected"}</p>
-        </div>
-        <Button isDisabled={!project} onPress={() => open({ kind: "create" })}>Create key</Button>
-      </div>
+      <PageHeader
+        title="API keys"
+        description={project ? `Project: ${project.name}` : "No project selected"}
+        actions={<Button isDisabled={!project} onPress={() => open({ kind: "create" })}>Create key</Button>}
+      />
       <FlashAlert flash={flash} />
       {!project && <p className="text-muted">Create a project first (<Link href="/projects" className="text-accent hover:underline">Projects</Link>): keys belong to a project.</p>}
 
@@ -180,7 +181,7 @@ print(client.chat.completions.create(model="gpt-5-mini", messages=[{"role": "use
               <Table.Column id="used">Last used</Table.Column>
               <Table.Column id="actions"> </Table.Column>
             </Table.Header>
-            <Table.Body renderEmptyState={() => <span className="p-4 text-muted">No keys yet.</span>}>
+            <Table.Body renderEmptyState={() => <EmptyState icon={KeyRound} title="No keys yet" hint={project ? "Create a key so your app can call the gateway." : "Create a project first: keys belong to a project."} />}>
               {keys.map((k) => {
                 const st = status(k);
                 return (
@@ -212,7 +213,7 @@ print(client.chat.completions.create(model="gpt-5-mini", messages=[{"role": "use
           <Card.Title>Quickstart</Card.Title>
           <Card.Description>Point any OpenAI- or Anthropic-compatible SDK at the gateway. Base URL: <code>{gatewayUrl}/v1</code></Card.Description>
         </Card.Header>
-        <Card.Content><pre className="overflow-x-auto rounded-lg bg-default p-3 text-xs">{snippet("YOUR_GATEWAY_KEY")}</pre></Card.Content>
+        <Card.Content><pre tabIndex={0} className="overflow-x-auto rounded-lg bg-default p-3 text-xs">{snippet("YOUR_GATEWAY_KEY")}</pre></Card.Content>
       </Card>
 
       <Dialog
@@ -279,7 +280,8 @@ print(client.chat.completions.create(model="gpt-5-mini", messages=[{"role": "use
       >
         {dialog?.kind === "secret" && (
           <div className="flex flex-col gap-3">
-            <FlashAlert flash={{ kind: "success", text: "Copy this key now. For security it is shown only once and cannot be retrieved later." }} />
+            {/* stays on screen on purpose (a toast would vanish): this is the only time the key can be seen */}
+            <Alert status="warning" role="alert"><Alert.Indicator /><Alert.Content><Alert.Title>Copy this key now. For security it is shown only once and cannot be retrieved later.</Alert.Title></Alert.Content></Alert>
             <div className="flex gap-2">
               <Input aria-label="API key" readOnly value={dialog.secret} className="flex-1 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
               <Button
@@ -292,7 +294,7 @@ print(client.chat.completions.create(model="gpt-5-mini", messages=[{"role": "use
                 {copied ? "Copied" : "Copy"}
               </Button>
             </div>
-            <pre className="overflow-x-auto rounded-lg bg-default p-3 text-xs">{snippet(dialog.secret)}</pre>
+            <pre tabIndex={0} className="overflow-x-auto rounded-lg bg-default p-3 text-xs">{snippet(dialog.secret)}</pre>
           </div>
         )}
       </Dialog>

@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { Button, Card, Chip, Input, Label, ListBox, Select, TextArea, TextField } from "@heroui/react";
+import { Button, Card, Chip, Input, Label, ListBox, Select, TextArea, TextField, toast } from "@heroui/react";
+import { Copy } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 import { runPlayground, type PlaygroundResult } from "@/app/(app)/actions";
 
 export type ModelOption = { public_name: string; display_name: string; family: string };
@@ -28,10 +30,7 @@ export function PlaygroundView({ orgId, project, models }: { orgId: string; proj
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">Playground</h1>
-        <p className="text-sm text-muted">Try a model right here, without writing code. It works exactly like your app would: the request goes through the gateway for project <b>{project.name}</b>, so it also appears in Logs and uses your credit.</p>
-      </div>
+      <PageHeader title="Playground" description={<>Try a model right here, without writing code. It works exactly like your app would: the request goes through the gateway for project <b>{project.name}</b>, so it also appears in Logs and uses your credit.</>} />
 
       <Card>
         <Card.Content className="flex flex-col gap-4">
@@ -82,7 +81,10 @@ export function PlaygroundView({ orgId, project, models }: { orgId: string; proj
           </Card.Header>
           <Card.Content className="flex flex-col gap-3">
             <p className="whitespace-pre-wrap text-sm" data-testid="playground-text">{result.text || "(the model returned no text)"}</p>
-            <Link href="/logs" className="text-sm text-accent hover:underline">See this request in Logs →</Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button size="sm" variant="secondary" onPress={() => { navigator.clipboard?.writeText(result.text).then(() => toast.success("Answer copied"), () => toast.danger("Could not copy. Select the text and copy it by hand.")); }}><Copy size={14} aria-hidden />Copy answer</Button>
+              <Link href="/logs" className="text-sm text-accent hover:underline">See this request in Logs →</Link>
+            </div>
           </Card.Content>
         </Card>
       )}

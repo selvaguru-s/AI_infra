@@ -49,7 +49,7 @@ test.describe.serial("home: guided setup and grouped menu", () => {
     await fetch(`${SB}/rest/v1/projects`, { method: "POST", headers: { apikey: SEC, Authorization: `Bearer ${SEC}`, "Content-Type": "application/json" }, body: JSON.stringify({ org_id: orgId, name: "first-app" }) });
     await signInToOrg(page);
     await expect(page.getByTestId("step-project")).toHaveAttribute("data-done", "true");
-    await expect(page.getByText(/2 of 4 steps done\. Next: create an api key\./)).toBeVisible();
+    await expect(page.getByText(/2 of 4 steps done\. Next: create an API key\./)).toBeVisible();
     await page.getByTestId("step-key").getByRole("link", { name: /Create a key/ }).click();
     await expect(page).toHaveURL(/\/keys/);
   });

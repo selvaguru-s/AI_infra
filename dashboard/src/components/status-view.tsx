@@ -3,6 +3,9 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Card, Chip, Table } from "@heroui/react";
+import { Sparkles } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
+import { ThemeSwitch } from "@/components/theme-switch";
 import type { Level, StatusSnapshot } from "@/lib/status-types";
 
 const LABEL: Record<Level, string> = { operational: "Operational", degraded: "Degraded", outage: "Outage", no_data: "No data", unknown: "Unknown" };
@@ -15,6 +18,9 @@ const BANNER: Record<Level, string> = {
   no_data: "No data yet",
   unknown: "Status is temporarily unavailable",
 };
+
+// the banner takes the color of the overall state: green, amber or red at a glance
+const BANNER_TONE: Record<Level, string> = { operational: "border-success/40 bg-success/10", degraded: "border-warning/50 bg-warning/10", outage: "border-danger/50 bg-danger/10", no_data: "border-border", unknown: "border-border" };
 
 function duration(from: string, to: string | null): string {
   const s = Math.max(0, ((to ? new Date(to) : new Date()).getTime() - new Date(from).getTime()) / 1000);
@@ -32,12 +38,13 @@ export function StatusView({ snap }: { snap: StatusSnapshot | null }) {
   const overall: Level = snap?.overall ?? "unknown";
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-6 p-4 md:p-8">
-      <header>
-        <h1 className="text-2xl font-semibold">AI Gateway status</h1>
-        <p className="text-sm text-muted">Live health of the gateway and the model providers behind it, measured from real traffic.</p>
-      </header>
+      <div className="flex items-center justify-between">
+        <span className="flex items-center gap-2.5 font-display text-lg font-semibold"><span aria-hidden className="flex size-8 items-center justify-center rounded-[10px] bg-accent text-accent-foreground"><Sparkles size={18} /></span>AI Gateway</span>
+        <ThemeSwitch />
+      </div>
+      <PageHeader title="AI Gateway status" description="Live health of the gateway and the model providers behind it, measured from real traffic." />
 
-      <Card data-testid="overall-banner" data-level={overall}>
+      <Card data-testid="overall-banner" data-level={overall} className={`rounded-[var(--radius-panel)] border ${BANNER_TONE[overall]}`}>
         <Card.Header>
           <Card.Title className="flex items-center gap-3">
             <span className={`inline-block size-3 rounded-full ${BAR[overall]}`} />

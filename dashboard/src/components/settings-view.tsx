@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Button, Card, Input, Label, Switch, TextField } from "@heroui/react";
 import { updateLogSettings } from "@/app/(app)/actions";
 import { FlashAlert, type Flash } from "@/components/notice";
+import { PageHeader } from "@/components/page-header";
 
 export function SettingsView({ orgId, orgName, storeBodies, retentionDays }: { orgId: string; orgName: string; storeBodies: boolean; retentionDays: number }) {
   const [bodies, setBodies] = useState(storeBodies);
@@ -13,10 +14,7 @@ export function SettingsView({ orgId, orgName, storeBodies, retentionDays }: { o
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Settings</h1>
-        <p className="text-sm text-muted">{orgName}</p>
-      </div>
+      <PageHeader title="Settings" description={orgName} />
       <FlashAlert flash={flash} />
       <Card>
         <Card.Header>

@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Alert, Button, Chip, Drawer, Input, Label, ListBox, Select, Table, TextField } from "@heroui/react";
+import { ListFilter, ScrollText } from "lucide-react";
 import { getLogDetail, getTrace } from "@/app/(app)/actions";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
 import type { LogDetail, LogFilters, LogRow, SpanRow } from "@/lib/logs";
 
 type Options = { models: string[]; keys: string[]; providers: string[] };
@@ -48,6 +51,7 @@ export function LogsView({ rows, next, filters, options, error, projectName, can
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch });
   const [detail, setDetail] = useState<{ row: LogRow; data: LogDetail | null; error: string | null; spans: SpanRow[] | null } | null>(null);
   const [pending, start] = useTransition();
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   function query(extra: Record<string, string> = {}) {
     const p = new URLSearchParams();
@@ -69,15 +73,17 @@ export function LogsView({ rows, next, filters, options, error, projectName, can
 
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Logs</h1>
-          <p className="text-sm text-muted">{filters.scope === "org" ? "All projects" : `Project: ${projectName ?? "none"}`} · times in UTC</p>
-        </div>
-        <Button variant="outline" onPress={() => { window.location.href = `/logs/export?${query()}`; }}>Export CSV</Button>
-      </div>
+      <PageHeader
+        title="Logs"
+        description={`${filters.scope === "org" ? "All projects" : `Project: ${projectName ?? "none"}`} · times in UTC`}
+        actions={<Button variant="outline" onPress={() => { window.location.href = `/logs/export?${query()}`; }}>Export CSV</Button>}
+      />
 
-      <div className="flex flex-wrap items-end gap-2">
+      {/* on small screens the many filters fold away behind one button */}
+      <Button variant="secondary" className="self-start md:hidden" aria-expanded={filtersOpen} onPress={() => setFiltersOpen(!filtersOpen)}>
+        <ListFilter size={16} aria-hidden />{filtersOpen ? "Hide filters" : "Filters"}
+      </Button>
+      <div className={`${filtersOpen ? "flex" : "hidden md:flex"} flex-wrap items-end gap-2`}>
         <Pick label="Time range" value={f.range} onChange={(v) => set({ range: v as typeof f.range })} items={RANGES} />
         {f.range === "custom" && (
           <>
@@ -120,7 +126,7 @@ export function LogsView({ rows, next, filters, options, error, projectName, can
               <Table.Column id="ttft">TTFT</Table.Column>
               <Table.Column id="failovers">Failovers</Table.Column>
             </Table.Header>
-            <Table.Body renderEmptyState={() => <span className="p-4 text-muted">No requests match these filters.</span>}>
+            <Table.Body renderEmptyState={() => <EmptyState icon={ScrollText} title="No requests match these filters." hint="Widen the time range or reset the filters. Requests appear here a few seconds after they are made." />}>
               {rows.map((r) => (
                 <Table.Row key={r.request_id} id={r.request_id} onAction={() => open(r)}>
                   <Table.Cell className="whitespace-nowrap">{r.created_at.replace(/\.\d+$/, "")}</Table.Cell>
@@ -157,7 +163,7 @@ export function LogsView({ rows, next, filters, options, error, projectName, can
           <Drawer.Content placement="right">
             <Drawer.Dialog className="w-[min(640px,100vw)]">
               <Drawer.Header>
-                <Drawer.Heading>Request {detail?.row.request_id}</Drawer.Heading>
+                <Drawer.Heading className="break-all pr-8">Request {detail?.row.request_id}</Drawer.Heading>
               </Drawer.Header>
               <Drawer.Body className="flex flex-col gap-4 overflow-y-auto text-sm">
                 {detail && <DetailBody row={detail.row} data={detail.data} error={detail.error} spans={detail.spans} loading={pending} canSettings={canSettings} />}
@@ -220,9 +226,9 @@ function DetailBody({ row: r, data, error, spans, loading, canSettings }: { row:
           <div className="flex flex-col gap-2">
             {data.truncated && <p className="text-warning">Bodies were cut at 16 KB when stored.</p>}
             <p className="text-muted">Request</p>
-            <pre className="max-h-64 overflow-auto rounded-lg bg-default p-3 text-xs">{pretty(data.request_body)}</pre>
+            <pre tabIndex={0} className="max-h-64 overflow-auto rounded-lg bg-default p-3 text-xs">{pretty(data.request_body)}</pre>
             <p className="text-muted">Response</p>
-            <pre className="max-h-64 overflow-auto rounded-lg bg-default p-3 text-xs">{pretty(data.response_body) || "(not captured, e.g. streamed responses)"}</pre>
+            <pre tabIndex={0} className="max-h-64 overflow-auto rounded-lg bg-default p-3 text-xs">{pretty(data.response_body) || "(not captured, e.g. streamed responses)"}</pre>
           </div>
         )}
       </div>

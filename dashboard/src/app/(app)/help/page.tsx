@@ -2,6 +2,7 @@ import Link from "next/link";
 import { GLOSSARY, PAGE_HELP } from "@/lib/help";
 import { getContext } from "@/lib/data";
 import { navFor } from "@/lib/roles";
+import { PageHeader } from "@/components/page-header";
 
 export default async function HelpPage() {
   const ctx = await getContext();
@@ -9,10 +10,7 @@ export default async function HelpPage() {
   const pages = Object.entries(PAGE_HELP).filter(([href]) => visible.has(href));
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-8">
-      <div>
-        <h1 className="text-2xl font-semibold">Help</h1>
-        <p className="mt-1 text-sm text-muted">What each page is for, and what the technical words mean. Only pages your role can open are listed.</p>
-      </div>
+      <PageHeader title="Help" description="What each page is for, and what the technical words mean. Only pages your role can open are listed." />
       <section aria-labelledby="pages-h">
         <h2 id="pages-h" className="mb-3 text-lg font-semibold">The pages</h2>
         <dl className="flex flex-col gap-3">

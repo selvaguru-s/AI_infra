@@ -16,8 +16,11 @@ export async function middleware(request: NextRequest) {
       },
     },
   });
-  // getUser() validates the token with Supabase Auth (getSession() would only trust the cookie).
-  const { data } = await supabase.auth.getUser();
+  // getClaims() verifies the token's signature and expiry (against the project's public signing keys, cached) and refreshes an
+  // expired session; unlike getSession() it never just trusts the cookie, and unlike getUser() it needs no network round trip
+  // when the project uses asymmetric signing keys (a revoked session therefore stays valid until its token expires, <= 1 h).
+  const { data: auth } = await supabase.auth.getClaims();
+  const data = { user: auth?.claims?.sub ? { id: auth.claims.sub } : null };
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC.some((p) => path === p || path.startsWith(p));
   if (!data.user && !isPublic) {

@@ -2,6 +2,8 @@ package status
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -229,5 +231,20 @@ func TestOpenBreakerWithAnElevatedRecentFailureRateIsAnOutage(t *testing.T) {
 	src.br = nil
 	if s, _ := Compute(context.Background(), src, Config{}, now); prov(s, "openai").Status == Outage {
 		t.Fatal("no breaker, 38% failures: not an outage")
+	}
+}
+
+func TestSnapshotListsAreNeverNull(t *testing.T) {
+	// no traffic at all: the public JSON must still have arrays, not null (the status page calls .map on them)
+	empty := Snapshot{}
+	empty.ensureLists()
+	b, err := json.Marshal(empty)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{`"providers":[]`, `"models":[]`, `"incidents":[]`} {
+		if !strings.Contains(string(b), f) {
+			t.Fatalf("%s missing in %s", f, b)
+		}
 	}
 }

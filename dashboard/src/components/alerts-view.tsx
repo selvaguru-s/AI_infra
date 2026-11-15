@@ -5,6 +5,9 @@ import { Button, Card, Chip, Input, Label, ListBox, Select, Switch, Table, Tabs,
 import { createChannel, deleteChannel, deleteRule, saveRule, toggleChannel, toggleRule, type RuleInput } from "@/app/(app)/actions";
 import { Dialog } from "@/components/dialog";
 import { FlashAlert, type Flash } from "@/components/notice";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
+import { Bell, BellRing, Webhook } from "lucide-react";
 
 export type AlertRow = { id: string; rule_id: string; type: string; severity: string; title: string; details: Record<string, unknown>; fired_at: string; resolved_at: string | null };
 export type RuleRow = { id: string; name: string; type: RuleInput["type"]; params: Record<string, unknown>; channel_ids: string[]; enabled: boolean; project_id: string | null };
@@ -60,10 +63,7 @@ export function AlertsView({ orgId, alerts, rules, channels, projects, canManage
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">Alerts</h1>
-        <p className="text-sm text-muted">{firing > 0 ? `${firing} alert${firing === 1 ? " is" : "s are"} firing now.` : "Nothing is firing."} Rules are checked every minute.</p>
-      </div>
+      <PageHeader title="Alerts" description={`${firing > 0 ? `${firing} alert${firing === 1 ? " is" : "s are"} firing now.` : "Nothing is firing."} Rules are checked every minute.`} />
       <FlashAlert flash={flash} />
       <Tabs>
         <Tabs.ListContainer>
@@ -86,7 +86,7 @@ export function AlertsView({ orgId, alerts, rules, channels, projects, canManage
                   <Table.Column id="title">What happened</Table.Column>
                   <Table.Column id="res">Resolved (UTC)</Table.Column>
                 </Table.Header>
-                <Table.Body renderEmptyState={() => <span className="p-4 text-muted">No alerts yet.</span>}>
+                <Table.Body renderEmptyState={() => <EmptyState icon={BellRing} title="No alerts yet" hint="When a rule fires it will be listed here, and sent to your channels." />}>
                   {alerts.map((a) => (
                     <Table.Row key={a.id} id={a.id} onAction={() => setAlertOpen(a)}>
                       <Table.Cell className="whitespace-nowrap">{a.fired_at.slice(0, 19).replace("T", " ")}</Table.Cell>
@@ -118,7 +118,7 @@ export function AlertsView({ orgId, alerts, rules, channels, projects, canManage
                   <Table.Column id="on">Enabled</Table.Column>
                   <Table.Column id="actions"> </Table.Column>
                 </Table.Header>
-                <Table.Body renderEmptyState={() => <span className="p-4 text-muted">No rules.</span>}>
+                <Table.Body renderEmptyState={() => <EmptyState icon={Bell} title="No rules" hint="Add a rule to be told about spending jumps, errors, slow answers or provider outages." />}>
                   {rules.map((r) => (
                     <Table.Row key={r.id} id={r.id}>
                       <Table.Cell>{r.name}<div className="text-xs text-muted">{TYPE_NAME[r.type]}</div></Table.Cell>
@@ -175,7 +175,7 @@ export function AlertsView({ orgId, alerts, rules, channels, projects, canManage
                     <Table.Column id="on">Enabled</Table.Column>
                     <Table.Column id="actions"> </Table.Column>
                   </Table.Header>
-                  <Table.Body renderEmptyState={() => <span className="p-4 text-muted">No channels yet: alerts still show up here.</span>}>
+                  <Table.Body renderEmptyState={() => <EmptyState icon={Webhook} title="No channels yet" hint="Alerts still show up on this page. Add a webhook or email to be notified elsewhere." />}>
                     {channels.map((c) => (
                       <Table.Row key={c.id} id={c.id}>
                         <Table.Cell>{c.name}</Table.Cell>
@@ -206,7 +206,7 @@ export function AlertsView({ orgId, alerts, rules, channels, projects, canManage
         {alertOpen && (
           <div className="flex flex-col gap-2 text-sm">
             <p>Rule: <strong>{ruleName(alertOpen.rule_id)}</strong> · {alertOpen.resolved_at ? "resolved" : "firing"}</p>
-            <pre className="max-h-72 overflow-auto rounded-lg bg-default p-3 text-xs">{JSON.stringify(alertOpen.details, null, 2)}</pre>
+            <pre tabIndex={0} className="max-h-72 overflow-auto rounded-lg bg-default p-3 text-xs">{JSON.stringify(alertOpen.details, null, 2)}</pre>
           </div>
         )}
       </Dialog>

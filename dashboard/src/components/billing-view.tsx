@@ -6,6 +6,9 @@ import Link from "next/link";
 import { Button, Card, Chip, Input, Label, Table, TextField } from "@heroui/react";
 import { startCheckout } from "@/app/(app)/actions";
 import { FlashAlert, type Flash } from "@/components/notice";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
+import { Receipt, Wallet } from "lucide-react";
 
 export type Pricing = { markup_pct: number; byok_fee_pct: number; free_credit_usd: number; min_topup_usd: number; max_topup_usd: number; enforced: boolean };
 export type LedgerRow = { id: number; kind: string; amount_micro: number; balance_after_micro: number; ref: string | null; created_at: string };
@@ -36,21 +39,19 @@ export function BillingView({ orgId, pricing, balanceMicro, ledger, payments, ca
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Billing</h1>
-          <p className="text-sm text-muted">Prepaid credit. Requests are paid from your balance; a request is refused with HTTP 402 when it runs out.</p>
-        </div>
-        {isPlatformAdmin && <Link href="/admin/billing" className="text-sm underline">Platform pricing →</Link>}
-      </div>
+      <PageHeader
+        title="Billing"
+        description="Prepaid credit. Requests are paid from your balance; a request is refused with HTTP 402 when it runs out."
+        actions={isPlatformAdmin ? <Link href="/admin/billing" className="text-sm text-accent hover:underline">Platform pricing →</Link> : undefined}
+      />
       <FlashAlert flash={flash} />
 
       <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <Card.Header><Card.Title>Credit balance</Card.Title></Card.Header>
+        <Card className="rounded-[var(--radius-panel)] bg-accent text-accent-foreground">
+          <Card.Header><Card.Title className="flex items-center gap-2 text-accent-foreground"><Wallet size={18} aria-hidden />Credit balance</Card.Title></Card.Header>
           <Card.Content>
-            <div className="text-3xl font-semibold" data-testid="balance">{money(balanceMicro)}</div>
-            {!enforced && <p className="mt-2 text-sm text-muted">Credit is not enforced for this organization yet: requests are not charged or blocked.</p>}
+            <div className="font-display text-4xl font-semibold tracking-tight" data-testid="balance">{money(balanceMicro)}</div>
+            {!enforced && <p className="mt-2 text-sm">Credit is not enforced for this organization yet: requests are not charged or blocked.</p>}
             {enforced && balanceMicro <= 0 && <Chip color="danger" size="sm" className="mt-2">Out of credit: requests are refused</Chip>}
           </Card.Content>
         </Card>
@@ -80,7 +81,7 @@ export function BillingView({ orgId, pricing, balanceMicro, ledger, payments, ca
             <Table.ScrollContainer>
               <Table.Content aria-label="Payments">
                 <Table.Header><Table.Column isRowHeader>Receipt</Table.Column><Table.Column>Date</Table.Column><Table.Column>Amount</Table.Column><Table.Column>Status</Table.Column></Table.Header>
-                <Table.Body renderEmptyState={() => <span className="text-sm text-muted">No payments yet.</span>}>
+                <Table.Body renderEmptyState={() => <EmptyState icon={Receipt} title="No payments yet" hint="Add credit above and your payments will be listed here." />}>
                   {payments.map((p) => (
                     <Table.Row key={p.id} id={p.id}>
                       <Table.Cell>{p.status === "pending" ? <Link className="underline" href={`/billing/checkout/${p.provider_ref}`}>#{p.receipt_no}</Link> : `#${p.receipt_no}`}</Table.Cell>
@@ -103,7 +104,7 @@ export function BillingView({ orgId, pricing, balanceMicro, ledger, payments, ca
             <Table.ScrollContainer>
               <Table.Content aria-label="Credit history">
                 <Table.Header><Table.Column isRowHeader>Date</Table.Column><Table.Column>Type</Table.Column><Table.Column>Amount</Table.Column><Table.Column>Balance</Table.Column><Table.Column>Note</Table.Column></Table.Header>
-                <Table.Body renderEmptyState={() => <span className="text-sm text-muted">Nothing yet.</span>}>
+                <Table.Body renderEmptyState={() => <EmptyState icon={Wallet} title="No credit activity yet" hint="Top-ups, welcome credit and usage charges show up here." />}>
                   {ledger.map((l) => (
                     <Table.Row key={l.id} id={String(l.id)}>
                       <Table.Cell>{when(l.created_at)}</Table.Cell>

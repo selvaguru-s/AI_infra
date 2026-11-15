@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -18,27 +19,36 @@ export type AppContext = {
   projects: ProjectRef[];
   project: ProjectRef | null;
   joinedOrgs: number; // orgs joined through invites during this request
+  firingAlerts: number; // unresolved alerts of the current org (0 for roles that cannot see alerts)
 };
 
 /**
  * Everything the shell needs, in one place. The org/project cookies are only a PREFERENCE: they are checked
  * against what the database lets this user see, so a forged cookie can never select a foreign org.
+ *
+ * Speed: each Supabase round trip costs ~1 s on a hosted project, so this is built to need as few as possible and is wrapped in
+ * React `cache()` so the layout and the page (both call it) share ONE result per request. Memberships and invite-acceptance run in
+ * parallel, and the project list and the firing-alert count run in parallel.
  */
-export async function getContext(): Promise<AppContext> {
+export const getContext = cache(async (): Promise<AppContext> => {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) redirect("/login");
+  // The middleware has already validated this request's session with Supabase Auth; here the token is only verified locally.
+  const { data: auth } = await supabase.auth.getClaims();
+  const uid = auth?.claims?.sub;
+  if (!uid) redirect("/login");
+  const email = typeof auth?.claims?.email === "string" ? auth.claims.email : "";
 
-  // join any orgs that invited this (verified) email; a no-op for most requests
-  const { data: joined } = await supabase.rpc("accept_my_invites");
+  const loadMemberships = async () => {
+    const { data } = await supabase.from("org_members").select("role, orgs(id, name)").eq("user_id", uid).order("created_at");
+    return (data ?? []) as unknown as { role: string; orgs: { id: string; name: string } | null }[];
+  };
+  // join any orgs that invited this (verified) email; a no-op for most requests, so it runs alongside the membership query
+  const [{ data: joined }, first] = await Promise.all([supabase.rpc("accept_my_invites"), loadMemberships()]);
+  const joinedOrgs = typeof joined === "number" ? joined : 0;
+  const rows = joinedOrgs > 0 ? await loadMemberships() : first;
 
-  const { data: rows } = await supabase
-    .from("org_members")
-    .select("role, orgs(id, name)")
-    .eq("user_id", auth.user.id)
-    .order("created_at");
   const orgs: OrgRef[] = [];
-  for (const r of (rows ?? []) as unknown as { role: string; orgs: { id: string; name: string } | null }[]) {
+  for (const r of rows) {
     if (r.orgs && isRole(r.role)) orgs.push({ id: r.orgs.id, name: r.orgs.name, role: r.role });
   }
   if (orgs.length === 0) redirect("/orgs/new");
@@ -46,15 +56,15 @@ export async function getContext(): Promise<AppContext> {
   const jar = await cookies();
   const org = orgs.find((o) => o.id === jar.get(ORG_COOKIE)?.value) ?? orgs[0];
 
-  let projects: ProjectRef[] = [];
-  if (can(org.role, "projects.view")) {
-    const { data } = await supabase.from("projects").select("id, name, environment, created_at").eq("org_id", org.id).order("created_at");
-    projects = (data ?? []) as ProjectRef[];
-  }
+  const [projRes, alertRes] = await Promise.all([
+    can(org.role, "projects.view") ? supabase.from("projects").select("id, name, environment, created_at").eq("org_id", org.id).order("created_at") : null,
+    can(org.role, "logs.view") ? supabase.from("alerts").select("id", { count: "exact", head: true }).eq("org_id", org.id).is("resolved_at", null) : null,
+  ]);
+  const projects = ((projRes?.data ?? []) as ProjectRef[]);
   const project = projects.find((p) => p.id === jar.get(PROJECT_COOKIE)?.value) ?? projects[0] ?? null;
 
-  return { user: { id: auth.user.id, email: auth.user.email ?? "" }, orgs, org, role: org.role, projects, project, joinedOrgs: typeof joined === "number" ? joined : 0 };
-}
+  return { user: { id: uid, email }, orgs, org, role: org.role, projects, project, joinedOrgs, firingAlerts: alertRes?.count ?? 0 };
+});
 
 /** Page-level guard: send the user home if their role lacks the capability (the DB would refuse the data anyway). */
 export async function requireCap(cap: Capability): Promise<AppContext> {

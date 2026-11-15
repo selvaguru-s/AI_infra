@@ -5,6 +5,9 @@ import { useState, useTransition } from "react";
 import { Button, Card, Chip, Input, Label, ListBox, Select, Switch, Table, TextField } from "@heroui/react";
 import { addCredential, revokeCredential, setCredentialMode } from "@/app/(app)/actions";
 import { FlashAlert, type Flash } from "@/components/notice";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
+import { Plug } from "lucide-react";
 
 export type CredentialRow = { id: string; provider: string; label: string | null; key_hint: string | null; base_url: string | null; created_at: string; validated_at: string | null };
 
@@ -40,10 +43,7 @@ export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode }:
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Provider keys</h1>
-        <p className="text-sm text-muted">Use your own provider accounts (<Term k="byok">BYOK</Term>). Keys are verified with the provider, then stored encrypted; they can never be read back.</p>
-      </div>
+      <PageHeader title="Provider keys" description={<>Use your own provider accounts (<Term k="byok">BYOK</Term>). Keys are verified with the provider, then stored encrypted; they can never be read back.</>} />
       <FlashAlert flash={flash} />
 
       <Card>
@@ -119,7 +119,7 @@ export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode }:
               <Table.Column id="added">Added</Table.Column>
               <Table.Column id="actions"> </Table.Column>
             </Table.Header>
-            <Table.Body renderEmptyState={() => <span className="p-4 text-muted">No provider keys yet.</span>}>
+            <Table.Body renderEmptyState={() => <EmptyState icon={Plug} title="No provider keys yet" hint="Optional. Add your own OpenAI, Anthropic or other account key so those providers bill you directly." />}>
               {creds.map((c) => (
                 <Table.Row key={c.id} id={c.id}>
                   <Table.Cell>{PROVIDERS.find((p) => p.id === c.provider)?.name ?? c.provider}</Table.Cell>

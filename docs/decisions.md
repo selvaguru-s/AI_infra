@@ -255,3 +255,11 @@
 - HELP COPY lives in one file (lib/help.ts) and a unit test fails if a menu page has no description, so new modules cannot forget it.
 - last_used_at is stamped asynchronously and throttled (5 min), never on the request's critical path; failures only log.
 - NOT DONE: streaming playground, saving/sharing prompts, comparing two models side by side, a home "today" summary, separate simple owner view, translating the UI.
+
+## UI redesign decisions (2026-11-15, sessions 1-3)
+- KEPT HeroUI v3 and restyled it with tokens instead of moving to shadcn: ~22 components and ~50 Playwright tests depend on HeroUI/react-aria roles, and the plain look came from having no theme, not from the library.
+- COLOR: coral accent chosen by the user from two live options (coral vs violet). Buttons use dark ink text because white on coral fails WCAG AA (3.2:1); coral as TEXT uses a darker `--accent-ink` (a `.text-accent` override keeps all existing `text-accent` links readable). Danger red darkened to `#c62a40` for AA.
+- NAV COLOR HUES carry meaning (Build / Monitor / Account) instead of decoration.
+- Errors never auto-dismiss (inline alerts); only success confirmations are toasts.
+- The playground, billing balance and sign-in panel are the bolder moments; everything else stays quiet.
+- NOT DONE / LATER: Usage, Logs, Alerts, Status pages (session 4); sticky first column on wide tables; keyboard shortcuts; a "today" summary on Home; translations.

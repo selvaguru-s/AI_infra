@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Button, Card, Chip, Input, Label, ListBox, Select, Switch, Table, TextField } from "@heroui/react";
 import { Term } from "@/components/term";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
+import { BarChart3 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { createTagBudget, deleteTagBudget, updateTagBudget } from "@/app/(app)/actions";
 import { Dialog } from "@/components/dialog";
@@ -19,6 +22,8 @@ type Data = {
 
 const PALETTE = ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00"];
 const OTHER = "#8a8f98";
+// chart tooltips follow the theme (recharts defaults to a white box, which is unreadable in dark mode)
+const TIP = { background: "var(--overlay)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--foreground)" } as const;
 
 const usd = (n: number | string) => {
   const v = Number(n);
@@ -36,7 +41,7 @@ function Kpi({ id, title, value, raw, hint }: { id: string; title: string; value
     <Card>
       <Card.Header>
         <Card.Description>{title}</Card.Description>
-        <Card.Title><span data-testid={`kpi-${id}`} data-value={raw ?? ""}>{value}</span></Card.Title>
+        <Card.Title className="text-2xl tracking-tight"><span data-testid={`kpi-${id}`} data-value={raw ?? ""}>{value}</span></Card.Title>
       </Card.Header>
       {hint && <Card.Content className="text-xs text-muted">{hint}</Card.Content>}
     </Card>
@@ -80,7 +85,7 @@ function GroupTable({ label, firstCol, rows, nameOf, showFailover }: { label: st
             <Table.Column id="p95"><Term k="p95">p95</Term></Table.Column>
             {showFailover && <Table.Column id="ttft"><Term k="ttft">TTFT</Term> p50</Table.Column>}
           </Table.Header>
-          <Table.Body renderEmptyState={() => <span className="p-4 text-muted">No data in this period.</span>}>
+          <Table.Body renderEmptyState={() => <EmptyState icon={BarChart3} title="No data in this period" hint="Send a request through the gateway, or pick a longer period." />}>
             {rows.map((r) => (
               <Table.Row key={r.name} id={r.name}>
                 <Table.Cell>{nameOf(r)}</Table.Cell>
@@ -154,10 +159,7 @@ export function UsageView({ filters, data, error, projectName, keyNames, budgets
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Usage</h1>
-          <p className="text-sm text-muted">{filters.scope === "org" ? "All projects" : `Project: ${projectName ?? "none"}`} · UTC · updated {new Date(generatedAt).toISOString().slice(11, 19)}</p>
-        </div>
+        <PageHeader title="Usage" description={`${filters.scope === "org" ? "All projects" : `Project: ${projectName ?? "none"}`} · UTC · updated ${new Date(generatedAt).toISOString().slice(11, 19)}`} />
         <div className="flex flex-wrap items-center gap-2">
           <Pick label="Period" value={filters.range} onChange={(v) => go({ range: v as UsageFilters["range"] })} items={[["7d", "Last 7 days"], ["30d", "Last 30 days"], ["mtd", "This month"]]} />
           <Pick label="Scope" value={filters.scope} onChange={(v) => go({ scope: v as UsageFilters["scope"] })} items={[["project", "This project"], ["org", "All projects"]]} width="w-40" />
@@ -193,7 +195,7 @@ export function UsageView({ filters, data, error, projectName, keyNames, budgets
                   <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                   <XAxis dataKey="day" tickFormatter={(d: string) => d.slice(5)} stroke="currentColor" />
                   <YAxis tickFormatter={(v: number) => usd(v)} stroke="currentColor" width={70} />
-                  <Tooltip formatter={(v) => usd(Number(v))} />
+                  <Tooltip formatter={(v) => usd(Number(v))} contentStyle={TIP} cursor={{ fill: "var(--default)", opacity: 0.5 }} />
                   <Legend />
                   {models.top.map((m, i) => (<Bar key={m} dataKey={m} stackId="a" fill={PALETTE[i % PALETTE.length]} />))}
                   {models.hasOther && <Bar dataKey="other" stackId="a" fill={OTHER} />}
@@ -206,7 +208,7 @@ export function UsageView({ filters, data, error, projectName, keyNames, budgets
                   <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                   <XAxis dataKey="day" tickFormatter={(d: string) => d.slice(5)} stroke="currentColor" />
                   <YAxis stroke="currentColor" width={50} />
-                  <Tooltip />
+                  <Tooltip contentStyle={TIP} cursor={{ fill: "var(--default)", opacity: 0.5 }} />
                   <Legend />
                   <Bar dataKey="requests" name="Requests" fill={PALETTE[0]} />
                   <Bar dataKey="errors" name="Errors" fill={PALETTE[5]} />
@@ -219,7 +221,7 @@ export function UsageView({ filters, data, error, projectName, keyNames, budgets
                   <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                   <XAxis dataKey="day" tickFormatter={(d: string) => d.slice(5)} stroke="currentColor" />
                   <YAxis stroke="currentColor" width={60} />
-                  <Tooltip />
+                  <Tooltip contentStyle={TIP} cursor={{ fill: "var(--default)", opacity: 0.5 }} />
                   <Legend />
                   <Line type="monotone" dataKey="promptTokens" name="Input" stroke={PALETTE[0]} dot={false} strokeWidth={2} />
                   <Line type="monotone" dataKey="completionTokens" name="Output" stroke={PALETTE[1]} dot={false} strokeWidth={2} />

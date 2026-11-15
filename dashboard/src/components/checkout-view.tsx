@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Alert, Button, Card } from "@heroui/react";
 import { simulatePayment } from "@/app/(app)/actions";
 import { FlashAlert, type Flash } from "@/components/notice";
+import { PageHeader } from "@/components/page-header";
 
 /** The development payment page. A real processor hosts this page itself; the buttons below send the same signed webhook it would. */
 export function CheckoutView({ reference, amountCents, status, receiptNo }: { reference: string; amountCents: number; status: string; receiptNo: number }) {
@@ -20,13 +21,13 @@ export function CheckoutView({ reference, amountCents, status, receiptNo }: { re
     });
   return (
     <div className="mx-auto flex max-w-md flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Checkout</h1>
+      <PageHeader title="Checkout" description="Review the amount, then pay. Your credit is added as soon as the payment goes through." />
       <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Title>Test payment: no real money moves.</Alert.Title></Alert.Content></Alert>
       <FlashAlert flash={flash} />
       <Card>
         <Card.Header><Card.Title>Receipt #{receiptNo}</Card.Title></Card.Header>
         <Card.Content className="flex flex-col gap-3">
-          <div className="text-3xl font-semibold" data-testid="checkout-amount">${(amountCents / 100).toFixed(2)}</div>
+          <div className="font-display text-4xl font-semibold tracking-tight" data-testid="checkout-amount">${(amountCents / 100).toFixed(2)}</div>
           {done ? (
             <Button onPress={() => router.push("/billing")}>Back to billing</Button>
           ) : (

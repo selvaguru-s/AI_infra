@@ -4,6 +4,9 @@ import { useState, useTransition } from "react";
 import { Button, Card, Chip, Input, Label, ListBox, Select, Table, TextField } from "@heroui/react";
 import { createProject, switchProject } from "@/app/(app)/actions";
 import { FlashAlert, type Flash } from "@/components/notice";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
+import { FolderKanban } from "lucide-react";
 
 type Project = { id: string; name: string; environment: string; created_at: string };
 
@@ -26,7 +29,7 @@ export function ProjectsView({ orgId, projects, currentId, canManage }: { orgId:
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Projects</h1>
+      <PageHeader title="Projects" />
       <FlashAlert flash={flash} />
       {canManage ? (
         <Card>
@@ -66,7 +69,7 @@ export function ProjectsView({ orgId, projects, currentId, canManage }: { orgId:
               <Table.Column id="created">Created</Table.Column>
               <Table.Column id="actions"> </Table.Column>
             </Table.Header>
-            <Table.Body renderEmptyState={() => <span className="p-4 text-muted">No projects yet.</span>}>
+            <Table.Body renderEmptyState={() => <EmptyState icon={FolderKanban} title="No projects yet" hint="Create your first project above. Your API keys and logs will live inside it." />}>
               {projects.map((p) => (
                 <Table.Row key={p.id} id={p.id}>
                   <Table.Cell>{p.name}</Table.Cell>

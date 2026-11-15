@@ -17,7 +17,9 @@ export async function fetchStatus(): Promise<StatusSnapshot | null> {
   try {
     const res = await fetch(`${base.replace(/\/$/, "")}/status.json`, { cache: "no-store", signal: AbortSignal.timeout(5000) });
     if (!res.ok) return null;
-    return (await res.json()) as StatusSnapshot;
+    const raw = (await res.json()) as Partial<StatusSnapshot>;
+    // be strict about shape: older gateways sent null for empty lists, which would crash the page
+    return { ...raw, providers: raw.providers ?? [], models: raw.models ?? [], incidents: raw.incidents ?? [], history: { days: raw.history?.days ?? [], providers: raw.history?.providers ?? {} } } as StatusSnapshot;
   } catch {
     return null;
   }

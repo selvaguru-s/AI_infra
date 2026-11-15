@@ -99,8 +99,10 @@ test.describe.serial("billing pages", () => {
 
   test("the platform pricing page does not exist for a normal user", async ({ page }) => {
     await signInToOrg(page);
-    const res = await page.goto("/admin/billing");
-    expect(res?.status()).toBe(404);
+    // the page streams behind a loading skeleton, so the HTTP status is 200; what matters is that none of the page is shown
+    await page.goto("/admin/billing");
+    await expect(page.getByText("This page could not be found.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Platform pricing" })).toHaveCount(0);
   });
 
   test("a platform admin overrides an organization's pricing and adjusts its credit", async ({ page }) => {

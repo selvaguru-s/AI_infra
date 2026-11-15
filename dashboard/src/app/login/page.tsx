@@ -3,6 +3,7 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Alert, Button, Card, Input, Label, TextField } from "@heroui/react";
+import { Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 function LoginForm() {
@@ -46,9 +47,24 @@ function LoginForm() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <Card className="w-full max-w-md">
+    <main className="grid min-h-screen lg:grid-cols-[1fr_minmax(28rem,36rem)]">
+      {/* the one bold moment: a full coral panel with the product's promise (desktop only) */}
+      <section aria-hidden className="relative hidden flex-col justify-between overflow-hidden bg-accent p-12 text-accent-foreground lg:flex">
+        <div className="flex items-center gap-2.5 font-display text-xl font-semibold"><span className="flex size-9 items-center justify-center rounded-xl bg-accent-foreground text-accent"><Sparkles size={20} /></span>AI Gateway</div>
+        <div className="max-w-md">
+          <p className="font-display text-5xl font-semibold leading-[1.05] tracking-tight">One key. Every model. Full control.</p>
+          <ul className="mt-8 flex flex-col gap-3 text-lg">
+            <li>Switch providers without changing your code.</li>
+            <li>Set budgets and limits before a bill surprises you.</li>
+            <li>See every request, its cost and its speed.</li>
+          </ul>
+        </div>
+        <span className="text-sm">Prepaid credit, your own keys, or both.</span>
+      </section>
+      <div className="flex items-center justify-center p-4 sm:p-8">
+      <Card className="w-full max-w-md rounded-[var(--radius-panel)]">
         <Card.Header>
+          <div className="mb-2 flex items-center gap-2 font-display text-lg font-semibold lg:hidden"><span className="flex size-8 items-center justify-center rounded-[10px] bg-accent text-accent-foreground"><Sparkles size={18} aria-hidden /></span>AI Gateway</div>
           <Card.Title>{mode === "signin" ? "Sign in to AI Gateway" : "Create your account"}</Card.Title>
           <Card.Description>One API key for every model.</Card.Description>
         </Card.Header>
@@ -99,6 +115,7 @@ function LoginForm() {
           </p>
         </Card.Content>
       </Card>
+      </div>
     </main>
   );
 }
