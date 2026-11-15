@@ -64,11 +64,11 @@ test.describe.serial("public status page", () => {
     // history bars: 30 per provider; the seeded outage and degraded days are coloured
     const openaiRow = page.getByRole("row").filter({ has: page.getByTestId("provider-openai") });
     await expect(openaiRow.locator("div[title]")).toHaveCount(30);
-    await expect(openaiRow.locator("div.bg-danger")).toHaveCount(1);
+    await expect(openaiRow.locator("div.bg-destructive")).toHaveCount(1);
     await expect(openaiRow.locator("div.bg-warning")).toHaveCount(1);
-    await expect(openaiRow.locator("div.bg-default")).toHaveCount(3);
-    await expect(page.getByRole("grid", { name: "Recent incidents" })).toContainText("ongoing");
-    await expect(page.getByRole("grid", { name: "Recent incidents" })).toContainText("100%");
+    await expect(openaiRow.locator("div.bg-secondary")).toHaveCount(3);
+    await expect(page.getByRole("table", { name: "Recent incidents" })).toContainText("ongoing");
+    await expect(page.getByRole("table", { name: "Recent incidents" })).toContainText("100%");
   });
 
   test("degraded and operational banners", async ({ page }) => {

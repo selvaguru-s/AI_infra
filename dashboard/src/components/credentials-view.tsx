@@ -2,12 +2,15 @@
 
 import { Term } from "@/components/term";
 import { useState, useTransition } from "react";
-import { Button, Card, Chip, Input, Label, ListBox, Select, Switch, Table, TextField } from "@heroui/react";
 import { addCredential, revokeCredential, setCredentialMode } from "@/app/(app)/actions";
 import { FlashAlert, type Flash } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { Plug } from "lucide-react";
+import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@/components/form";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export type CredentialRow = { id: string; provider: string; label: string | null; key_hint: string | null; base_url: string | null; created_at: string; validated_at: string | null };
 
@@ -47,93 +50,62 @@ export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode }:
       <FlashAlert flash={flash} />
 
       <Card>
-        <Card.Header>
-          <Card.Title>Credential mode</Card.Title>
-          <Card.Description>{MODES.find((m) => m.id === mode)?.blurb}{!canChangeMode && " Only owners and admins can change this."}</Card.Description>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
-          <Select aria-label="Credential mode" selectedKey={mode} isDisabled={!canChangeMode || pending} onSelectionChange={(k) => run(() => setCredentialMode(orgId, String(k), false))} className="max-w-xs">
-            <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-            <Select.Popover>
-              <ListBox>
-                {MODES.map((m) => (<ListBox.Item key={m.id} id={m.id} textValue={m.name}>{m.name}<ListBox.ItemIndicator /></ListBox.Item>))}
-              </ListBox>
-            </Select.Popover>
-          </Select>
+        <CardHeader>
+          <CardTitle>Credential mode</CardTitle>
+          <CardDescription>{MODES.find((m) => m.id === mode)?.blurb}{!canChangeMode && " Only owners and admins can change this."}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <SimpleSelect label="Credential mode" value={mode} disabled={!canChangeMode || pending} onChange={(v) => run(() => setCredentialMode(orgId, v, false))}
+            items={MODES.map((m) => [m.id, m.name] as const)} className="max-w-xs" />
           {mode === "byok" && (
-            <Switch isSelected={fallback} isDisabled={!canChangeMode || pending} onChange={(v) => run(() => setCredentialMode(orgId, "byok", v))}>
-              <Switch.Content><Switch.Control><Switch.Thumb /></Switch.Control><Label>If your key fails (rate limit, outage), fall back to our accounts and bill you for it</Label></Switch.Content>
-            </Switch>
+            <SwitchField label="If your key fails (rate limit, outage), fall back to our accounts and bill you for it" checked={fallback}
+              onChange={(v) => { if (canChangeMode && !pending) run(() => setCredentialMode(orgId, "byok", v)); }} />
           )}
-        </Card.Content>
+        </CardContent>
       </Card>
 
       <Card>
-        <Card.Header>
-          <Card.Title>Add a provider key</Card.Title>
-          <Card.Description>Adding a new key for a provider replaces the previous one.</Card.Description>
-        </Card.Header>
-        <Card.Content>
+        <CardHeader>
+          <CardTitle>Add a provider key</CardTitle>
+          <CardDescription>Adding a new key for a provider replaces the previous one.</CardDescription>
+        </CardHeader>
+        <CardContent>
           <form
-            className="flex flex-col gap-3"
+            className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
               run(() => addCredential(orgId, provider, label, apiKey, baseUrl), () => { setApiKey(""); setLabel(""); setBaseUrl(""); });
             }}
           >
-            <Select aria-label="Provider" selectedKey={provider} onSelectionChange={(k) => setProvider(String(k))} className="max-w-xs">
-              <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {PROVIDERS.map((p) => (<ListBox.Item key={p.id} id={p.id} textValue={p.name}>{p.name}<ListBox.ItemIndicator /></ListBox.Item>))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-            <TextField value={label} onChange={setLabel} maxLength={120}>
-              <Label>Label (optional)</Label>
-              <Input placeholder="e.g. Production account" />
-            </TextField>
-            <TextField isRequired type="password" value={apiKey} onChange={setApiKey} autoComplete="off">
-              <Label>API key</Label>
-              <Input placeholder="Paste the provider key" />
-            </TextField>
-            {needsUrl && (
-              <TextField isRequired value={baseUrl} onChange={setBaseUrl}>
-                <Label>Endpoint URL</Label>
-                <Input placeholder="https://YOUR-RESOURCE.openai.azure.com" />
-              </TextField>
-            )}
-            <div><Button type="submit" isDisabled={pending || apiKey.trim().length < 8}>{pending ? "Verifying with the provider…" : "Save key"}</Button></div>
+            <SimpleSelect label="Provider" value={provider} onChange={setProvider} items={PROVIDERS.map((p) => [p.id, p.name] as const)} className="max-w-xs" />
+            <TextInput label="Label (optional)" value={label} onChange={setLabel} maxLength={120} placeholder="e.g. Production account" />
+            <TextInput label="API key" required type="password" value={apiKey} onChange={setApiKey} autoComplete="off" placeholder="Paste the provider key" />
+            {needsUrl && <TextInput label="Endpoint URL" required value={baseUrl} onChange={setBaseUrl} placeholder="https://YOUR-RESOURCE.openai.azure.com" />}
+            <div><Button type="submit" disabled={pending || apiKey.trim().length < 8}>{pending ? "Verifying with the provider…" : "Save key"}</Button></div>
           </form>
-        </Card.Content>
+        </CardContent>
       </Card>
 
-      <Table.Root>
-        <Table.ScrollContainer>
-          <Table.Content aria-label="Provider keys">
-            <Table.Header>
-              <Table.Column id="provider" isRowHeader>Provider</Table.Column>
-              <Table.Column id="label">Label</Table.Column>
-              <Table.Column id="hint">Key</Table.Column>
-              <Table.Column id="status">Status</Table.Column>
-              <Table.Column id="added">Added</Table.Column>
-              <Table.Column id="actions"> </Table.Column>
-            </Table.Header>
-            <Table.Body renderEmptyState={() => <EmptyState icon={Plug} title="No provider keys yet" hint="Optional. Add your own OpenAI, Anthropic or other account key so those providers bill you directly." />}>
-              {creds.map((c) => (
-                <Table.Row key={c.id} id={c.id}>
-                  <Table.Cell>{PROVIDERS.find((p) => p.id === c.provider)?.name ?? c.provider}</Table.Cell>
-                  <Table.Cell>{c.label ?? ""}</Table.Cell>
-                  <Table.Cell><code>{c.key_hint}</code></Table.Cell>
-                  <Table.Cell><Chip size="sm" color={c.validated_at ? "success" : "warning"}>{c.validated_at ? "Verified" : "Not verified"}</Chip></Table.Cell>
-                  <Table.Cell>{new Date(c.created_at).toLocaleDateString()}</Table.Cell>
-                  <Table.Cell><Button size="sm" variant="danger-soft" isDisabled={pending} onPress={() => run(() => revokeCredential(c.id))}>Revoke</Button></Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table.Content>
-        </Table.ScrollContainer>
-      </Table.Root>
+      <TableFrame>
+        <Table aria-label="Provider keys">
+          <TableHeader><TableRow><TableHead>Provider</TableHead><TableHead>Label</TableHead><TableHead>Key</TableHead><TableHead>Status</TableHead><TableHead>Added</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+          <TableBody>
+            {creds.length === 0 && (
+              <TableRow><TableCell colSpan={6}><EmptyState icon={Plug} title="No provider keys yet" hint="Optional. Add your own OpenAI, Anthropic or other account key so those providers bill you directly." /></TableCell></TableRow>
+            )}
+            {creds.map((c) => (
+              <TableRow key={c.id}>
+                <TableCell className="font-medium">{PROVIDERS.find((p) => p.id === c.provider)?.name ?? c.provider}</TableCell>
+                <TableCell>{c.label ?? ""}</TableCell>
+                <TableCell><code className="text-xs">{c.key_hint}</code></TableCell>
+                <TableCell><Tone tone={c.validated_at ? "good" : "warn"}>{c.validated_at ? "Verified" : "Not verified"}</Tone></TableCell>
+                <TableCell>{new Date(c.created_at).toLocaleDateString()}</TableCell>
+                <TableCell className="text-right"><Button size="sm" variant="outline" className="text-[color:var(--destructive-text)]" disabled={pending} onClick={() => run(() => revokeCredential(c.id))}>Revoke</Button></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableFrame>
     </div>
   );
 }

@@ -1,8 +1,20 @@
 "use client";
 
-import { Toast } from "@heroui/react";
+import { ThemeProvider } from "next-themes";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
-/** App-wide client providers. HeroUI is client-only, so the (server) root layout renders this instead of using it directly. */
+/**
+ * App-wide client providers. next-themes applies the saved theme before first paint (no flash) and sets both the `dark`
+ * class (shadcn) and `data-theme` (HeroUI, until it is removed). The choice is stored under `gw-theme`.
+ */
 export function Providers({ children }: { children: React.ReactNode }) {
-  return (<>{children}<Toast.Provider placement="bottom end" /></>);
+  return (
+    <ThemeProvider attribute={["class", "data-theme"]} storageKey="gw-theme" defaultTheme="system" enableSystem disableTransitionOnChange>
+      <TooltipProvider delayDuration={200}>
+        {children}
+        <Toaster position="bottom-right" />
+      </TooltipProvider>
+    </ThemeProvider>
+  );
 }

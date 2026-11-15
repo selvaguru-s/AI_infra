@@ -36,11 +36,11 @@ async function signIn(page: Page) {
 /** A fresh browser context starts on the default org: select the test org (wait for the server action to finish). */
 async function signInToOrg(page: Page) {
   await signIn(page);
-  const orgBtn = page.getByRole("button", { name: /Organization/ });
+  const orgBtn = page.getByRole("combobox", { name: /Organization/ });
   if (!(await orgBtn.isVisible({ timeout: 15_000 }).catch(() => false))) await page.reload(); // dev server compiles pages on first visit
   await orgBtn.click();
   await page.getByRole("option", { name: ORG, exact: true }).click();
-  await expect(page.getByRole("button", { name: /Organization/ })).toContainText(ORG);
+  await expect(page.getByRole("combobox", { name: /Organization/ })).toContainText(ORG);
 }
 
 /** Click a row until its drawer opens: in the dev server a click before React has hydrated the page does nothing. */
@@ -146,7 +146,7 @@ test.describe.serial("logs page", () => {
   test("filter controls drive the URL", async ({ page }) => {
     await signInToOrg(page);
     await page.goto("/logs?range=7d");
-    await page.getByRole("button", { name: /Status/ }).click();
+    await page.getByRole("combobox", { name: /Status/ }).click();
     await page.getByRole("option", { name: "Over budget (402)" }).click();
     await page.getByLabel("Tag").fill("customer=acme");
     await page.getByRole("button", { name: "Apply" }).click();

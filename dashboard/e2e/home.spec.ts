@@ -12,11 +12,11 @@ async function signInToOrg(page: Page) {
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL("http://localhost:3000/");
-  const orgBtn = page.getByRole("button", { name: /Organization/ });
+  const orgBtn = page.getByRole("combobox", { name: /Organization/ });
   if (!(await orgBtn.isVisible({ timeout: 15_000 }).catch(() => false))) await page.reload();
   await orgBtn.click();
   await page.getByRole("option", { name: ORG, exact: true }).click();
-  await expect(page.getByRole("button", { name: /Organization/ })).toContainText(ORG);
+  await expect(page.getByRole("combobox", { name: /Organization/ })).toContainText(ORG);
 }
 
 test.describe.serial("home: guided setup and grouped menu", () => {

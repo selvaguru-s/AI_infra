@@ -2,10 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Alert, Button, Card } from "@heroui/react";
+import { FlaskConical } from "lucide-react";
 import { simulatePayment } from "@/app/(app)/actions";
 import { FlashAlert, type Flash } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
+import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 /** The development payment page. A real processor hosts this page itself; the buttons below send the same signed webhook it would. */
 export function CheckoutView({ reference, amountCents, status, receiptNo }: { reference: string; amountCents: number; status: string; receiptNo: number }) {
@@ -19,24 +22,25 @@ export function CheckoutView({ reference, amountCents, status, receiptNo }: { re
       setFlash(r.ok ? { kind: "success", text: r.message ?? "Done." } : { kind: "danger", text: r.error });
       if (r.ok) setDone(true);
     });
+  const usd = `$${(amountCents / 100).toFixed(2)}`;
   return (
     <div className="mx-auto flex max-w-md flex-col gap-4">
       <PageHeader title="Checkout" description="Review the amount, then pay. Your credit is added as soon as the payment goes through." />
-      <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Title>Test payment: no real money moves.</Alert.Title></Alert.Content></Alert>
+      <Alert><FlaskConical aria-hidden /><AlertTitle>Test payment: no real money moves.</AlertTitle></Alert>
       <FlashAlert flash={flash} />
       <Card>
-        <Card.Header><Card.Title>Receipt #{receiptNo}</Card.Title></Card.Header>
-        <Card.Content className="flex flex-col gap-3">
-          <div className="font-display text-4xl font-semibold tracking-tight" data-testid="checkout-amount">${(amountCents / 100).toFixed(2)}</div>
+        <CardHeader><CardTitle>Receipt #{receiptNo}</CardTitle></CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="font-mono text-4xl font-semibold tracking-tight" data-testid="checkout-amount">{usd}</div>
           {done ? (
-            <Button onPress={() => router.push("/billing")}>Back to billing</Button>
+            <Button onClick={() => router.push("/billing")}>Back to billing</Button>
           ) : (
-            <div className="flex gap-2">
-              <Button onPress={() => act("succeeded")} isDisabled={pending}>Pay ${(amountCents / 100).toFixed(2)}</Button>
-              <Button variant="secondary" onPress={() => act("failed")} isDisabled={pending}>Simulate a declined card</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => act("succeeded")} disabled={pending}>Pay {usd}</Button>
+              <Button variant="outline" onClick={() => act("failed")} disabled={pending}>Simulate a declined card</Button>
             </div>
           )}
-        </Card.Content>
+        </CardContent>
       </Card>
     </div>
   );

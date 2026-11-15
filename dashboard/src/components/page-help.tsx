@@ -17,10 +17,10 @@ export function PageHelp() {
   const h = PAGE_HELP[key];
   const dismiss = () => { try { localStorage.setItem(`gw-help-off:${key}`, "1"); } catch { /* private mode: just hide for now */ } setHidden(true); };
   return (
-    <div role="note" aria-label={`About ${h.title}`} data-testid="page-help" className="flex items-start gap-3 border-b border-border bg-accent/5 px-4 py-2 text-sm md:px-8">
+    <div role="note" aria-label={`About ${h.title}`} data-testid="page-help" className="flex items-start gap-3 border-b border-border bg-secondary/60 px-4 py-2 text-sm md:px-8">
       <span aria-hidden>ⓘ</span>
-      <p className="flex-1"><b>{h.title}:</b> {h.text} <Link href="/help" className="text-accent hover:underline">More help</Link></p>
-      <button type="button" onClick={dismiss} aria-label={`Hide the help note for ${h.title}`} className="text-muted hover:text-foreground">✕</button>
+      <p className="flex-1"><b>{h.title}:</b> {h.text} <Link href="/help" className="link">More help</Link></p>
+      <button type="button" onClick={dismiss} aria-label={`Hide the help note for ${h.title}`} className="text-muted-foreground hover:text-foreground">✕</button>
     </div>
   );
 }

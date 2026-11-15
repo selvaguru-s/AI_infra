@@ -3,8 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Alert, Button, Chip, Drawer, Input, Label, ListBox, Select, Table, TextField } from "@heroui/react";
-import { ListFilter, ScrollText } from "lucide-react";
+import { CircleAlert, ListFilter, ScrollText } from "lucide-react";
+import { SimpleSelect, TableFrame, TextInput, Tone } from "@/components/form";
+import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getLogDetail, getTrace } from "@/app/(app)/actions";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
@@ -16,20 +21,13 @@ const RANGES = [["24h", "Last 24 hours"], ["7d", "Last 7 days"], ["30d", "Last 3
 const STATUSES = [["", "Any status"], ["ok", "Success"], ["client", "Client error (4xx)"], ["server", "Server error (5xx)"], ["budget", "Over budget (402)"], ["ratelimit", "Rate limited (429)"]] as const;
 const CACHES = [["", "Any cache"], ["hit", "Cache hit"], ["miss", "Cache miss"], ["bypass", "Cache bypass"]] as const;
 
-function statusColor(s: number): "success" | "warning" | "danger" {
-  return s < 400 ? "success" : s < 500 ? "warning" : "danger";
+function statusTone(s: number): "good" | "warn" | "bad" {
+  return s < 400 ? "good" : s < 500 ? "warn" : "bad";
 }
 
 function Pick({ label, value, onChange, items, width = "w-44" }: { label: string; value: string; onChange: (v: string) => void; items: readonly (readonly [string, string])[]; width?: string }) {
   return (
-    <Select aria-label={label} selectedKey={value} onSelectionChange={(k) => onChange(String(k))} className={width}>
-      <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-      <Select.Popover>
-        <ListBox>
-          {items.map(([id, name]) => (<ListBox.Item key={id || "_any"} id={id} textValue={name}>{name}<ListBox.ItemIndicator /></ListBox.Item>))}
-        </ListBox>
-      </Select.Popover>
-    </Select>
+    <SimpleSelect label={label} value={value} onChange={onChange} items={items} className={width} />
   );
 }
 
@@ -76,19 +74,19 @@ export function LogsView({ rows, next, filters, options, error, projectName, can
       <PageHeader
         title="Logs"
         description={`${filters.scope === "org" ? "All projects" : `Project: ${projectName ?? "none"}`} · times in UTC`}
-        actions={<Button variant="outline" onPress={() => { window.location.href = `/logs/export?${query()}`; }}>Export CSV</Button>}
+        actions={<Button variant="outline" onClick={() => { window.location.href = `/logs/export?${query()}`; }}>Export CSV</Button>}
       />
 
       {/* on small screens the many filters fold away behind one button */}
-      <Button variant="secondary" className="self-start md:hidden" aria-expanded={filtersOpen} onPress={() => setFiltersOpen(!filtersOpen)}>
-        <ListFilter size={16} aria-hidden />{filtersOpen ? "Hide filters" : "Filters"}
+      <Button variant="outline" className="self-start md:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+        <ListFilter className="size-4" aria-hidden />{filtersOpen ? "Hide filters" : "Filters"}
       </Button>
       <div className={`${filtersOpen ? "flex" : "hidden md:flex"} flex-wrap items-end gap-2`}>
         <Pick label="Time range" value={f.range} onChange={(v) => set({ range: v as typeof f.range })} items={RANGES} />
         {f.range === "custom" && (
           <>
-            <TextField type="date" value={f.from} onChange={(v) => set({ from: v })}><Label>From</Label><Input /></TextField>
-            <TextField type="date" value={f.to} onChange={(v) => set({ to: v })}><Label>To</Label><Input /></TextField>
+            <TextInput label="From" type="date" value={f.from} onChange={(v) => set({ from: v })} />
+            <TextInput label="To" type="date" value={f.to} onChange={(v) => set({ to: v })} />
           </>
         )}
         <Pick label="Scope" value={f.scope} onChange={(v) => set({ scope: v as typeof f.scope })} items={[["project", "This project"], ["org", "All projects"]]} width="w-40" />
@@ -97,87 +95,75 @@ export function LogsView({ rows, next, filters, options, error, projectName, can
         <Pick label="Provider" value={f.provider} onChange={(v) => set({ provider: v })} items={optionItems(options.providers, f.provider, "Any provider")} />
         <Pick label="Status" value={f.status} onChange={(v) => set({ status: v as typeof f.status })} items={STATUSES} width="w-52" />
         <Pick label="Cache" value={f.cache} onChange={(v) => set({ cache: v as typeof f.cache })} items={CACHES} width="w-40" />
-        <TextField value={f.tag} onChange={(v) => set({ tag: v })} className="w-48"><Label>Tag</Label><Input placeholder="customer=acme" /></TextField>
-        <TextField value={f.session} onChange={(v) => set({ session: v })} className="w-44"><Label>Session id</Label><Input placeholder="agent-run-42" /></TextField>
-        <TextField value={f.trace} onChange={(v) => set({ trace: v })} className="w-56"><Label>Trace id</Label><Input placeholder="trace id" /></TextField>
-        <TextField value={f.minCost} onChange={(v) => set({ minCost: v })} className="w-36"><Label>Cost ≥ (USD)</Label><Input placeholder="0.01" /></TextField>
-        <Button onPress={apply}>Apply</Button>
-        <Button variant="ghost" onPress={reset}>Reset</Button>
+        <TextInput label="Tag" value={f.tag} onChange={(v) => set({ tag: v })} placeholder="customer=acme" className="w-48" />
+        <TextInput label="Session id" value={f.session} onChange={(v) => set({ session: v })} placeholder="agent-run-42" className="w-44" />
+        <TextInput label="Trace id" value={f.trace} onChange={(v) => set({ trace: v })} placeholder="trace id" className="w-56" />
+        <TextInput label="Cost ≥ (USD)" value={f.minCost} onChange={(v) => set({ minCost: v })} placeholder="0.01" className="w-36" />
+        <Button onClick={apply}>Apply</Button>
+        <Button variant="ghost" onClick={reset}>Reset</Button>
       </div>
 
       {error && (
-        <Alert status="danger" role="alert"><Alert.Indicator /><Alert.Content><Alert.Title>{error}</Alert.Title></Alert.Content></Alert>
+        <Alert variant="destructive" role="alert"><CircleAlert aria-hidden /><AlertTitle className="line-clamp-none">{error}</AlertTitle></Alert>
       )}
 
-      <Table.Root>
-        <Table.ScrollContainer>
-          <Table.Content aria-label="Request log">
-            <Table.Header>
-              <Table.Column id="time" isRowHeader>Time (UTC)</Table.Column>
-              <Table.Column id="status">Status</Table.Column>
-              <Table.Column id="model">Model</Table.Column>
-              <Table.Column id="provider">Route</Table.Column>
-              <Table.Column id="key">Key</Table.Column>
-              <Table.Column id="tags">Tags</Table.Column>
-              <Table.Column id="in">In</Table.Column>
-              <Table.Column id="out">Out</Table.Column>
-              <Table.Column id="cost">Cost (USD)</Table.Column>
-              <Table.Column id="latency">Latency</Table.Column>
-              <Table.Column id="ttft">TTFT</Table.Column>
-              <Table.Column id="failovers">Failovers</Table.Column>
-            </Table.Header>
-            <Table.Body renderEmptyState={() => <EmptyState icon={ScrollText} title="No requests match these filters." hint="Widen the time range or reset the filters. Requests appear here a few seconds after they are made." />}>
-              {rows.map((r) => (
-                <Table.Row key={r.request_id} id={r.request_id} onAction={() => open(r)}>
-                  <Table.Cell className="whitespace-nowrap">{r.created_at.replace(/\.\d+$/, "")}</Table.Cell>
-                  <Table.Cell><Chip size="sm" color={statusColor(r.status)}>{r.status}</Chip>{r.cache === "hit" && <Chip size="sm" className="ml-1">cache</Chip>}</Table.Cell>
-                  <Table.Cell>{r.model || r.model_requested}</Table.Cell>
-                  <Table.Cell>{r.provider}{r.credential_source === "byok" ? " (BYOK)" : ""}</Table.Cell>
-                  <Table.Cell><code>{r.key_prefix}</code></Table.Cell>
-                  <Table.Cell>
-                    <div className="flex flex-wrap gap-1">{Object.entries(r.tags ?? {}).map(([k, v]) => (<Chip key={k} size="sm">{k}={v}</Chip>))}</div>
-                  </Table.Cell>
-                  <Table.Cell>{r.prompt_tokens}</Table.Cell>
-                  <Table.Cell>{r.completion_tokens}</Table.Cell>
-                  <Table.Cell>{Number(r.cost_usd).toFixed(6)}</Table.Cell>
-                  <Table.Cell>{r.latency_ms} ms</Table.Cell>
-                  <Table.Cell>{r.ttft_ms ?? ""}</Table.Cell>
-                  <Table.Cell>{Math.max(r.attempts - 1, 0)}</Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table.Content>
-        </Table.ScrollContainer>
-      </Table.Root>
+      <TableFrame>
+        <Table aria-label="Request log">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Time (UTC)</TableHead><TableHead>Status</TableHead><TableHead>Model</TableHead><TableHead>Route</TableHead><TableHead>Key</TableHead><TableHead>Tags</TableHead>
+              <TableHead className="text-right">In</TableHead><TableHead className="text-right">Out</TableHead><TableHead className="text-right">Cost (USD)</TableHead><TableHead className="text-right">Latency</TableHead><TableHead className="text-right">TTFT</TableHead><TableHead className="text-right">Failovers</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.length === 0 && <TableRow><TableCell colSpan={12} className="p-0"><div className="sticky left-0 w-[min(100%,calc(100vw-3rem))]"><EmptyState icon={ScrollText} title="No requests match these filters." hint="Widen the time range or reset the filters. Requests appear here a few seconds after they are made." /></div></TableCell></TableRow>}
+            {rows.map((r) => (
+              <TableRow key={r.request_id} tabIndex={0} className="cursor-pointer" onClick={() => open(r)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(r); } }}>
+                <th scope="row" className="p-2 text-left align-middle font-mono text-xs font-normal whitespace-nowrap">{r.created_at.replace(/\.\d+$/, "")}</th>
+                <TableCell><Tone tone={statusTone(r.status)}>{r.status}</Tone>{r.cache === "hit" && <Badge variant="outline" className="ml-1">cache</Badge>}</TableCell>
+                <TableCell>{r.model || r.model_requested}</TableCell>
+                <TableCell>{r.provider}{r.credential_source === "byok" ? " (BYOK)" : ""}</TableCell>
+                <TableCell><code className="text-xs">{r.key_prefix}</code></TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap gap-1">{Object.entries(r.tags ?? {}).map(([k, v]) => (<Badge key={k} variant="secondary">{k}={v}</Badge>))}</div>
+                </TableCell>
+                <TableCell className="text-right font-mono">{r.prompt_tokens}</TableCell>
+                <TableCell className="text-right font-mono">{r.completion_tokens}</TableCell>
+                <TableCell className="text-right font-mono">{Number(r.cost_usd).toFixed(6)}</TableCell>
+                <TableCell className="text-right font-mono">{r.latency_ms} ms</TableCell>
+                <TableCell className="text-right font-mono">{r.ttft_ms ?? ""}</TableCell>
+                <TableCell className="text-right font-mono">{Math.max(r.attempts - 1, 0)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableFrame>
 
-      <div className="flex items-center justify-between text-sm text-muted">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
         <span>{rows.length} row{rows.length === 1 ? "" : "s"} on this page · click a row for details</span>
         <div className="flex gap-2">
-          {!isFirstPage && <Button size="sm" variant="outline" onPress={() => router.push(`/logs${baseQuery ? `?${baseQuery}` : ""}`)}>Newest</Button>}
-          {next && <Button size="sm" variant="outline" onPress={() => router.push(`/logs?${new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(baseQuery)), before: next })}`)}>Older →</Button>}
+          {!isFirstPage && <Button size="sm" variant="outline" onClick={() => router.push(`/logs${baseQuery ? `?${baseQuery}` : ""}`)}>Newest</Button>}
+          {next && <Button size="sm" variant="outline" onClick={() => router.push(`/logs?${new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(baseQuery)), before: next })}`)}>Older →</Button>}
         </div>
       </div>
 
-      <Drawer isOpen={detail !== null} onOpenChange={(o) => !o && setDetail(null)}>
-        <Drawer.Backdrop>
-          <Drawer.Content placement="right">
-            <Drawer.Dialog className="w-[min(640px,100vw)]">
-              <Drawer.Header>
-                <Drawer.Heading className="break-all pr-8">Request {detail?.row.request_id}</Drawer.Heading>
-              </Drawer.Header>
-              <Drawer.Body className="flex flex-col gap-4 overflow-y-auto text-sm">
-                {detail && <DetailBody row={detail.row} data={detail.data} error={detail.error} spans={detail.spans} loading={pending} canSettings={canSettings} />}
-              </Drawer.Body>
-            </Drawer.Dialog>
-          </Drawer.Content>
-        </Drawer.Backdrop>
-      </Drawer>
+      {/* request details: a side sheet on desktop, full screen on phones */}
+      <Sheet open={detail !== null} onOpenChange={(o) => !o && setDetail(null)}>
+        <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-xl" aria-describedby={undefined}>
+          <SheetHeader className="border-b">
+            <SheetTitle className="pr-8 font-mono text-sm break-all">Request {detail?.row.request_id}</SheetTitle>
+          </SheetHeader>
+          <div className="flex flex-col gap-6 p-4 text-sm">
+            {detail && <DetailBody row={detail.row} data={detail.data} error={detail.error} spans={detail.spans} loading={pending} canSettings={canSettings} />}
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
 
 function KV({ k, v }: { k: string; v: React.ReactNode }) {
-  return (<><dt className="text-muted">{k}</dt><dd className="break-all">{v === "" || v === null ? "—" : v}</dd></>);
+  return (<><dt className="text-muted-foreground">{k}</dt><dd className="break-all">{v === "" || v === null ? "—" : v}</dd></>);
 }
 
 function DetailBody({ row: r, data, error, spans, loading, canSettings }: { row: LogRow; data: LogDetail | null; error: string | null; spans: SpanRow[] | null; loading: boolean; canSettings: boolean }) {
@@ -186,7 +172,7 @@ function DetailBody({ row: r, data, error, spans, loading, canSettings }: { row:
     <>
       <dl className="grid grid-cols-[9rem_1fr] gap-x-3 gap-y-1">
         <KV k="Time (UTC)" v={r.created_at} />
-        <KV k="Status" v={<Chip size="sm" color={statusColor(r.status)}>{r.status}</Chip>} />
+        <KV k="Status" v={<Tone tone={statusTone(r.status)}>{r.status}</Tone>} />
         <KV k="Error code" v={r.error_code} />
         <KV k="API" v={`${r.api}${r.stream ? " (stream)" : ""}`} />
         <KV k="Model" v={r.model_requested && r.model_requested !== r.model ? `${r.model_requested} → ${r.model}` : r.model} />
@@ -203,32 +189,32 @@ function DetailBody({ row: r, data, error, spans, loading, canSettings }: { row:
       </dl>
       <div>
         <h3 className="mb-1 font-medium">Trace</h3>
-        {spans === null ? <p className="text-muted">Loading…</p> : <Waterfall spans={spans} />}
+        {spans === null ? <p className="text-muted-foreground">Loading…</p> : <Waterfall spans={spans} />}
       </div>
       <div>
         <h3 className="mb-1 font-medium">Routes tried</h3>
-        {attempts.length === 0 ? <p className="text-muted">None (answered without calling a provider).</p> : (
+        {attempts.length === 0 ? <p className="text-muted-foreground">None (answered without calling a provider).</p> : (
           <ol className="list-decimal pl-5">
-            {attempts.map((a, i) => { const [p, o] = a.split("="); return (<li key={i}><code>{p}</code> — <Chip size="sm" color={o === "ok" ? "success" : "danger"}>{o}</Chip></li>); })}
+            {attempts.map((a, i) => { const [p, o] = a.split("="); return (<li key={i}><code>{p}</code> <Tone tone={o === "ok" ? "good" : "bad"}>{o}</Tone></li>); })}
           </ol>
         )}
       </div>
       <div>
         <h3 className="mb-1 font-medium">Bodies</h3>
-        {loading && <p className="text-muted">Loading…</p>}
-        {error && <p className="text-danger">{error}</p>}
+        {loading && <p className="text-muted-foreground">Loading…</p>}
+        {error && <p className="text-[color:var(--destructive-text)]">{error}</p>}
         {data && data.request_body === null && (
-          <p className="text-muted">
-            Bodies were not stored for this request. {canSettings ? (<>Turn on body storage in <Link href="/settings" className="text-accent hover:underline">Settings</Link>.</>) : "An owner or admin can turn on body storage in Settings."}
+          <p className="text-muted-foreground">
+            Bodies were not stored for this request. {canSettings ? (<>Turn on body storage in <Link href="/settings" className="link">Settings</Link>.</>) : "An owner or admin can turn on body storage in Settings."}
           </p>
         )}
         {data && data.request_body !== null && (
           <div className="flex flex-col gap-2">
-            {data.truncated && <p className="text-warning">Bodies were cut at 16 KB when stored.</p>}
-            <p className="text-muted">Request</p>
-            <pre tabIndex={0} className="max-h-64 overflow-auto rounded-lg bg-default p-3 text-xs">{pretty(data.request_body)}</pre>
-            <p className="text-muted">Response</p>
-            <pre tabIndex={0} className="max-h-64 overflow-auto rounded-lg bg-default p-3 text-xs">{pretty(data.response_body) || "(not captured, e.g. streamed responses)"}</pre>
+            {data.truncated && <p className="text-[color:var(--warning-text)]">Bodies were cut at 16 KB when stored.</p>}
+            <p className="text-muted-foreground">Request</p>
+            <pre tabIndex={0} className="max-h-64 overflow-auto rounded-lg border bg-secondary/50 p-3 text-xs">{pretty(data.request_body)}</pre>
+            <p className="text-muted-foreground">Response</p>
+            <pre tabIndex={0} className="max-h-64 overflow-auto rounded-lg border bg-secondary/50 p-3 text-xs">{pretty(data.response_body) || "(not captured, e.g. streamed responses)"}</pre>
           </div>
         )}
       </div>
@@ -238,7 +224,7 @@ function DetailBody({ row: r, data, error, spans, loading, canSettings }: { row:
 
 /** Span waterfall: one row per span, bars positioned on a shared time axis. Hover a row for its attributes. */
 function Waterfall({ spans }: { spans: SpanRow[] }) {
-  if (spans.length === 0) return <p className="text-muted">No spans were recorded for this request (traces are sampled, or it predates tracing).</p>;
+  if (spans.length === 0) return <p className="text-muted-foreground">No spans were recorded for this request (traces are sampled, or it predates tracing).</p>;
   const t0 = Math.min(...spans.map((s) => s.start_us));
   const t1 = Math.max(...spans.map((s) => s.start_us + s.duration_us), t0 + 1);
   const total = t1 - t0;
@@ -251,9 +237,9 @@ function Waterfall({ spans }: { spans: SpanRow[] }) {
       {spans.map((s) => (
         <div key={s.span_id} className="grid grid-cols-[11rem_1fr] items-center gap-2" title={JSON.stringify(s.attrs)} data-testid="span-row">
           <div className="truncate" style={{ paddingLeft: `${depth(s) * 10}px` }}>{s.name}</div>
-          <div className="relative h-5 rounded bg-default">
+          <div className="relative h-5 rounded bg-secondary">
             <div
-              className={`absolute top-0 h-5 rounded ${s.status === "error" ? "bg-danger" : "bg-accent"}`}
+              className={`absolute top-0 h-5 rounded ${s.status === "error" ? "bg-destructive" : "bg-foreground/25"}`}
               style={{ left: `${((s.start_us - t0) / total) * 100}%`, width: `${Math.max((s.duration_us / total) * 100, 0.8)}%` }}
             />
             <span className="absolute left-1 top-0.5 whitespace-nowrap">{fmt(s.duration_us)} {keyAttrs(s)}</span>

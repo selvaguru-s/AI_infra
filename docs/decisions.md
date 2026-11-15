@@ -263,3 +263,11 @@
 - Errors never auto-dismiss (inline alerts); only success confirmations are toasts.
 - The playground, billing balance and sign-in panel are the bolder moments; everything else stays quiet.
 - NOT DONE / LATER: Usage, Logs, Alerts, Status pages (session 4); sticky first column on wide tables; keyboard shortcuts; a "today" summary on Home; translations.
+
+## shadcn/ui black-and-white redesign + public Models catalog (2026-11-15, sessions 1-2)
+- The user replaced the HeroUI/coral direction with shadcn/ui, black and white, light + dark, modeled on llmgateway.io (visual direction only; none of their code). Status signals keep small red/green/amber.
+- MIGRATION STRATEGY: incremental. Both libraries read one token set; shared names keep HeroUI semantics until HeroUI is removed (session 4), then shadcn's canonical names come back.
+- PUBLIC MODELS: browsable signed out. Prices shown are what the viewer pays: platform default markup when signed out, the org's own markup when signed in (falls back to the first org if none is selected). Anonymous access is limited to a dedicated `catalog_api` schema, so `private` stays closed to anon. Performance numbers are cross-tenant aggregates shown only above 50 requests per route, like the public status page.
+- Release dates are only filled where publicly known; others show a dash until an operator sets them.
+- SESSION 3 (2026-11-15): Alerts was migrated early because HeroUI popovers inside a Radix (shadcn) dialog cannot receive clicks. Required fields rely on the native `required` attribute instead of an asterisk in the label (an asterisk changes the accessible name). Wide tables scroll inside one keyboard-focusable frame (WCAG 2.1.1), never the page.
+- SESSION 4 (2026-11-16): HeroUI removed. Charts use the theme's grey scale (`--chart-1..5`) so they flip correctly in dark mode; colour in charts only marks errors. Request details open in a Sheet (dialog semantics, Escape to close, full screen on phones).

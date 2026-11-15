@@ -2,15 +2,21 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { Button, Card, Chip, Input, Label, ListBox, Select, TextArea, TextField, toast } from "@heroui/react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { TextAreaInput, TextInput, Tone } from "@/components/form";
+import { toast } from "sonner";
 import { Copy } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { runPlayground, type PlaygroundResult } from "@/app/(app)/actions";
 
 export type ModelOption = { public_name: string; display_name: string; family: string };
 
-export function PlaygroundView({ orgId, project, models }: { orgId: string; project: { id: string; name: string } | null; models: ModelOption[] }) {
-  const [model, setModel] = useState(models[0]?.public_name ?? "");
+export function PlaygroundView({ orgId, project, models, initialModel }: { orgId: string; project: { id: string; name: string } | null; models: ModelOption[]; initialModel?: string }) {
+  const [model, setModel] = useState(models.some((m) => m.public_name === initialModel) ? initialModel! : models[0]?.public_name ?? "");
   const [system, setSystem] = useState("");
   const [prompt, setPrompt] = useState("");
   const [maxTokens, setMaxTokens] = useState("256");
@@ -20,8 +26,8 @@ export function PlaygroundView({ orgId, project, models }: { orgId: string; proj
   if (!project) {
     return (
       <div className="mx-auto max-w-2xl">
-        <h1 className="text-2xl font-semibold">Playground</h1>
-        <p className="mt-2 text-sm text-muted">The playground needs a project to send requests from. <Link href="/projects" className="text-accent hover:underline">Create a project</Link> first.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">Playground</h1>
+        <p className="mt-2 text-sm text-muted-foreground">The playground needs a project to send requests from. <Link href="/projects" className="link">Create a project</Link> first.</p>
       </div>
     );
   }
@@ -29,63 +35,54 @@ export function PlaygroundView({ orgId, project, models }: { orgId: string; proj
   const run = () => start(async () => { setResult(null); setResult(await runPlayground(orgId, project.id, model, system, prompt, Number(maxTokens))); });
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4">
-      <PageHeader title="Playground" description={<>Try a model right here, without writing code. It works exactly like your app would: the request goes through the gateway for project <b>{project.name}</b>, so it also appears in Logs and uses your credit.</>} />
+    <div className="mx-auto flex max-w-3xl flex-col gap-6">
+      <PageHeader title="Playground" description={<>Try a model right here, without writing code. It works exactly like your app would: the request goes through the gateway for project <b className="text-foreground">{project.name}</b>, so it also appears in Logs and uses your credit.</>} />
 
       <Card>
-        <Card.Content className="flex flex-col gap-4">
-          <Select aria-label="Model" selectedKey={model} onSelectionChange={(k) => setModel(String(k))}>
-            <Label>Model</Label>
-            <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-            <Select.Popover>
-              <ListBox>
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="pg-model">Model</Label>
+            <Select value={model} onValueChange={setModel}>
+              <SelectTrigger id="pg-model" aria-label={`Model: ${models.find((m) => m.public_name === model)?.display_name ?? ""}`} className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
                 {models.map((m) => (
-                  <ListBox.Item key={m.public_name} id={m.public_name} textValue={m.public_name}>{m.display_name} <span className="text-xs text-muted">{m.public_name}</span><ListBox.ItemIndicator /></ListBox.Item>
+                  <SelectItem key={m.public_name} value={m.public_name}>{m.display_name} <span className="font-mono text-xs text-muted-foreground">{m.public_name}</span></SelectItem>
                 ))}
-              </ListBox>
-            </Select.Popover>
-          </Select>
-          <TextField value={system} onChange={setSystem}>
-            <Label>Instructions for the model (optional)</Label>
-            <TextArea rows={2} placeholder="For example: You are a friendly support agent. Answer in two sentences." />
-          </TextField>
-          <TextField value={prompt} onChange={setPrompt}>
-            <Label>Your message</Label>
-            <TextArea rows={5} placeholder="Ask anything…" />
-          </TextField>
-          <div className="flex flex-wrap items-end gap-3">
-            <TextField value={maxTokens} onChange={setMaxTokens} className="w-40">
-              <Label>Maximum reply length</Label>
-              <Input inputMode="numeric" />
-            </TextField>
-            <span className="pb-2 text-xs text-muted">in tokens (about ¾ of a word each)</span>
-            <Button className="ml-auto" onPress={run} isDisabled={pending || !prompt.trim() || !model}>{pending ? "Sending…" : "Send"}</Button>
+              </SelectContent>
+            </Select>
           </div>
-        </Card.Content>
+          <TextAreaInput label="Instructions for the model (optional)" value={system} onChange={setSystem} rows={2} placeholder="For example: You are a friendly support agent. Answer in two sentences." />
+          <TextAreaInput label="Your message" value={prompt} onChange={setPrompt} rows={5} placeholder="Ask anything…" />
+          <div className="flex flex-wrap items-end gap-3">
+            <TextInput label="Maximum reply length" value={maxTokens} onChange={setMaxTokens} inputMode="numeric" className="w-40" />
+            <span className="pb-2 text-xs text-muted-foreground">in tokens (about ¾ of a word each)</span>
+            <Button className="ml-auto" onClick={run} disabled={pending || !prompt.trim() || !model}>{pending ? "Sending…" : "Send"}</Button>
+          </div>
+        </CardContent>
       </Card>
 
       {result && !result.ok && (
-        <Card data-testid="playground-error"><Card.Content className="text-sm text-danger" role="alert">{result.error}</Card.Content></Card>
+        <Card data-testid="playground-error"><CardContent className="text-sm text-destructive" role="alert">{result.error}</CardContent></Card>
       )}
       {result && result.ok && (
         <Card data-testid="playground-result">
-          <Card.Header>
-            <Card.Title>Answer</Card.Title>
-            <Card.Description className="flex flex-wrap items-center gap-2">
-              <Chip size="sm">{result.model}</Chip>
-              {result.provider && <Chip size="sm">via {result.provider}</Chip>}
-              <span>{(result.ms / 1000).toFixed(1)} s</span>
+          <CardHeader>
+            <CardTitle>Answer</CardTitle>
+            <CardDescription className="flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">{result.model}</Badge>
+              {result.provider && <Badge variant="outline">via {result.provider}</Badge>}
+              <span className="font-mono text-xs">{(result.ms / 1000).toFixed(1)} s</span>
               <span>{result.promptTokens} tokens in, {result.completionTokens} tokens out</span>
-              {result.cache === "hit" && <Chip size="sm" color="success">answered from cache (free)</Chip>}
-            </Card.Description>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-3">
+              {result.cache === "hit" && <Tone tone="good">answered from cache (free)</Tone>}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
             <p className="whitespace-pre-wrap text-sm" data-testid="playground-text">{result.text || "(the model returned no text)"}</p>
             <div className="flex flex-wrap items-center gap-3">
-              <Button size="sm" variant="secondary" onPress={() => { navigator.clipboard?.writeText(result.text).then(() => toast.success("Answer copied"), () => toast.danger("Could not copy. Select the text and copy it by hand.")); }}><Copy size={14} aria-hidden />Copy answer</Button>
-              <Link href="/logs" className="text-sm text-accent hover:underline">See this request in Logs →</Link>
+              <Button size="sm" variant="outline" onClick={() => { navigator.clipboard?.writeText(result.text).then(() => toast.success("Answer copied"), () => toast.error("Could not copy. Select the text and copy it by hand.")); }}><Copy className="size-3.5" aria-hidden />Copy answer</Button>
+              <Link href="/logs" className="link text-sm">See this request in Logs</Link>
             </div>
-          </Card.Content>
+          </CardContent>
         </Card>
       )}
     </div>

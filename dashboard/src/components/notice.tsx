@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
-import { Alert, toast } from "@heroui/react";
+import { CircleAlert } from "lucide-react";
+import { toast } from "sonner";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 
 export type Flash = { kind: "success" | "danger"; text: string } | null;
 
@@ -15,11 +17,9 @@ export function FlashAlert({ flash }: { flash: Flash }) {
   }, [flash]);
   if (!flash || flash.kind === "success") return null;
   return (
-    <Alert status="danger" role="alert">
-      <Alert.Indicator />
-      <Alert.Content>
-        <Alert.Title>{flash.text}</Alert.Title>
-      </Alert.Content>
+    <Alert variant="destructive" role="alert" data-slot="alert-root">
+      <CircleAlert aria-hidden />
+      <AlertTitle className="line-clamp-none">{flash.text}</AlertTitle>
     </Alert>
   );
 }

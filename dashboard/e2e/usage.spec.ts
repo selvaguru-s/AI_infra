@@ -38,11 +38,11 @@ async function signInToOrg(page: Page) {
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL("http://localhost:3000/");
-  const orgBtn = page.getByRole("button", { name: /Organization/ });
+  const orgBtn = page.getByRole("combobox", { name: /Organization/ });
   if (!(await orgBtn.isVisible({ timeout: 15_000 }).catch(() => false))) await page.reload();
   await orgBtn.click();
   await page.getByRole("option", { name: ORG, exact: true }).click();
-  await expect(page.getByRole("button", { name: /Organization/ })).toContainText(ORG);
+  await expect(page.getByRole("combobox", { name: /Organization/ })).toContainText(ORG);
 }
 
 const kpi = async (page: Page, id: string) => page.getByTestId(`kpi-${id}`).getAttribute("data-value");
@@ -129,13 +129,13 @@ test.describe.serial("usage dashboard", () => {
     await page.goto("/usage");
     await loaded(page);
     const rawByModel = (await chExec(`SELECT model, toString(sum(cost_usd)) c FROM gateway.requests FINAL WHERE org_id = '${orgId}' GROUP BY model ORDER BY sum(cost_usd) DESC FORMAT JSONEachRow`)).split("\n").map((l) => JSON.parse(l)) as { model: string; c: string }[];
-    const modelTable = page.getByRole("grid", { name: "Usage by model" });
+    const modelTable = page.getByRole("table", { name: "Usage by model" });
     const names = await modelTable.getByRole("rowheader").allInnerTexts();
     expect(names).toEqual(rawByModel.map((r) => r.model)); // sorted by spend, descending
     const spends = await modelTable.getByTestId("cell-spend").evaluateAll((els) => els.map((e) => e.getAttribute("data-value")));
     expect(spends).toEqual(rawByModel.map((r) => r.c));
     const rawByProvider = (await chExec(`SELECT provider, toString(sum(cost_usd)) c, count() n FROM gateway.requests FINAL WHERE org_id = '${orgId}' GROUP BY provider ORDER BY sum(cost_usd) DESC FORMAT JSONEachRow`)).split("\n").map((l) => JSON.parse(l)) as { provider: string; c: string; n: string }[];
-    const provTable = page.getByRole("grid", { name: "Usage by provider" });
+    const provTable = page.getByRole("table", { name: "Usage by provider" });
     expect(await provTable.getByRole("rowheader").allInnerTexts()).toEqual(rawByProvider.map((r) => r.provider));
     expect(await provTable.getByTestId("cell-spend").evaluateAll((els) => els.map((e) => e.getAttribute("data-value")))).toEqual(rawByProvider.map((r) => r.c));
     // top customers (tag customer): exact per-value spend
@@ -144,7 +144,7 @@ test.describe.serial("usage dashboard", () => {
     expect(tagCells).toEqual(rawByTag.map((r) => [r.v, r.c]));
     expect(tagCells.length).toBe(3);
     // the key table falls back to the key id tail for keys that do not exist (seeded, not real keys)
-    await expect(page.getByRole("grid", { name: "Usage by key" })).toContainText("key …bbbb");
+    await expect(page.getByRole("table", { name: "Usage by key" })).toContainText("key …bbbb");
   });
 
   test("period filter: 7 days only counts the recent rows", async ({ page }) => {

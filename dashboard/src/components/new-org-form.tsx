@@ -2,9 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, Input, Label, TextField } from "@heroui/react";
 import { createOrg } from "@/app/(app)/actions";
 import { FlashAlert, type Flash } from "@/components/notice";
+import { TextInput } from "@/components/form";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function NewOrgForm() {
   const router = useRouter();
@@ -24,21 +26,18 @@ export function NewOrgForm() {
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <Card className="w-full max-w-md">
-        <Card.Header>
-          <Card.Title>Create an organization</Card.Title>
-          <Card.Description>Organizations hold projects, members and billing. You become its owner.</Card.Description>
-        </Card.Header>
-        <Card.Content>
+        <CardHeader>
+          <CardTitle className="text-xl">Create an organization</CardTitle>
+          <CardDescription>Organizations hold projects, members and billing. You become its owner.</CardDescription>
+        </CardHeader>
+        <CardContent>
           <form onSubmit={submit} className="flex flex-col gap-4">
             <FlashAlert flash={flash} />
-            <TextField isRequired maxLength={120} value={name} onChange={setName}>
-              <Label>Organization name</Label>
-              <Input placeholder="Acme Inc." />
-            </TextField>
-            <Button type="submit" isDisabled={pending || name.trim() === ""}>Create organization</Button>
-            <Button variant="ghost" onPress={() => router.push("/")}>Cancel</Button>
+            <TextInput label="Organization name" required maxLength={120} value={name} onChange={setName} placeholder="Acme Inc." />
+            <Button type="submit" disabled={pending || name.trim() === ""}>Create organization</Button>
+            <Button type="button" variant="ghost" onClick={() => router.push("/")}>Cancel</Button>
           </form>
-        </Card.Content>
+        </CardContent>
       </Card>
     </main>
   );

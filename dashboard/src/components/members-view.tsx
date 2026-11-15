@@ -1,28 +1,21 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Button, Card, Chip, Input, Label, ListBox, Select, Table, TextField } from "@heroui/react";
 import { changeRole, inviteMember, removeMember, revokeInvite } from "@/app/(app)/actions";
 import { FlashAlert, type Flash } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
+import { SimpleSelect, TableFrame, TextInput, Tone } from "@/components/form";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { assignableRoles, canManageMember, isRole, ROLE_BLURB, ROLE_LABEL, ROLES, type Role } from "@/lib/roles";
 
 export type Member = { user_id: string; email: string; role: string; created_at: string };
 export type Invite = { id: string; email: string; role: string; created_at: string; expires_at: string };
 
 function RoleSelect({ value, roles, label, onChange, disabled }: { value: Role; roles: Role[]; label: string; onChange: (r: Role) => void; disabled?: boolean }) {
-  return (
-    <Select aria-label={label} selectedKey={value} isDisabled={disabled} onSelectionChange={(k) => isRole(String(k)) && onChange(String(k) as Role)} className="w-36">
-      <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-      <Select.Popover>
-        <ListBox>
-          {roles.map((r) => (
-            <ListBox.Item key={r} id={r} textValue={ROLE_LABEL[r]}>{ROLE_LABEL[r]}<ListBox.ItemIndicator /></ListBox.Item>
-          ))}
-        </ListBox>
-      </Select.Popover>
-    </Select>
-  );
+  return <SimpleSelect label={label} value={value} disabled={disabled} onChange={(v) => isRole(v) && onChange(v)} items={roles.map((r) => [r, ROLE_LABEL[r]] as const)} className="w-36" />;
 }
 
 export function MembersView({ orgId, myId, myRole, members, invites }: { orgId: string; myId: string; myRole: Role; members: Member[]; invites: Invite[] }) {
@@ -47,14 +40,14 @@ export function MembersView({ orgId, myId, myRole, members, invites }: { orgId: 
 
       {canManage ? (
         <Card>
-          <Card.Header>
-            <Card.Title>Invite a member</Card.Title>
-            <Card.Description>
+          <CardHeader>
+            <CardTitle>Invite a member</CardTitle>
+            <CardDescription>
               They join automatically when they sign in or sign up with this email address.
               {myRole === "admin" && " Admins cannot invite owners."}
-            </Card.Description>
-          </Card.Header>
-          <Card.Content>
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -66,105 +59,86 @@ export function MembersView({ orgId, myId, myRole, members, invites }: { orgId: 
               }}
               className="flex flex-col gap-4 sm:flex-row sm:items-end"
             >
-              <TextField type="email" isRequired value={email} onChange={setEmail} className="flex-1">
-                <Label>Email</Label>
-                <Input placeholder="teammate@company.com" />
-              </TextField>
+              <TextInput label="Email" type="email" required value={email} onChange={setEmail} placeholder="teammate@company.com" className="flex-1" />
               <RoleSelect value={inviteRole} roles={roles} label="Role for the invited member" onChange={setInviteRole} />
-              <Button type="submit" isDisabled={pending || email.trim() === ""}>Send invite</Button>
+              <Button type="submit" disabled={pending || email.trim() === ""}>Send invite</Button>
             </form>
-          </Card.Content>
+          </CardContent>
         </Card>
       ) : (
-        <p className="text-sm text-muted">You can see who is in this organization. Only owners and admins can invite or change members.</p>
+        <p className="text-sm text-muted-foreground">You can see who is in this organization. Only owners and admins can invite or change members.</p>
       )}
 
-      <Table.Root>
-        <Table.ScrollContainer>
-          <Table.Content aria-label="Members">
-            <Table.Header>
-              <Table.Column id="email" isRowHeader>Member</Table.Column>
-              <Table.Column id="role">Role</Table.Column>
-              <Table.Column id="joined">Joined</Table.Column>
-              <Table.Column id="actions"> </Table.Column>
-            </Table.Header>
-            <Table.Body>
-              {members.map((m) => {
-                const role = isRole(m.role) ? m.role : null;
-                const editable = role !== null && canManageMember(myRole, role);
-                return (
-                  <Table.Row key={m.user_id} id={m.user_id}>
-                    <Table.Cell>
-                      {m.email} {m.user_id === myId && <Chip size="sm">you</Chip>}
-                    </Table.Cell>
-                    <Table.Cell>
-                      {editable && role ? (
-                        <RoleSelect value={role} roles={roles} label={`Role of ${m.email}`} disabled={pending} onChange={(r) => run(() => changeRole(orgId, m.user_id, r), "Role updated.")} />
-                      ) : (
-                        <Chip size="sm">{role ? ROLE_LABEL[role] : m.role}</Chip>
-                      )}
-                    </Table.Cell>
-                    <Table.Cell>{new Date(m.created_at).toLocaleDateString()}</Table.Cell>
-                    <Table.Cell>
-                      {editable && (
-                        <Button size="sm" variant="danger-soft" isDisabled={pending} onPress={() => run(() => removeMember(orgId, m.user_id), "Member removed.")}>
-                          {m.user_id === myId ? "Leave" : "Remove"}
-                        </Button>
-                      )}
-                    </Table.Cell>
-                  </Table.Row>
-                );
-              })}
-            </Table.Body>
-          </Table.Content>
-        </Table.ScrollContainer>
-      </Table.Root>
+      <TableFrame>
+        <Table aria-label="Members">
+          <TableHeader><TableRow><TableHead>Member</TableHead><TableHead>Role</TableHead><TableHead>Joined</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+          <TableBody>
+            {members.map((m) => {
+              const role = isRole(m.role) ? m.role : null;
+              const editable = role !== null && canManageMember(myRole, role);
+              return (
+                <TableRow key={m.user_id}>
+                  <TableCell className="font-medium">{m.email} {m.user_id === myId && <Badge variant="outline" className="ml-1">you</Badge>}</TableCell>
+                  <TableCell>
+                    {editable && role ? (
+                      <RoleSelect value={role} roles={roles} label={`Role of ${m.email}`} disabled={pending} onChange={(r) => run(() => changeRole(orgId, m.user_id, r), "Role updated.")} />
+                    ) : (
+                      <Tone>{role ? ROLE_LABEL[role] : m.role}</Tone>
+                    )}
+                  </TableCell>
+                  <TableCell>{new Date(m.created_at).toLocaleDateString()}</TableCell>
+                  <TableCell className="text-right">
+                    {editable && (
+                      <Button size="sm" variant="outline" className="text-[color:var(--destructive-text)]" disabled={pending} onClick={() => run(() => removeMember(orgId, m.user_id), "Member removed.")}>
+                        {m.user_id === myId ? "Leave" : "Remove"}
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableFrame>
 
       {canManage && invites.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h2 className="text-lg font-medium">Pending invites</h2>
-          <Table.Root>
-            <Table.ScrollContainer>
-              <Table.Content aria-label="Pending invites">
-                <Table.Header>
-                  <Table.Column id="email" isRowHeader>Email</Table.Column>
-                  <Table.Column id="role">Role</Table.Column>
-                  <Table.Column id="expires">Expires</Table.Column>
-                  <Table.Column id="actions"> </Table.Column>
-                </Table.Header>
-                <Table.Body>
-                  {invites.map((i) => (
-                    <Table.Row key={i.id} id={i.id}>
-                      <Table.Cell>{i.email}</Table.Cell>
-                      <Table.Cell><Chip size="sm">{isRole(i.role) ? ROLE_LABEL[i.role] : i.role}</Chip></Table.Cell>
-                      <Table.Cell>{new Date(i.expires_at).toLocaleDateString()}</Table.Cell>
-                      <Table.Cell>
-                        {isRole(i.role) && canManageMember(myRole, i.role) && (
-                          <Button size="sm" variant="outline" isDisabled={pending} onPress={() => run(() => revokeInvite(i.id), "Invite revoked.")}>Revoke</Button>
-                        )}
-                      </Table.Cell>
-                    </Table.Row>
-                  ))}
-                </Table.Body>
-              </Table.Content>
-            </Table.ScrollContainer>
-          </Table.Root>
-        </div>
+        <section className="flex flex-col gap-3" aria-labelledby="invites-h">
+          <h2 id="invites-h" className="text-lg font-semibold tracking-tight">Pending invites</h2>
+          <TableFrame>
+            <Table aria-label="Pending invites">
+              <TableHeader><TableRow><TableHead>Email</TableHead><TableHead>Role</TableHead><TableHead>Expires</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+              <TableBody>
+                {invites.map((i) => (
+                  <TableRow key={i.id}>
+                    <TableCell>{i.email}</TableCell>
+                    <TableCell><Tone>{isRole(i.role) ? ROLE_LABEL[i.role] : i.role}</Tone></TableCell>
+                    <TableCell>{new Date(i.expires_at).toLocaleDateString()}</TableCell>
+                    <TableCell className="text-right">
+                      {isRole(i.role) && canManageMember(myRole, i.role) && (
+                        <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => revokeInvite(i.id), "Invite revoked.")}>Revoke</Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableFrame>
+        </section>
       )}
 
-      <div className="flex flex-col gap-2">
-        <h2 className="text-lg font-medium">What each role can do</h2>
+      <section className="flex flex-col gap-3" aria-labelledby="roles-h">
+        <h2 id="roles-h" className="text-lg font-semibold tracking-tight">What each role can do</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           {ROLES.map((r) => (
-            <Card key={r} className={r === myRole ? "ring-2 ring-accent" : ""}>
-              <Card.Header>
-                <Card.Title>{ROLE_LABEL[r]} {r === myRole && <Chip size="sm" color="accent">your role</Chip>}</Card.Title>
-                <Card.Description>{ROLE_BLURB[r]}</Card.Description>
-              </Card.Header>
+            <Card key={r} className={r === myRole ? "border-foreground" : ""}>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">{ROLE_LABEL[r]} {r === myRole && <Badge>your role</Badge>}</CardTitle>
+                <CardDescription>{ROLE_BLURB[r]}</CardDescription>
+              </CardHeader>
             </Card>
           ))}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

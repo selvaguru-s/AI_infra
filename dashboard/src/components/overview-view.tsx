@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Card, Chip, ProgressCircle } from "@heroui/react";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { can, ROLE_BLURB, ROLE_LABEL, type Role } from "@/lib/roles";
@@ -40,53 +42,49 @@ export function OverviewView({ orgName, email, role, projects, members, keys, us
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <PageHeader
         title={orgName}
-        description={<>Signed in as {email} <Chip size="sm" color="accent" className="ml-1 align-middle">{ROLE_LABEL[role]}</Chip><span className="mt-1 block">{ROLE_BLURB[role]}</span></>}
+        description={<>Signed in as {email} <Badge variant="outline" className="ml-1 align-middle">{ROLE_LABEL[role]}</Badge><span className="mt-1 block">{ROLE_BLURB[role]}</span></>}
       />
 
       {steps.length > 0 && (
-        <Card className="rounded-[var(--radius-panel)]">
-          <Card.Header className="flex-row items-center gap-4">
-            <div className="relative shrink-0">
-              <ProgressCircle aria-label="Setup progress" value={pct} size="lg" color="accent">
-                <ProgressCircle.Track><ProgressCircle.TrackCircle /><ProgressCircle.FillCircle /></ProgressCircle.Track>
-              </ProgressCircle>
-              <span aria-hidden className="absolute inset-0 flex items-center justify-center text-xs font-semibold">{doneCount}/{steps.length}</span>
+        <Card>
+          <CardHeader className="gap-3">
+            <div className="flex items-baseline justify-between gap-4">
+              <CardTitle>{todo.length === 0 ? "You're all set" : "Get started"}</CardTitle>
+              <span className="font-mono text-sm text-muted-foreground">{doneCount}/{steps.length}</span>
             </div>
-            <div className="min-w-0">
-              <Card.Title>{todo.length === 0 ? "You're all set" : "Get started"}</Card.Title>
-              <Card.Description>
-                {todo.length === 0 ? "Every setup step is done." : `${doneCount} of ${steps.length} steps done. Next: ${lowerFirst(next.title)}.`}
-              </Card.Description>
-            </div>
-          </Card.Header>
-          <Card.Content>
-            <ol className="flex flex-col gap-2" aria-label="Setup steps">
+            <Progress value={pct} aria-label="Setup progress" className="h-1.5" />
+            <CardDescription>
+              {todo.length === 0 ? "Every setup step is done." : `${doneCount} of ${steps.length} steps done. Next: ${lowerFirst(next.title)}.`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ol className="flex flex-col gap-1" aria-label="Setup steps">
               {steps.map((s, i) => {
                 const isNext = s === next;
                 return (
-                  <li key={s.id} data-testid={`step-${s.id}`} data-done={s.done} className={`flex flex-col gap-2 rounded-xl p-3 sm:flex-row sm:items-start sm:gap-3 ${isNext ? "bg-accent/12" : ""}`}>
+                  <li key={s.id} data-testid={`step-${s.id}`} data-done={s.done} className={`flex flex-col gap-2 rounded-lg p-3 sm:flex-row sm:items-start sm:gap-3 ${isNext ? "bg-secondary" : ""}`}>
                     <div className="flex min-w-0 flex-1 items-start gap-3">
-                      <span aria-hidden className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium ${s.done ? "bg-success text-success-foreground" : "border border-border text-muted"}`}>{s.done ? "✓" : i + 1}</span>
+                      <span aria-hidden className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full font-mono text-xs ${s.done ? "bg-primary text-primary-foreground" : "border text-muted-foreground"}`}>{s.done ? "✓" : i + 1}</span>
                       <div className="min-w-0 flex-1">
-                        <div className={`text-sm font-medium ${s.done ? "text-muted line-through" : ""}`}>{s.title}<span className="sr-only">{s.done ? " (done)" : ""}</span></div>
-                        {!s.done && <p className="mt-0.5 text-sm text-muted">{s.help}</p>}
+                        <div className={`text-sm font-medium ${s.done ? "text-muted-foreground line-through" : ""}`}>{s.title}<span className="sr-only">{s.done ? " (done)" : ""}</span></div>
+                        {!s.done && <p className="mt-0.5 text-sm text-muted-foreground">{s.help}</p>}
                       </div>
                     </div>
-                    {!s.done && <Link href={s.href} className={`ml-9 shrink-0 text-sm sm:ml-0 ${isNext ? "font-medium text-accent" : "text-muted"} hover:underline`}>{s.cta} →</Link>}
+                    {!s.done && <Link href={s.href} className={`ml-9 shrink-0 text-sm underline-offset-4 hover:underline sm:ml-0 ${isNext ? "font-medium" : "text-muted-foreground"}`}>{s.cta} →</Link>}
                   </li>
                 );
               })}
             </ol>
-          </Card.Content>
+          </CardContent>
         </Card>
       )}
 
-      {steps.length === 0 && <p className="text-sm text-muted">Nothing to set up for your role. Use the menu to look around.</p>}
+      {steps.length === 0 && <p className="text-sm text-muted-foreground">Nothing to set up for your role. Use the menu to look around.</p>}
 
       <div className="grid gap-4 sm:grid-cols-3">
         {can(role, "projects.view") && <StatCard label="Projects" value={projects} href="/projects" linkText="Manage projects" />}
         <StatCard label="Members" value={members} href="/members" linkText="View members and roles" />
-        {can(role, "billing.view") && <StatCard label="Credit balance" value={`$${(balanceMicro / 1e6).toFixed(2)}`} href="/billing" linkText="Billing" tone={balanceMicro > 0 ? "good" : undefined} />}
+        {can(role, "billing.view") && <StatCard label="Credit balance" value={`$${(balanceMicro / 1e6).toFixed(2)}`} href="/billing" linkText="Billing" />}
       </div>
     </div>
   );

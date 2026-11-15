@@ -19,11 +19,11 @@ async function signInToOrg(page: Page) {
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL("http://localhost:3000/");
-  const orgBtn = page.getByRole("button", { name: /Organization/ });
+  const orgBtn = page.getByRole("combobox", { name: /Organization/ });
   if (!(await orgBtn.isVisible({ timeout: 15_000 }).catch(() => false))) await page.reload();
   await orgBtn.click();
   await page.getByRole("option", { name: ORG, exact: true }).click();
-  await expect(page.getByRole("button", { name: /Organization/ })).toContainText(ORG);
+  await expect(page.getByRole("combobox", { name: /Organization/ })).toContainText(ORG);
 }
 
 test.describe.serial("alerts page", () => {
@@ -80,7 +80,7 @@ test.describe.serial("alerts page", () => {
     await page.getByRole("tab", { name: "Rules" }).click();
     await expect(page.getByRole("row").filter({ hasText: "Error rate above 5%" })).toContainText("server errors > 5%");
     // toggle
-    await page.getByRole("row").filter({ hasText: "Latency p95 above 10 s" }).locator('[data-slot="switch-control"]').click();
+    await page.getByRole("row").filter({ hasText: "Latency p95 above 10 s" }).getByRole("switch").click();
     await expect.poll(async () => ((await rows(`alert_rules?org_id=eq.${orgId}&type=eq.latency&select=enabled`))[0] as { enabled: boolean }).enabled).toBe(false);
     // edit: invalid value is explained, valid one is saved
     await page.getByRole("row").filter({ hasText: "Error rate above 5%" }).getByRole("button", { name: "Edit" }).click();
@@ -95,7 +95,7 @@ test.describe.serial("alerts page", () => {
     // create a scoped spend rule, then delete it
     await page.getByRole("button", { name: "New rule" }).click();
     await page.getByRole("dialog").getByLabel("Name").fill("Night spend spike");
-    await page.getByRole("dialog").getByRole("button", { name: /Rule type/ }).click();
+    await page.getByRole("dialog").getByRole("combobox", { name: /Rule type/ }).click();
     await page.getByRole("option", { name: "Spend anomaly" }).click();
     await page.getByRole("dialog").getByLabel("Ignore hourly spend below (USD)").fill("2");
     await page.getByRole("button", { name: "Save rule" }).click();
@@ -130,7 +130,7 @@ test.describe.serial("alerts page", () => {
     expect(secret).toMatch(/^[0-9a-f]{48}$/);
     await page.keyboard.press("Escape");
     // an email channel
-    await page.getByRole("button", { name: /Channel type/ }).click();
+    await page.getByRole("combobox", { name: /Channel type/ }).click();
     await page.getByRole("option", { name: "Email" }).click();
     await page.getByLabel("Name").fill("On-call");
     await page.getByLabel("Email address").fill("oncall@example.com");

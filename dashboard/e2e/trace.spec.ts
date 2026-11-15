@@ -17,11 +17,11 @@ async function signInToOrg(page: Page) {
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL("http://localhost:3000/");
-  const orgBtn = page.getByRole("button", { name: /Organization/ });
+  const orgBtn = page.getByRole("combobox", { name: /Organization/ });
   if (!(await orgBtn.isVisible({ timeout: 15_000 }).catch(() => false))) await page.reload();
   await orgBtn.click();
   await page.getByRole("option", { name: ORG, exact: true }).click();
-  await expect(page.getByRole("button", { name: /Organization/ })).toContainText(ORG);
+  await expect(page.getByRole("combobox", { name: /Organization/ })).toContainText(ORG);
 }
 
 /** Click a row until its drawer opens (a click before hydration does nothing in the dev server). */
@@ -98,9 +98,9 @@ test.describe.serial("traces in the logs page", () => {
     await expect(wf).toContainText("provider.stream");
     await expect(wf).toContainText("ttft_ms=30");
     // the failed attempt's bar is red, the ok one is not
-    const failed = wf.getByTestId("span-row").filter({ hasText: "outcome=server_error" }).locator(".bg-danger");
+    const failed = wf.getByTestId("span-row").filter({ hasText: "outcome=server_error" }).locator(".bg-destructive");
     await expect(failed).toHaveCount(1);
-    await expect(wf.getByTestId("span-row").filter({ hasText: "provider=openai" }).locator(".bg-danger")).toHaveCount(0);
+    await expect(wf.getByTestId("span-row").filter({ hasText: "provider=openai" }).locator(".bg-destructive")).toHaveCount(0);
     // nesting: the stream span is indented under its attempt, deeper than the attempt itself
     const pad = async (name: string) => Number((await wf.getByTestId("span-row").filter({ hasText: name }).first().locator("div").first().getAttribute("style"))?.match(/padding-left: (\d+)px/)?.[1]);
     expect(await pad("provider.stream")).toBeGreaterThan(await pad("provider=openai"));

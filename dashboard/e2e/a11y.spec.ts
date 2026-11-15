@@ -13,7 +13,7 @@ test("signed-out pages: login and status are accessible in light and dark", asyn
   test.setTimeout(180_000);
   for (const theme of ["light", "dark"]) {
     await page.addInitScript((t) => localStorage.setItem("gw-theme", t), theme);
-    for (const path of ["/login", "/status"]) {
+    for (const path of ["/login", "/status", "/models", "/models/gpt-5"]) {
       await page.goto(path);
       await page.waitForTimeout(700);
       const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

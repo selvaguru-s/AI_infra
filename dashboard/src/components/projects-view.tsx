@@ -1,12 +1,15 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Button, Card, Chip, Input, Label, ListBox, Select, Table, TextField } from "@heroui/react";
+import { FolderKanban } from "lucide-react";
 import { createProject, switchProject } from "@/app/(app)/actions";
 import { FlashAlert, type Flash } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
-import { FolderKanban } from "lucide-react";
+import { SimpleSelect, TableFrame, TextInput, Tone } from "@/components/form";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Project = { id: string; name: string; environment: string; created_at: string };
 
@@ -33,57 +36,43 @@ export function ProjectsView({ orgId, projects, currentId, canManage }: { orgId:
       <FlashAlert flash={flash} />
       {canManage ? (
         <Card>
-          <Card.Header>
-            <Card.Title>New project</Card.Title>
-            <Card.Description>Keys, budgets, cache settings and logs are scoped to a project.</Card.Description>
-          </Card.Header>
-          <Card.Content>
+          <CardHeader>
+            <CardTitle>New project</CardTitle>
+            <CardDescription>Keys, budgets, cache settings and logs are scoped to a project.</CardDescription>
+          </CardHeader>
+          <CardContent>
             <form onSubmit={submit} className="flex flex-col gap-4 sm:flex-row sm:items-end">
-              <TextField isRequired maxLength={120} value={name} onChange={setName} className="flex-1">
-                <Label>Name</Label>
-                <Input placeholder="e.g. Production app" />
-              </TextField>
-              <Select aria-label="Environment" selectedKey={env} onSelectionChange={(k) => setEnv(String(k))} className="sm:w-40">
-                <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {["prod", "staging", "dev"].map((e) => (
-                      <ListBox.Item key={e} id={e} textValue={e}>{e}<ListBox.ItemIndicator /></ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-              <Button type="submit" isDisabled={pending || name.trim() === ""}>Create project</Button>
+              <TextInput label="Name" required maxLength={120} value={name} onChange={setName} placeholder="e.g. Production app" className="flex-1" />
+              <SimpleSelect label="Environment" value={env} onChange={setEnv} items={[["prod", "prod"], ["staging", "staging"], ["dev", "dev"]]} className="sm:w-40" />
+              <Button type="submit" disabled={pending || name.trim() === ""}>Create project</Button>
             </form>
-          </Card.Content>
+          </CardContent>
         </Card>
       ) : (
-        <p className="text-sm text-muted">Only owners and admins can create projects.</p>
+        <p className="text-sm text-muted-foreground">Only owners and admins can create projects.</p>
       )}
-      <Table.Root>
-        <Table.ScrollContainer>
-          <Table.Content aria-label="Projects">
-            <Table.Header>
-              <Table.Column id="name" isRowHeader>Name</Table.Column>
-              <Table.Column id="env">Environment</Table.Column>
-              <Table.Column id="created">Created</Table.Column>
-              <Table.Column id="actions"> </Table.Column>
-            </Table.Header>
-            <Table.Body renderEmptyState={() => <EmptyState icon={FolderKanban} title="No projects yet" hint="Create your first project above. Your API keys and logs will live inside it." />}>
-              {projects.map((p) => (
-                <Table.Row key={p.id} id={p.id}>
-                  <Table.Cell>{p.name}</Table.Cell>
-                  <Table.Cell><Chip size="sm">{p.environment}</Chip></Table.Cell>
-                  <Table.Cell>{new Date(p.created_at).toLocaleDateString()}</Table.Cell>
-                  <Table.Cell>
-                    {p.id === currentId ? <Chip size="sm" color="success">Selected</Chip> : <Button size="sm" variant="outline" onPress={() => start(() => switchProject(p.id))}>Select</Button>}
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table.Content>
-        </Table.ScrollContainer>
-      </Table.Root>
+      <TableFrame>
+        <Table aria-label="Projects">
+          <TableHeader>
+            <TableRow><TableHead>Name</TableHead><TableHead>Environment</TableHead><TableHead>Created</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow>
+          </TableHeader>
+          <TableBody>
+            {projects.length === 0 && (
+              <TableRow><TableCell colSpan={4}><EmptyState icon={FolderKanban} title="No projects yet" hint="Create your first project above. Your API keys and logs will live inside it." /></TableCell></TableRow>
+            )}
+            {projects.map((p) => (
+              <TableRow key={p.id}>
+                <TableCell className="font-medium">{p.name}</TableCell>
+                <TableCell><Tone>{p.environment}</Tone></TableCell>
+                <TableCell>{new Date(p.created_at).toLocaleDateString()}</TableCell>
+                <TableCell className="text-right">
+                  {p.id === currentId ? <Tone tone="good">Selected</Tone> : <Button size="sm" variant="outline" onClick={() => start(() => switchProject(p.id))}>Select</Button>}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableFrame>
     </div>
   );
 }

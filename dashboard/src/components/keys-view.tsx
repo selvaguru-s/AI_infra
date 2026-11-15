@@ -2,8 +2,17 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { Alert, Button, Card, Chip, Input, Label, ListBox, Select, Table, TextField } from "@heroui/react";
-import { KeyRound } from "lucide-react";
+import { Check, ChevronsUpDown, KeyRound, TriangleAlert } from "lucide-react";
+import { SimpleSelect, TableFrame, TextInput, Tone } from "@/components/form";
+import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { createKey, revokeKey, rotateKey, updateKey, type KeySettingsInput } from "@/app/(app)/actions";
 import { Dialog } from "@/components/dialog";
 import { FlashAlert, type Flash } from "@/components/notice";
@@ -34,10 +43,10 @@ function toInput(k: KeyRow): KeySettingsInput {
   };
 }
 
-function status(k: KeyRow): { label: string; color: "success" | "danger" | "warning" } {
-  if (k.revoked_at) return { label: "Revoked", color: "danger" };
-  if (k.expires_at && new Date(k.expires_at) < new Date()) return { label: "Expired", color: "warning" };
-  return { label: "Active", color: "success" };
+function status(k: KeyRow): { label: string; tone: "good" | "bad" | "warn" } {
+  if (k.revoked_at) return { label: "Revoked", tone: "bad" };
+  if (k.expires_at && new Date(k.expires_at) < new Date()) return { label: "Expired", tone: "warn" };
+  return { label: "Active", tone: "good" };
 }
 
 function limits(k: KeyRow): string {
@@ -52,44 +61,55 @@ function limits(k: KeyRow): string {
 }
 
 function Field({ label, value, onChange, placeholder, type }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) {
+  return <TextInput label={label} value={value} onChange={onChange} placeholder={placeholder} type={type} />;
+}
+
+/** Pick any number of models; none picked = all models allowed. */
+function ModelPicker({ value, onChange, models }: { value: string[]; onChange: (v: string[]) => void; models: ModelOption[] }) {
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
   return (
-    <TextField value={value} onChange={onChange} type={type}>
-      <Label>{label}</Label>
-      <Input placeholder={placeholder} />
-    </TextField>
+    <div className="flex flex-col gap-1.5">
+      <Label>Allowed models (empty = all)</Label>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="outline" className="w-full justify-between font-normal" aria-label={`Allowed models: ${value.length ? value.join(", ") : "all models"}`}>
+            <span className="truncate">{value.length ? value.join(", ") : "All models"}</span>
+            <ChevronsUpDown className="size-4 opacity-50" aria-hidden />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
+          <Command>
+            <CommandInput placeholder="Search models…" />
+            <CommandList>
+              <CommandEmpty>No model found.</CommandEmpty>
+              <CommandGroup>
+                {models.map((m) => (
+                  <CommandItem key={m.public_name} value={`${m.display_name} ${m.public_name}`} onSelect={() => toggle(m.public_name)}>
+                    <Check className={`size-4 ${value.includes(m.public_name) ? "opacity-100" : "opacity-0"}`} aria-hidden />
+                    {m.display_name} <span className="font-mono text-xs text-muted-foreground">({m.public_name})</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }
 
 function KeyForm({ value, onChange, models }: { value: KeySettingsInput; onChange: (v: KeySettingsInput) => void; models: ModelOption[] }) {
   const set = (patch: Partial<KeySettingsInput>) => onChange({ ...value, ...patch });
   return (
-    <div className="flex flex-col gap-3">
-      <TextField isRequired value={value.name} onChange={(name) => set({ name })} maxLength={120}>
-        <Label>Name</Label>
-        <Input placeholder="e.g. backend-prod" />
-      </TextField>
+    <div className="flex flex-col gap-4">
+      <TextInput label="Name" required value={value.name} onChange={(name) => set({ name })} maxLength={120} placeholder="e.g. backend-prod" />
       <div className="grid grid-cols-2 gap-3">
         <Field label="Monthly budget (USD)" value={value.monthlyBudgetUsd} onChange={(v) => set({ monthlyBudgetUsd: v })} placeholder="no limit" />
         <Field label="Daily budget (USD)" value={value.dailyBudgetUsd} onChange={(v) => set({ dailyBudgetUsd: v })} placeholder="no limit" />
         <Field label="Requests per minute" value={value.rpm} onChange={(v) => set({ rpm: v })} placeholder="no limit" />
         <Field label="Tokens per minute" value={value.tpm} onChange={(v) => set({ tpm: v })} placeholder="no limit" />
       </div>
-      <Select
-        selectionMode="multiple"
-        placeholder="All models"
-        value={value.allowedModels}
-        onChange={(v) => set({ allowedModels: (Array.isArray(v) ? v : []).map(String) })}
-      >
-        <Label>Allowed models (empty = all)</Label>
-        <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-        <Select.Popover>
-          <ListBox selectionMode="multiple">
-            {models.map((m) => (
-              <ListBox.Item key={m.public_name} id={m.public_name} textValue={m.public_name}>{m.display_name} <span className="text-muted">({m.public_name})</span><ListBox.ItemIndicator /></ListBox.Item>
-            ))}
-          </ListBox>
-        </Select.Popover>
-      </Select>
+      <ModelPicker value={value.allowedModels} onChange={(allowedModels) => set({ allowedModels })} models={models} />
       <Field label="IP allowlist (comma separated, CIDR ok)" value={value.ipAllowlist} onChange={(v) => set({ ipAllowlist: v })} placeholder="203.0.113.7, 10.0.0.0/8" />
       <Field label="Default tags" value={value.tags} onChange={(v) => set({ tags: v })} placeholder="team=platform, env=prod" />
       <Field label="Expires on" type="date" value={value.expiresAt} onChange={(v) => set({ expiresAt: v })} />
@@ -165,74 +185,60 @@ print(client.chat.completions.create(model="gpt-5-mini", messages=[{"role": "use
       <PageHeader
         title="API keys"
         description={project ? `Project: ${project.name}` : "No project selected"}
-        actions={<Button isDisabled={!project} onPress={() => open({ kind: "create" })}>Create key</Button>}
+        actions={<Button disabled={!project} onClick={() => open({ kind: "create" })}>Create key</Button>}
       />
       <FlashAlert flash={flash} />
-      {!project && <p className="text-muted">Create a project first (<Link href="/projects" className="text-accent hover:underline">Projects</Link>): keys belong to a project.</p>}
+      {!project && <p className="text-muted-foreground">Create a project first (<Link href="/projects" className="link">Projects</Link>): keys belong to a project.</p>}
 
-      <Table.Root>
-        <Table.ScrollContainer>
-          <Table.Content aria-label="API keys">
-            <Table.Header>
-              <Table.Column id="name" isRowHeader>Name</Table.Column>
-              <Table.Column id="key">Key</Table.Column>
-              <Table.Column id="status">Status</Table.Column>
-              <Table.Column id="limits">Limits</Table.Column>
-              <Table.Column id="used">Last used</Table.Column>
-              <Table.Column id="actions"> </Table.Column>
-            </Table.Header>
-            <Table.Body renderEmptyState={() => <EmptyState icon={KeyRound} title="No keys yet" hint={project ? "Create a key so your app can call the gateway." : "Create a project first: keys belong to a project."} />}>
-              {keys.map((k) => {
-                const st = status(k);
-                return (
-                  <Table.Row key={k.id} id={k.id}>
-                    <Table.Cell>{k.name} <Chip size="sm">{k.environment}</Chip></Table.Cell>
-                    <Table.Cell><code>{k.prefix}…</code></Table.Cell>
-                    <Table.Cell><Chip size="sm" color={st.color}>{st.label}</Chip></Table.Cell>
-                    <Table.Cell className="text-sm">{limits(k)}</Table.Cell>
-                    <Table.Cell>{k.last_used_at ? new Date(k.last_used_at).toLocaleString() : "never"}</Table.Cell>
-                    <Table.Cell>
-                      {!k.revoked_at && (
-                        <div className="flex gap-1">
-                          <Button size="sm" variant="outline" onPress={() => open({ kind: "edit", key: k }, toInput(k))}>Edit</Button>
-                          <Button size="sm" variant="outline" onPress={() => open({ kind: "rotate", key: k })}>Rotate</Button>
-                          <Button size="sm" variant="danger-soft" onPress={() => open({ kind: "revoke", key: k })}>Revoke</Button>
-                        </div>
-                      )}
-                    </Table.Cell>
-                  </Table.Row>
-                );
-              })}
-            </Table.Body>
-          </Table.Content>
-        </Table.ScrollContainer>
-      </Table.Root>
+      <TableFrame>
+        <Table aria-label="API keys">
+          <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Key</TableHead><TableHead>Status</TableHead><TableHead>Limits</TableHead><TableHead>Last used</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+          <TableBody>
+            {keys.length === 0 && (
+              <TableRow><TableCell colSpan={6}><EmptyState icon={KeyRound} title="No keys yet" hint={project ? "Create a key so your app can call the gateway." : "Create a project first: keys belong to a project."} /></TableCell></TableRow>
+            )}
+            {keys.map((k) => {
+              const st = status(k);
+              return (
+                <TableRow key={k.id}>
+                  <TableCell className="font-medium">{k.name} <Badge variant="outline" className="ml-1">{k.environment}</Badge></TableCell>
+                  <TableCell><code className="text-xs">{k.prefix}…</code></TableCell>
+                  <TableCell><Tone tone={st.tone}>{st.label}</Tone></TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{limits(k)}</TableCell>
+                  <TableCell className="text-sm">{k.last_used_at ? new Date(k.last_used_at).toLocaleString() : "never"}</TableCell>
+                  <TableCell>
+                    {!k.revoked_at && (
+                      <div className="flex justify-end gap-1">
+                        <Button size="sm" variant="outline" onClick={() => open({ kind: "edit", key: k }, toInput(k))}>Edit</Button>
+                        <Button size="sm" variant="outline" onClick={() => open({ kind: "rotate", key: k })}>Rotate</Button>
+                        <Button size="sm" variant="outline" className="text-[color:var(--destructive-text)]" onClick={() => open({ kind: "revoke", key: k })}>Revoke</Button>
+                      </div>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableFrame>
 
       <Card>
-        <Card.Header>
-          <Card.Title>Quickstart</Card.Title>
-          <Card.Description>Point any OpenAI- or Anthropic-compatible SDK at the gateway. Base URL: <code>{gatewayUrl}/v1</code></Card.Description>
-        </Card.Header>
-        <Card.Content><pre tabIndex={0} className="overflow-x-auto rounded-lg bg-default p-3 text-xs">{snippet("YOUR_GATEWAY_KEY")}</pre></Card.Content>
+        <CardHeader>
+          <CardTitle>Quickstart</CardTitle>
+          <CardDescription>Point any OpenAI- or Anthropic-compatible SDK at the gateway. Base URL: <code className="text-foreground">{gatewayUrl}/v1</code></CardDescription>
+        </CardHeader>
+        <CardContent><pre tabIndex={0} className="overflow-x-auto rounded-lg border bg-secondary/50 p-4 text-xs leading-relaxed">{snippet("YOUR_GATEWAY_KEY")}</pre></CardContent>
       </Card>
 
       <Dialog
         isOpen={dialog?.kind === "create"}
         onClose={() => setDialog(null)}
         title="Create API key"
-        footer={<><Button variant="ghost" onPress={() => setDialog(null)}>Cancel</Button><Button isDisabled={pending || form.name.trim() === ""} onPress={submitCreate}>Create key</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button disabled={pending || form.name.trim() === ""} onClick={submitCreate}>Create key</Button></>}
       >
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
           {formError && <FlashAlert flash={{ kind: "danger", text: formError }} />}
-          <Select aria-label="Environment" selectedKey={env} onSelectionChange={(k) => setEnv(String(k) === "test" ? "test" : "live")}>
-            <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-            <Select.Popover>
-              <ListBox>
-                <ListBox.Item id="live" textValue="live">live<ListBox.ItemIndicator /></ListBox.Item>
-                <ListBox.Item id="test" textValue="test">test<ListBox.ItemIndicator /></ListBox.Item>
-              </ListBox>
-            </Select.Popover>
-          </Select>
+          <SimpleSelect label="Environment" showLabel value={env} onChange={(v) => setEnv(v === "test" ? "test" : "live")} items={[["live", "live"], ["test", "test"]]} />
           <KeyForm value={form} onChange={setForm} models={models} />
         </div>
       </Dialog>
@@ -241,9 +247,9 @@ print(client.chat.completions.create(model="gpt-5-mini", messages=[{"role": "use
         isOpen={dialog?.kind === "edit"}
         onClose={() => setDialog(null)}
         title="Edit key settings"
-        footer={<><Button variant="ghost" onPress={() => setDialog(null)}>Cancel</Button><Button isDisabled={pending || form.name.trim() === ""} onPress={() => dialog?.kind === "edit" && submitEdit(dialog.key)}>Save</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button disabled={pending || form.name.trim() === ""} onClick={() => dialog?.kind === "edit" && submitEdit(dialog.key)}>Save</Button></>}
       >
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
           {formError && <FlashAlert flash={{ kind: "danger", text: formError }} />}
           <KeyForm value={form} onChange={setForm} models={models} />
         </div>
@@ -253,11 +259,11 @@ print(client.chat.completions.create(model="gpt-5-mini", messages=[{"role": "use
         isOpen={dialog?.kind === "rotate"}
         onClose={() => setDialog(null)}
         title="Rotate key"
-        footer={<><Button variant="ghost" onPress={() => setDialog(null)}>Cancel</Button><Button isDisabled={pending} onPress={() => dialog?.kind === "rotate" && submitRotate(dialog.key)}>Rotate</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button disabled={pending} onClick={() => dialog?.kind === "rotate" && submitRotate(dialog.key)}>Rotate</Button></>}
       >
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
           {formError && <FlashAlert flash={{ kind: "danger", text: formError }} />}
-          <p className="text-sm">A new key with the same settings is created. The old key keeps working for a grace period so you can deploy the new one without downtime.</p>
+          <p className="text-sm text-muted-foreground">A new key with the same settings is created. The old key keeps working for a grace period so you can deploy the new one without downtime.</p>
           <Field label="Keep the old key working for (hours, 0 = revoke now)" value={overlap} onChange={setOverlap} />
         </div>
       </Dialog>
@@ -266,7 +272,7 @@ print(client.chat.completions.create(model="gpt-5-mini", messages=[{"role": "use
         isOpen={dialog?.kind === "revoke"}
         onClose={() => setDialog(null)}
         title="Revoke key"
-        footer={<><Button variant="ghost" onPress={() => setDialog(null)}>Cancel</Button><Button variant="danger" isDisabled={pending} onPress={() => dialog?.kind === "revoke" && submitRevoke(dialog.key)}>Revoke key</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button variant="destructive" disabled={pending} onClick={() => dialog?.kind === "revoke" && submitRevoke(dialog.key)}>Revoke key</Button></>}
       >
         <p className="text-sm">Requests using <strong>{dialog?.kind === "revoke" ? dialog.key.name : ""}</strong> will be rejected within a few seconds. This cannot be undone.</p>
       </Dialog>
@@ -276,17 +282,17 @@ print(client.chat.completions.create(model="gpt-5-mini", messages=[{"role": "use
         onClose={() => setDialog(null)}
         dismissable={false}
         title={dialog?.kind === "secret" && dialog.rotated ? "New key created" : "Your new API key"}
-        footer={<Button onPress={() => setDialog(null)}>I have saved it</Button>}
+        footer={<Button onClick={() => setDialog(null)}>I have saved it</Button>}
       >
         {dialog?.kind === "secret" && (
-          <div className="flex flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-4">
             {/* stays on screen on purpose (a toast would vanish): this is the only time the key can be seen */}
-            <Alert status="warning" role="alert"><Alert.Indicator /><Alert.Content><Alert.Title>Copy this key now. For security it is shown only once and cannot be retrieved later.</Alert.Title></Alert.Content></Alert>
+            <Alert role="alert"><TriangleAlert aria-hidden /><AlertTitle className="line-clamp-none">Copy this key now. For security it is shown only once and cannot be retrieved later.</AlertTitle></Alert>
             <div className="flex gap-2">
               <Input aria-label="API key" readOnly value={dialog.secret} className="flex-1 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
               <Button
                 variant="outline"
-                onPress={async () => {
+                onClick={async () => {
                   await navigator.clipboard.writeText(dialog.secret).catch(() => undefined);
                   setCopied(true);
                 }}
@@ -294,7 +300,7 @@ print(client.chat.completions.create(model="gpt-5-mini", messages=[{"role": "use
                 {copied ? "Copied" : "Copy"}
               </Button>
             </div>
-            <pre tabIndex={0} className="overflow-x-auto rounded-lg bg-default p-3 text-xs">{snippet(dialog.secret)}</pre>
+            <pre tabIndex={0} className="overflow-x-auto rounded-lg border bg-secondary/50 p-4 text-xs">{snippet(dialog.secret)}</pre>
           </div>
         )}
       </Dialog>

@@ -116,9 +116,9 @@ test("create a key in the UI, call the gateway with it, then edit, rotate and re
 
 test("provider keys (BYOK): verify, save, mode, revoke; a bad key is refused", async ({ page }) => {
   await signIn(page, OWNER);
-  await page.getByRole("button", { name: /Organization/ }).click();
+  await page.getByRole("combobox", { name: /Organization/ }).click();
   await page.getByRole("option", { name: ORG, exact: true }).click();
-  await expect(page.getByRole("button", { name: /Organization/ })).toContainText(ORG);
+  await expect(page.getByRole("combobox", { name: /Organization/ })).toContainText(ORG);
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Provider keys" }).click();
   await expect(page.getByRole("heading", { name: "Provider keys" })).toBeVisible();
 
@@ -135,7 +135,7 @@ test("provider keys (BYOK): verify, save, mode, revoke; a bad key is refused", a
   await expect(row).toContainText("Verified");
   await expect(row).not.toContainText("sk-e2e-tenant-key-AAAA"); // only a hint is ever shown
 
-  await page.getByRole("button", { name: "Credential mode" }).click();
+  await page.getByRole("combobox", { name: "Credential mode" }).click();
   await page.getByRole("option", { name: "Hybrid" }).click();
   await expect(page.getByText(/Saved. Gateways pick this up/)).toBeVisible();
   expect(((await rows(`orgs?name=eq.${encodeURIComponent(ORG)}&select=credential_mode`))[0] as { credential_mode: string }).credential_mode).toBe("hybrid");
@@ -143,12 +143,4 @@ test("provider keys (BYOK): verify, save, mode, revoke; a bad key is refused", a
   await row.getByRole("button", { name: "Revoke" }).click();
   await expect(page.getByText(/revoked and its secret deleted/)).toBeVisible();
   await expect(page.getByText("No provider keys yet", { exact: true })).toBeVisible();
-});
-
-test("models page lists the catalog without prices", async ({ page }) => {
-  await signIn(page, OWNER);
-  await page.goto("/models");
-  await expect(page.getByRole("heading", { name: "Models" })).toBeVisible();
-  await expect(page.getByRole("rowheader", { name: "gpt-5-mini" })).toBeVisible();
-  await expect(page.getByText(/\$/)).toHaveCount(0);
 });

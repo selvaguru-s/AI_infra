@@ -20,11 +20,11 @@ async function signInToOrg(page: Page) {
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL("http://localhost:3000/");
-  const orgBtn = page.getByRole("button", { name: /Organization/ });
+  const orgBtn = page.getByRole("combobox", { name: /Organization/ });
   if (!(await orgBtn.isVisible({ timeout: 15_000 }).catch(() => false))) await page.reload();
   await orgBtn.click();
   await page.getByRole("option", { name: ORG, exact: true }).click();
-  await expect(page.getByRole("button", { name: /Organization/ })).toContainText(ORG);
+  await expect(page.getByRole("combobox", { name: /Organization/ })).toContainText(ORG);
 }
 
 const balance = async (page: Page) => parseFloat(((await page.getByTestId("balance").textContent()) ?? "").replace("$", ""));
@@ -80,7 +80,7 @@ test.describe.serial("billing pages", () => {
     await page.getByRole("button", { name: "Back to billing" }).click();
     await expect(page).toHaveURL(/\/billing$/);
     expect(await balance(page)).toBeCloseTo(start, 2);
-    await expect(page.getByRole("gridcell", { name: /^failed/ })).toBeVisible();
+    await expect(page.getByRole("cell", { name: /^failed/ })).toBeVisible();
 
     await page.getByLabel("Amount (USD)").fill("12.50");
     await page.getByRole("button", { name: "Continue to payment" }).click();
@@ -89,8 +89,8 @@ test.describe.serial("billing pages", () => {
     await expect(page.getByText("Payment received. Your credit was added.")).toBeVisible();
     await page.getByRole("button", { name: "Back to billing" }).click();
     await expect.poll(() => balance(page)).toBeCloseTo(start + 12.5, 2);
-    await expect(page.getByRole("gridcell", { name: /^succeeded/ }).first()).toBeVisible();
-    await expect(page.getByRole("gridcell", { name: "Top-up" }).first()).toBeVisible();
+    await expect(page.getByRole("cell", { name: /^succeeded/ }).first()).toBeVisible();
+    await expect(page.getByRole("cell", { name: "Top-up" }).first()).toBeVisible();
     // paying the same checkout again is not possible
     const ref = ((await rows(`payments?org_id=eq.${orgId}&status=eq.succeeded&select=provider_ref`))[0] as { provider_ref: string }).provider_ref;
     await page.goto(`/billing/checkout/${ref}`);
@@ -129,7 +129,7 @@ test.describe.serial("billing pages", () => {
     await page.goto("/billing");
     await expect.poll(() => balance(page)).toBeCloseTo(start + 3, 2);
     await expect(page.getByText(/provider cost \+ 7% when our provider keys/)).toBeVisible();
-    await expect(page.getByRole("gridcell", { name: "goodwill" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "goodwill" })).toBeVisible();
     const audit = (await rows(`audit_log?org_id=eq.${orgId}&action=in.(billing.pricing_changed,billing.credit_adjusted)&select=action`)) as { action: string }[];
     expect(audit.map((a) => a.action).sort()).toEqual(["billing.credit_adjusted", "billing.pricing_changed"]);
   });

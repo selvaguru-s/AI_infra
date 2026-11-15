@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Public paths: the login page and the OAuth/email-confirmation callback.
-const PUBLIC = ["/login", "/auth/", "/status"];
+const PUBLIC = ["/login", "/auth/", "/status", "/models"];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });

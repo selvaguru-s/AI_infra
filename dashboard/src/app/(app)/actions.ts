@@ -618,3 +618,12 @@ export async function runPlayground(orgId: string, projectId: string, model: str
     return { ok: false, error: "The gateway did not answer in time. Is it running?" };
   }
 }
+
+// ---------------------------------------------------------------- command palette: model search
+
+/** Model ids and names for the ⌘K palette (same catalog the public Models page shows). */
+export async function listModelsForSearch(): Promise<{ id: string; name: string; vendor: string | null }[]> {
+  const { loadCatalog } = await import("@/lib/catalog");
+  const c = await loadCatalog();
+  return c.models.map((m) => ({ id: m.id, name: m.name, vendor: m.vendor }));
+}

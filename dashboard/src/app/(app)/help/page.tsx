@@ -15,7 +15,7 @@ export default async function HelpPage() {
         <h2 id="pages-h" className="mb-3 text-lg font-semibold">The pages</h2>
         <dl className="flex flex-col gap-3">
           {pages.map(([href, p]) => (
-            <div key={href}><dt className="font-medium"><Link href={href} className="text-accent hover:underline">{p.title}</Link></dt><dd className="text-sm text-muted">{p.text}</dd></div>
+            <div key={href}><dt className="font-medium"><Link href={href} className="link">{p.title}</Link></dt><dd className="text-sm text-muted-foreground">{p.text}</dd></div>
           ))}
         </dl>
       </section>
@@ -23,7 +23,7 @@ export default async function HelpPage() {
         <h2 id="words-h" className="mb-3 text-lg font-semibold">Words you will see</h2>
         <dl className="flex flex-col gap-3">
           {Object.values(GLOSSARY).sort((a, b) => a.term.localeCompare(b.term)).map((g) => (
-            <div key={g.term}><dt className="font-medium">{g.term}</dt><dd className="text-sm text-muted">{g.meaning}</dd></div>
+            <div key={g.term}><dt className="font-medium">{g.term}</dt><dd className="text-sm text-muted-foreground">{g.meaning}</dd></div>
           ))}
         </dl>
       </section>

@@ -23,11 +23,13 @@ async function signOut(page: Page) {
 /** Switching org runs a server action that sets a cookie: wait for it to finish before navigating away. */
 async function switchOrgTo(page: Page, name: string) {
   await pickOption(page, "Organization", name);
-  await expect(page.getByRole("button", { name: /Organization/ })).toContainText(name);
+  await expect(page.getByRole("combobox", { name: /Organization/ })).toContainText(name);
 }
 
 async function pickOption(page: Page, selectLabel: string, option: string) {
-  await page.getByRole("button", { name: new RegExp(selectLabel) }).click();
+  // shadcn selects are comboboxes; pages not yet migrated still use HeroUI selects (buttons)
+  const name = new RegExp(selectLabel);
+  await page.getByRole("combobox", { name }).or(page.getByRole("button", { name })).first().click();
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
@@ -86,7 +88,7 @@ test("owner: create org and project, invite a developer", async ({ page }) => {
   await page.getByLabel("Name").fill("Production app");
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByText("Project created and selected.")).toBeVisible();
-  await expect(page.getByRole("rowheader", { name: "Production app" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Production app" })).toBeVisible();
 
   await page.getByRole("link", { name: "Members" }).click();
   await expect(page.getByRole("heading", { name: "Members" })).toBeVisible();
@@ -95,7 +97,7 @@ test("owner: create org and project, invite a developer", async ({ page }) => {
   await page.getByRole("button", { name: "Send invite" }).click();
   await expect(page.getByText(/Invite saved/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Pending invites" })).toBeVisible();
-  await expect(page.getByRole("rowheader", { name: DEV })).toBeVisible();
+  await expect(page.getByRole("cell", { name: DEV })).toBeVisible();
   await signOut(page);
 });
 
@@ -118,7 +120,7 @@ test("invited developer joins on sign-in and sees only what a developer may", as
   await expect(page.getByRole("button", { name: "Send invite" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Pending invites" })).toHaveCount(0);
-  await expect(page.getByRole("rowheader", { name: OWNER })).toBeVisible();
+  await expect(page.getByRole("cell", { name: OWNER })).toBeVisible();
 
   await page.goto("/projects");
   await expect(page.getByText("Only owners and admins can create projects.")).toBeVisible();
@@ -143,13 +145,13 @@ test("owner promotes the developer to admin; admin limits and the last-owner rul
   await switchOrgTo(page, ORG);
   await page.goto("/members");
   await expect(page.getByText(/Admins cannot invite owners/)).toBeVisible();
-  await page.getByRole("button", { name: /Role for the invited member/ }).click();
+  await page.getByRole("combobox", { name: /Role for the invited member/ }).click();
   const options = await page.getByRole("option").allTextContents();
   expect(options.map((o) => o.trim())).not.toContain("Owner");
   expect(options.map((o) => o.trim())).toContain("Developer");
   await page.keyboard.press("Escape");
   // the owner's row is read-only for an admin: no role selector, no remove button for them
-  await expect(page.getByRole("button", { name: `Role of ${OWNER}` })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: `Role of ${OWNER}` })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" })).toBeVisible();
   await signOut(page);
 });

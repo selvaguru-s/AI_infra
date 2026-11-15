@@ -19,7 +19,7 @@ test("the saved theme is applied before any script loads (no flash), and the swi
   await page.route("**/_next/static/**/*.js", (r) => r.abort()); // only the inline boot script can run
   await page.goto("/login", { waitUntil: "domcontentloaded" });
   expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(18, 17, 42)");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(9, 9, 11)");
   await ctx.close();
 
   // the device's own setting is the default
@@ -35,12 +35,12 @@ test("the saved theme is applied before any script loads (no flash), and the swi
   const p3 = await ctx3.newPage();
   await signIn(p3);
   await p3.getByRole("button", { name: "Color theme" }).click();
-  await p3.getByRole("menuitem", { name: "Dark" }).click();
+  await p3.getByRole("menuitemradio", { name: "Dark" }).click();
   await expect(p3.locator("html")).toHaveClass(/dark/);
   await p3.reload();
   await expect(p3.locator("html")).toHaveClass(/dark/);
   await p3.getByRole("button", { name: "Color theme" }).click();
-  await p3.getByRole("menuitem", { name: "Match my device" }).click();
+  await p3.getByRole("menuitemradio", { name: "Match my device" }).click();
   await expect(p3.locator("html")).not.toHaveClass(/dark/);
   await ctx3.close();
 });
@@ -49,7 +49,7 @@ test("desktop shows the sidebar with the locators other tests rely on", async ({
   await page.setViewportSize({ width: 1280, height: 720 });
   await signIn(page);
   await expect(page.getByRole("button", { name: "Open menu" })).toBeHidden();
-  await expect(page.getByRole("button", { name: /Organization/ })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: /Organization/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "+ New organization" })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Main" });
   for (const l of ["Home", "Projects", "API keys", "Playground", "Provider keys", "Models", "Usage", "Logs", "Alerts", "Billing", "Members", "Settings"]) await expect(nav.getByRole("link", { name: l, exact: true })).toBeVisible();
@@ -78,7 +78,7 @@ test("reduced motion switches the page animation off", async ({ browser }) => {
   const ctx = await browser.newContext({ reducedMotion: "reduce" });
   const page = await ctx.newPage();
   await signIn(page);
-  const ms = await page.locator("main").evaluate((e) => parseFloat(getComputedStyle(e).animationDuration) * (getComputedStyle(e).animationDuration.endsWith("ms") ? 1 : 1000));
+  const ms = await page.locator(".gw-page").evaluate((e) => parseFloat(getComputedStyle(e).animationDuration) * (getComputedStyle(e).animationDuration.endsWith("ms") ? 1 : 1000));
   expect(ms).toBeLessThan(1);
   await ctx.close();
 });

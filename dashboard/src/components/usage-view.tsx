@@ -2,11 +2,15 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Alert, Button, Card, Chip, Input, Label, ListBox, Select, Switch, Table, TextField } from "@heroui/react";
 import { Term } from "@/components/term";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
-import { BarChart3 } from "lucide-react";
+import { BarChart3, CircleAlert } from "lucide-react";
+import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@/components/form";
+import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { createTagBudget, deleteTagBudget, updateTagBudget } from "@/app/(app)/actions";
 import { Dialog } from "@/components/dialog";
@@ -20,10 +24,13 @@ type Data = {
   byTag: { keys: string[]; rows: TagRow[] }; mtd: string;
 };
 
-const PALETTE = ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00"];
-const OTHER = "#8a8f98";
+// black-and-white charts: greys from the theme (they flip in dark mode); red is kept for errors only
+const PALETTE = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-5)", "var(--chart-4)"];
+const OTHER = "var(--chart-4)";
+const ERR = "var(--destructive)";
 // chart tooltips follow the theme (recharts defaults to a white box, which is unreadable in dark mode)
-const TIP = { background: "var(--overlay)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--foreground)" } as const;
+const TIP = { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--popover-foreground)", fontSize: 12 } as const;
+const CURSOR = { fill: "var(--secondary)", opacity: 0.6 };
 
 const usd = (n: number | string) => {
   const v = Number(n);
@@ -38,72 +45,68 @@ const ms = (n: number | null) => (n === null ? "—" : `${Math.round(n)} ms`);
 
 function Kpi({ id, title, value, raw, hint }: { id: string; title: string; value: string; raw: string | number | null; hint?: string }) {
   return (
-    <Card>
-      <Card.Header>
-        <Card.Description>{title}</Card.Description>
-        <Card.Title className="text-2xl tracking-tight"><span data-testid={`kpi-${id}`} data-value={raw ?? ""}>{value}</span></Card.Title>
-      </Card.Header>
-      {hint && <Card.Content className="text-xs text-muted">{hint}</Card.Content>}
-    </Card>
+    <div className="flex flex-col gap-1 bg-background p-4">
+      <span className="text-xs text-muted-foreground">{title}</span>
+      <span className="font-mono text-2xl font-semibold tracking-tight" data-testid={`kpi-${id}`} data-value={raw ?? ""}>{value}</span>
+      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+    </div>
   );
 }
 
 function Pick({ label, value, onChange, items, width = "w-44" }: { label: string; value: string; onChange: (v: string) => void; items: readonly (readonly [string, string])[]; width?: string }) {
   return (
-    <Select aria-label={label} selectedKey={value} onSelectionChange={(k) => onChange(String(k))} className={width}>
-      <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-      <Select.Popover>
-        <ListBox>{items.map(([id, name]) => (<ListBox.Item key={id} id={id} textValue={name}>{name}<ListBox.ItemIndicator /></ListBox.Item>))}</ListBox>
-      </Select.Popover>
-    </Select>
+    <SimpleSelect label={label} value={value} onChange={onChange} items={items} className={width} />
   );
 }
 
 function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <Card>
-      <Card.Header><Card.Title>{title}</Card.Title></Card.Header>
-      <Card.Content><div className="h-64 w-full text-xs">{children}</div></Card.Content>
+      <CardHeader><CardTitle className="text-sm font-medium">{title}</CardTitle></CardHeader>
+      <CardContent><div className="h-64 w-full text-xs text-muted-foreground">{children}</div></CardContent>
     </Card>
   );
 }
 
 function GroupTable({ label, firstCol, rows, nameOf, showFailover }: { label: string; firstCol: string; rows: GroupRow[]; nameOf: (r: GroupRow) => string; showFailover?: boolean }) {
+  const cols = showFailover ? 10 : 8;
   return (
-    <Table.Root>
-      <Table.ScrollContainer>
-        <Table.Content aria-label={label}>
-          <Table.Header>
-            <Table.Column id="name" isRowHeader>{firstCol}</Table.Column>
-            <Table.Column id="req">Requests</Table.Column>
-            <Table.Column id="tok">Tokens in / out</Table.Column>
-            <Table.Column id="spend">Spend</Table.Column>
-            <Table.Column id="avg">Avg / request</Table.Column>
-            <Table.Column id="err">Error rate</Table.Column>
-            {showFailover && <Table.Column id="fo"><Term k="failover">Failover</Term> rate</Table.Column>}
-            <Table.Column id="p50">p50</Table.Column>
-            <Table.Column id="p95"><Term k="p95">p95</Term></Table.Column>
-            {showFailover && <Table.Column id="ttft"><Term k="ttft">TTFT</Term> p50</Table.Column>}
-          </Table.Header>
-          <Table.Body renderEmptyState={() => <EmptyState icon={BarChart3} title="No data in this period" hint="Send a request through the gateway, or pick a longer period." />}>
-            {rows.map((r) => (
-              <Table.Row key={r.name} id={r.name}>
-                <Table.Cell>{nameOf(r)}</Table.Cell>
-                <Table.Cell>{int(r.requests)}</Table.Cell>
-                <Table.Cell>{int(r.promptTokens)} / {int(r.completionTokens)}</Table.Cell>
-                <Table.Cell><span data-testid="cell-spend" data-value={r.costUsd}>{usd(r.costUsd)}</span></Table.Cell>
-                <Table.Cell>{r.requests > 0 ? usd(Number(r.costUsd) / r.requests) : "—"}</Table.Cell>
-                <Table.Cell>{pct(r.errors, r.requests)}</Table.Cell>
-                {showFailover && <Table.Cell>{pct(r.failovers, r.requests)}</Table.Cell>}
-                <Table.Cell>{ms(r.p50)}</Table.Cell>
-                <Table.Cell>{ms(r.p95)}</Table.Cell>
-                {showFailover && <Table.Cell>{ms(r.ttftP50)}</Table.Cell>}
-              </Table.Row>
-            ))}
-          </Table.Body>
-        </Table.Content>
-      </Table.ScrollContainer>
-    </Table.Root>
+    <TableFrame>
+      <Table aria-label={label}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{firstCol}</TableHead>
+            <TableHead className="text-right">Requests</TableHead>
+            <TableHead className="text-right">Tokens in / out</TableHead>
+            <TableHead className="text-right">Spend</TableHead>
+            <TableHead className="text-right">Avg / request</TableHead>
+            <TableHead className="text-right">Error rate</TableHead>
+            {showFailover && <TableHead className="text-right"><Term k="failover">Failover</Term> rate</TableHead>}
+            <TableHead className="text-right">p50</TableHead>
+            <TableHead className="text-right"><Term k="p95">p95</Term></TableHead>
+            {showFailover && <TableHead className="text-right"><Term k="ttft">TTFT</Term> p50</TableHead>}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.length === 0 && <TableRow><TableCell colSpan={cols} className="p-0"><div className="sticky left-0 w-[min(100%,calc(100vw-3rem))]"><EmptyState icon={BarChart3} title="No data in this period" hint="Send a request through the gateway, or pick a longer period." /></div></TableCell></TableRow>}
+          {rows.map((r) => (
+            <TableRow key={r.name}>
+              {/* a row header, so each row is announced by its name */}
+              <th scope="row" className="p-2 text-left align-middle font-medium whitespace-nowrap">{nameOf(r)}</th>
+              <TableCell className="text-right font-mono">{int(r.requests)}</TableCell>
+              <TableCell className="text-right font-mono">{int(r.promptTokens)} / {int(r.completionTokens)}</TableCell>
+              <TableCell className="text-right font-mono"><span data-testid="cell-spend" data-value={r.costUsd}>{usd(r.costUsd)}</span></TableCell>
+              <TableCell className="text-right font-mono">{r.requests > 0 ? usd(Number(r.costUsd) / r.requests) : "—"}</TableCell>
+              <TableCell className="text-right font-mono">{pct(r.errors, r.requests)}</TableCell>
+              {showFailover && <TableCell className="text-right font-mono">{pct(r.failovers, r.requests)}</TableCell>}
+              <TableCell className="text-right font-mono">{ms(r.p50)}</TableCell>
+              <TableCell className="text-right font-mono">{ms(r.p95)}</TableCell>
+              {showFailover && <TableCell className="text-right font-mono">{ms(r.ttftP50)}</TableCell>}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableFrame>
   );
 }
 
@@ -163,17 +166,15 @@ export function UsageView({ filters, data, error, projectName, keyNames, budgets
         <div className="flex flex-wrap items-center gap-2">
           <Pick label="Period" value={filters.range} onChange={(v) => go({ range: v as UsageFilters["range"] })} items={[["7d", "Last 7 days"], ["30d", "Last 30 days"], ["mtd", "This month"]]} />
           <Pick label="Scope" value={filters.scope} onChange={(v) => go({ scope: v as UsageFilters["scope"] })} items={[["project", "This project"], ["org", "All projects"]]} width="w-40" />
-          <Switch isSelected={live} onChange={setLive}>
-            <Switch.Content><Switch.Control><Switch.Thumb /></Switch.Control><Label>Live (30 s)</Label></Switch.Content>
-          </Switch>
+          <SwitchField label="Live (30 s)" checked={live} onChange={setLive} />
         </div>
       </div>
 
-      {error && (<Alert status="danger" role="alert"><Alert.Indicator /><Alert.Content><Alert.Title>{error}</Alert.Title></Alert.Content></Alert>)}
+      {error && (<Alert variant="destructive" role="alert"><CircleAlert aria-hidden /><AlertTitle className="line-clamp-none">{error}</AlertTitle></Alert>)}
 
       {s && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 lg:grid-cols-4">
             <Kpi id="spend" title="Spend (period)" value={usd(s.costUsd)} raw={s.costUsd} hint={Number(s.savedCostUsd) > 0 ? `Cache saved ${usd(s.savedCostUsd)}` : undefined} />
             <Kpi id="mtd" title="Spend this month" value={usd(mtd)} raw={mtd} />
             <Kpi id="projected" title="Projected month-end" value={usd(projection.projected)} raw={projection.projected} hint={projection.low ? "Low confidence: less than 3 days of the month have passed" : `Based on ${projection.elapsedDays.toFixed(1)} days of this month`} />
@@ -192,10 +193,10 @@ export function UsageView({ filters, data, error, projectName, keyNames, budgets
             <ChartCard title="Spend per day, by model">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={stacked}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                   <XAxis dataKey="day" tickFormatter={(d: string) => d.slice(5)} stroke="currentColor" />
                   <YAxis tickFormatter={(v: number) => usd(v)} stroke="currentColor" width={70} />
-                  <Tooltip formatter={(v) => usd(Number(v))} contentStyle={TIP} cursor={{ fill: "var(--default)", opacity: 0.5 }} />
+                  <Tooltip formatter={(v) => usd(Number(v))} contentStyle={TIP} cursor={CURSOR} />
                   <Legend />
                   {models.top.map((m, i) => (<Bar key={m} dataKey={m} stackId="a" fill={PALETTE[i % PALETTE.length]} />))}
                   {models.hasOther && <Bar dataKey="other" stackId="a" fill={OTHER} />}
@@ -205,72 +206,66 @@ export function UsageView({ filters, data, error, projectName, keyNames, budgets
             <ChartCard title="Requests and errors per day">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data?.daily}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                   <XAxis dataKey="day" tickFormatter={(d: string) => d.slice(5)} stroke="currentColor" />
                   <YAxis stroke="currentColor" width={50} />
-                  <Tooltip contentStyle={TIP} cursor={{ fill: "var(--default)", opacity: 0.5 }} />
+                  <Tooltip contentStyle={TIP} cursor={CURSOR} />
                   <Legend />
                   <Bar dataKey="requests" name="Requests" fill={PALETTE[0]} />
-                  <Bar dataKey="errors" name="Errors" fill={PALETTE[5]} />
+                  <Bar dataKey="errors" name="Errors" fill={ERR} />
                 </BarChart>
               </ResponsiveContainer>
             </ChartCard>
             <ChartCard title="Tokens per day">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data?.daily}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                   <XAxis dataKey="day" tickFormatter={(d: string) => d.slice(5)} stroke="currentColor" />
                   <YAxis stroke="currentColor" width={60} />
-                  <Tooltip contentStyle={TIP} cursor={{ fill: "var(--default)", opacity: 0.5 }} />
+                  <Tooltip contentStyle={TIP} cursor={CURSOR} />
                   <Legend />
                   <Line type="monotone" dataKey="promptTokens" name="Input" stroke={PALETTE[0]} dot={false} strokeWidth={2} />
-                  <Line type="monotone" dataKey="completionTokens" name="Output" stroke={PALETTE[1]} dot={false} strokeWidth={2} />
+                  <Line type="monotone" dataKey="completionTokens" name="Output" stroke={PALETTE[2]} strokeDasharray="5 3" dot={false} strokeWidth={2} />
                 </LineChart>
               </ResponsiveContainer>
             </ChartCard>
             <Card>
-              <Card.Header>
-                <Card.Title>Top customers by spend</Card.Title>
-                <Card.Description>Grouped by the tag below (send <code>X-Gateway-Tags: customer=acme</code>).</Card.Description>
-              </Card.Header>
-              <Card.Content className="flex flex-col gap-3">
+              <CardHeader>
+                <CardTitle className="text-sm font-medium">Top customers by spend</CardTitle>
+                <CardDescription>Grouped by the tag below (send <code>X-Gateway-Tags: customer=acme</code>).</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
                 <Pick label="Tag" value={filters.tagKey} onChange={(v) => go({ tagKey: v })} items={(data?.byTag.keys.length ? data.byTag.keys : [filters.tagKey]).map((k) => [k, k] as const)} width="w-56" />
-                <Table.Root>
-                  <Table.ScrollContainer>
-                    <Table.Content aria-label="Top customers">
-                      <Table.Header>
-                        <Table.Column id="v" isRowHeader>{filters.tagKey}</Table.Column>
-                        <Table.Column id="r">Requests</Table.Column>
-                        <Table.Column id="t">Tokens in / out</Table.Column>
-                        <Table.Column id="c">Spend</Table.Column>
-                      </Table.Header>
-                      <Table.Body renderEmptyState={() => <span className="p-4 text-muted">No tagged requests in this period.</span>}>
-                        {(data?.byTag.rows ?? []).map((r) => (
-                          <Table.Row key={r.value} id={r.value}>
-                            <Table.Cell>{r.value}</Table.Cell>
-                            <Table.Cell>{int(r.requests)}</Table.Cell>
-                            <Table.Cell>{int(r.promptTokens)} / {int(r.completionTokens)}</Table.Cell>
-                            <Table.Cell><span data-testid="tag-spend" data-tag={r.value} data-value={r.costUsd}>{usd(r.costUsd)}</span></Table.Cell>
-                          </Table.Row>
-                        ))}
-                      </Table.Body>
-                    </Table.Content>
-                  </Table.ScrollContainer>
-                </Table.Root>
-              </Card.Content>
+                <TableFrame>
+                  <Table aria-label="Top customers">
+                    <TableHeader><TableRow><TableHead>{filters.tagKey}</TableHead><TableHead className="text-right">Requests</TableHead><TableHead className="text-right">Tokens in / out</TableHead><TableHead className="text-right">Spend</TableHead></TableRow></TableHeader>
+                    <TableBody>
+                      {(data?.byTag.rows ?? []).length === 0 && <TableRow><TableCell colSpan={4} className="text-muted-foreground">No tagged requests in this period.</TableCell></TableRow>}
+                      {(data?.byTag.rows ?? []).map((r) => (
+                        <TableRow key={r.value}>
+                          <TableCell className="font-medium">{r.value}</TableCell>
+                          <TableCell className="text-right font-mono">{int(r.requests)}</TableCell>
+                          <TableCell className="text-right font-mono">{int(r.promptTokens)} / {int(r.completionTokens)}</TableCell>
+                          <TableCell className="text-right font-mono"><span data-testid="tag-spend" data-tag={r.value} data-value={r.costUsd}>{usd(r.costUsd)}</span></TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableFrame>
+              </CardContent>
             </Card>
           </div>
 
           <section className="flex flex-col gap-2">
-            <h2 className="text-lg font-medium">By model</h2>
+            <h2 className="text-lg font-semibold tracking-tight">By model</h2>
             <GroupTable label="Usage by model" firstCol="Model" rows={data!.byModel} nameOf={(r) => r.name || "(none)"} />
           </section>
           <section className="flex flex-col gap-2">
-            <h2 className="text-lg font-medium">By provider</h2>
+            <h2 className="text-lg font-semibold tracking-tight">By provider</h2>
             <GroupTable label="Usage by provider" firstCol="Provider" rows={data!.byProvider} nameOf={(r) => r.name || "(none: answered from cache or rejected)"} showFailover />
           </section>
           <section className="flex flex-col gap-2">
-            <h2 className="text-lg font-medium">Top API keys</h2>
+            <h2 className="text-lg font-semibold tracking-tight">Top API keys</h2>
             <GroupTable label="Usage by key" firstCol="Key" rows={data!.byKey} nameOf={keyName} />
           </section>
         </>
@@ -299,13 +294,13 @@ function BudgetsCard({ orgId, budgets, canManage, flash, setFlash, pending, star
 
   return (
     <Card>
-      <Card.Header>
-        <Card.Title>Customer budgets</Card.Title>
-        <Card.Description>
+      <CardHeader>
+        <CardTitle>Customer budgets</CardTitle>
+        <CardDescription>
           Cap a customer&apos;s spend per month across all your keys: requests carrying their tag get HTTP 402 once the budget is used up. Spend counts calendar months (UTC).
-        </Card.Description>
-      </Card.Header>
-      <Card.Content className="flex flex-col gap-4">
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
         <FlashAlert flash={flash} />
         {canManage && (
           <form
@@ -315,56 +310,49 @@ function BudgetsCard({ orgId, budgets, canManage, flash, setFlash, pending, star
               run(() => createTagBudget(orgId, key, value, Number(amount)), () => { setValue(""); setAmount(""); });
             }}
           >
-            <TextField value={key} onChange={setKey} className="w-40"><Label>Tag</Label><Input placeholder="customer" /></TextField>
-            <TextField value={value} onChange={setValue} className="w-56"><Label>Value</Label><Input placeholder="acme" /></TextField>
-            <TextField value={amount} onChange={setAmount} className="w-40"><Label>Monthly budget (USD)</Label><Input inputMode="decimal" placeholder="50" /></TextField>
-            <Button type="submit" isDisabled={pending || value.trim() === "" || amount.trim() === ""}>Add budget</Button>
+            <TextInput label="Tag" value={key} onChange={setKey} placeholder="customer" className="w-40" />
+            <TextInput label="Value" value={value} onChange={setValue} placeholder="acme" className="w-56" />
+            <TextInput label="Monthly budget (USD)" value={amount} onChange={setAmount} inputMode="decimal" placeholder="50" className="w-40" />
+            <Button type="submit" disabled={pending || value.trim() === "" || amount.trim() === ""}>Add budget</Button>
           </form>
         )}
-        <Table.Root>
-          <Table.ScrollContainer>
-            <Table.Content aria-label="Customer budgets">
-              <Table.Header>
-                <Table.Column id="tag" isRowHeader>Tag</Table.Column>
-                <Table.Column id="budget">Monthly budget</Table.Column>
-                <Table.Column id="spent">Spent this month</Table.Column>
-                <Table.Column id="state">Status</Table.Column>
-                <Table.Column id="actions"> </Table.Column>
-              </Table.Header>
-              <Table.Body renderEmptyState={() => <span className="p-4 text-muted">No customer budgets yet.</span>}>
-                {budgets.map((b) => {
-                  const used = b.monthly_budget_usd > 0 ? Number(b.spent_usd) / b.monthly_budget_usd : Number(b.spent_usd) > 0 ? Infinity : 1;
-                  const state = used >= 1 ? ["Over budget", "danger"] : used >= 0.8 ? ["80%+ used", "warning"] : ["OK", "success"];
-                  return (
-                    <Table.Row key={b.id} id={b.id}>
-                      <Table.Cell>{b.tag_key}={b.tag_value}</Table.Cell>
-                      <Table.Cell>{usd(b.monthly_budget_usd)}</Table.Cell>
-                      <Table.Cell>{usd(b.spent_usd)} ({Number.isFinite(used) ? `${Math.round(used * 100)}%` : "—"})</Table.Cell>
-                      <Table.Cell><Chip size="sm" color={state[1] as "danger" | "warning" | "success"}>{state[0]}</Chip></Table.Cell>
-                      <Table.Cell>
-                        {canManage && (
-                          <div className="flex gap-1">
-                            <Button size="sm" variant="outline" onPress={() => { setEdit(b); setEditAmount(String(b.monthly_budget_usd)); }}>Edit</Button>
-                            <Button size="sm" variant="danger-soft" isDisabled={pending} onPress={() => run(() => deleteTagBudget(b.id))}>Delete</Button>
-                          </div>
-                        )}
-                      </Table.Cell>
-                    </Table.Row>
-                  );
-                })}
-              </Table.Body>
-            </Table.Content>
-          </Table.ScrollContainer>
-        </Table.Root>
-      </Card.Content>
+        <TableFrame>
+          <Table aria-label="Customer budgets">
+            <TableHeader><TableRow><TableHead>Tag</TableHead><TableHead className="text-right">Monthly budget</TableHead><TableHead className="text-right">Spent this month</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+            <TableBody>
+              {budgets.length === 0 && <TableRow><TableCell colSpan={5} className="text-muted-foreground">No customer budgets yet.</TableCell></TableRow>}
+              {budgets.map((b) => {
+                const used = b.monthly_budget_usd > 0 ? Number(b.spent_usd) / b.monthly_budget_usd : Number(b.spent_usd) > 0 ? Infinity : 1;
+                const state: [string, "bad" | "warn" | "good"] = used >= 1 ? ["Over budget", "bad"] : used >= 0.8 ? ["80%+ used", "warn"] : ["OK", "good"];
+                return (
+                  <TableRow key={b.id}>
+                    <TableCell className="font-medium">{b.tag_key}={b.tag_value}</TableCell>
+                    <TableCell className="text-right font-mono">{usd(b.monthly_budget_usd)}</TableCell>
+                    <TableCell className="text-right font-mono">{usd(b.spent_usd)} ({Number.isFinite(used) ? `${Math.round(used * 100)}%` : "—"})</TableCell>
+                    <TableCell><Tone tone={state[1]}>{state[0]}</Tone></TableCell>
+                    <TableCell>
+                      {canManage && (
+                        <div className="flex justify-end gap-1">
+                          <Button size="sm" variant="outline" onClick={() => { setEdit(b); setEditAmount(String(b.monthly_budget_usd)); }}>Edit</Button>
+                          <Button size="sm" variant="outline" className="text-[color:var(--destructive-text)]" disabled={pending} onClick={() => run(() => deleteTagBudget(b.id))}>Delete</Button>
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </TableFrame>
+      </CardContent>
 
       <Dialog
         isOpen={edit !== null}
         onClose={() => setEdit(null)}
         title={`Budget for ${edit?.tag_key}=${edit?.tag_value}`}
-        footer={<><Button variant="ghost" onPress={() => setEdit(null)}>Cancel</Button><Button isDisabled={pending} onPress={() => edit && run(() => updateTagBudget(edit.id, Number(editAmount)), () => setEdit(null))}>Save</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button><Button disabled={pending} onClick={() => edit && run(() => updateTagBudget(edit.id, Number(editAmount)), () => setEdit(null))}>Save</Button></>}
       >
-        <TextField value={editAmount} onChange={setEditAmount}><Label>Monthly budget (USD)</Label><Input inputMode="decimal" /></TextField>
+        <TextInput label="Monthly budget (USD)" value={editAmount} onChange={setEditAmount} inputMode="decimal" />
       </Dialog>
     </Card>
   );
