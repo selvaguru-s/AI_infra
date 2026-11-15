@@ -70,7 +70,9 @@ export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode }:
           <CardDescription>Adding a new key for a provider replaces the previous one.</CardDescription>
         </CardHeader>
         <CardContent>
+          {/* Not a login form: without these hints browsers autofill the dashboard email into "Label" and the saved login password into "API key". */}
           <form
+            autoComplete="off"
             className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
@@ -78,9 +80,9 @@ export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode }:
             }}
           >
             <SimpleSelect label="Provider" value={provider} onChange={setProvider} items={PROVIDERS.map((p) => [p.id, p.name] as const)} className="max-w-xs" />
-            <TextInput label="Label (optional)" value={label} onChange={setLabel} maxLength={120} placeholder="e.g. Production account" />
-            <TextInput label="API key" required type="password" value={apiKey} onChange={setApiKey} autoComplete="off" placeholder="Paste the provider key" />
-            {needsUrl && <TextInput label="Endpoint URL" required value={baseUrl} onChange={setBaseUrl} placeholder="https://YOUR-RESOURCE.openai.azure.com" />}
+            <TextInput label="Label (optional)" name="provider-key-label" value={label} onChange={setLabel} maxLength={120} placeholder="e.g. Production account" autoComplete="off" data-1p-ignore="" data-lpignore="true" data-bwignore="" />
+            <TextInput label="API key" name="provider-api-key" required type="password" value={apiKey} onChange={setApiKey} autoComplete="new-password" spellCheck={false} placeholder="Paste the provider key" data-1p-ignore="" data-lpignore="true" data-bwignore="" />
+            {needsUrl && <TextInput label="Endpoint URL" name="provider-endpoint" required value={baseUrl} onChange={setBaseUrl} autoComplete="off" placeholder="https://YOUR-RESOURCE.openai.azure.com" />}
             <div><Button type="submit" disabled={pending || apiKey.trim().length < 8}>{pending ? "Verifying with the provider…" : "Save key"}</Button></div>
           </form>
         </CardContent>
