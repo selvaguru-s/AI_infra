@@ -1,0 +1,40 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: gateway/go.mod }
+      - run: cd gateway && go vet ./... && go test ./...
+  ml:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: cd ml && pip install -r requirements.txt && pytest -q
+  rls:
+    # Runs the cross-tenant RLS suite against a Supabase project. Use a dedicated TEST project:
+    # all SQL is rolled back, but it connects for real. Set repo secret SUPABASE_DB_URL_TEST.
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL_TEST }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip if no test database configured
+        if: env.SUPABASE_DB_URL == ''
+        run: echo "SUPABASE_DB_URL_TEST not set; RLS suite skipped" && exit 0
+      - name: Install psql
+        if: env.SUPABASE_DB_URL != ''
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Apply migrations
+        if: env.SUPABASE_DB_URL != ''
+        run: ./scripts/migrate.sh
+      - name: RLS suite
+        if: env.SUPABASE_DB_URL != ''
+        run: ./scripts/test-rls.sh
+      - name: RLS selftest (must catch deliberate breaks)
+        if: env.SUPABASE_DB_URL != ''
+        run: ./scripts/test-rls.sh --selftest

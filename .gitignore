@@ -1,0 +1,13 @@
+.env
+.venv/
+node_modules/
+.next/
+*.log
+.DS_Store
+tests/e2e/.venv/
+infra/clickhouse/clickhouse
+infra/clickhouse/data/
+infra/clickhouse/*.log
+infra/jaeger/bin/
+infra/jaeger/sums.txt
+infra/jaeger/*.log

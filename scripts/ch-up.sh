@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Starts a LOCAL ClickHouse (single binary, no Docker) on :8123 (HTTP) with data in infra/clickhouse/data, then applies the schema.
+# The binary is NOT in git: put it at infra/clickhouse/clickhouse (see docs/decisions.md, module 2.1) or set CLICKHOUSE_BIN.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+BIN="${CLICKHOUSE_BIN:-infra/clickhouse/clickhouse}"
+[ -x "$BIN" ] || { echo "ClickHouse binary not found at $BIN"; exit 1; }
+mkdir -p infra/clickhouse/data
+if ! curl -fs localhost:8123/ping >/dev/null 2>&1; then
+  (cd infra/clickhouse/data && setsid "../clickhouse" server -- --http_port=8123 --tcp_port=9000 --listen_host=127.0.0.1 >../server.log 2>&1 &) 
+  for i in $(seq 1 60); do curl -fs localhost:8123/ping >/dev/null 2>&1 && break; sleep 1; done
+fi
+curl -fs localhost:8123/ping >/dev/null || { echo "ClickHouse did not start; see infra/clickhouse/server.log"; exit 1; }
+scripts/ch-schema.sh
+echo "ClickHouse ready on http://localhost:8123 (database: gateway)"

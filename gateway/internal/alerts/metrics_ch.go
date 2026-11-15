@@ -1,0 +1,137 @@
+package alerts
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"github.com/selva/ai-gateway/gateway/internal/status"
+)
+
+// ClickHouseMetrics reads the metrics from ClickHouse over HTTP. Every value is a typed query parameter.
+type ClickHouseMetrics struct {
+	URL, User, Password string
+	HC                  *http.Client
+	RDB                 *redis.Client // the published public status snapshot (provider_outage rules)
+}
+
+func (c *ClickHouseMetrics) query(ctx context.Context, sql string, params map[string]string) (string, error) {
+	qs := url.Values{"readonly": {"2"}, "max_execution_time": {"20"}, "default_format": {"TSV"}}
+	for k, v := range params {
+		qs.Set("param_"+k, v)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.URL, "/")+"/?"+qs.Encode(), strings.NewReader(sql))
+	if err != nil {
+		return "", err
+	}
+	if c.User != "" {
+		req.Header.Set("X-ClickHouse-User", c.User)
+		req.Header.Set("X-ClickHouse-Key", c.Password)
+	}
+	hc := c.HC
+	if hc == nil {
+		hc = &http.Client{Timeout: 30 * time.Second}
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode/100 != 2 || strings.HasPrefix(string(b), "Code:") {
+		return "", fmt.Errorf("clickhouse: %.200s", b)
+	}
+	return strings.TrimSpace(string(b)), nil
+}
+
+func scope(org, project, model string) (string, map[string]string) {
+	w, p := "org_id = {org:UUID}", map[string]string{"org": org}
+	if project != "" {
+		w += " AND project_id = {project:UUID}"
+		p["project"] = project
+	}
+	if model != "" {
+		w += " AND model = {model:String}"
+		p["model"] = model
+	}
+	return w, p
+}
+
+func (c *ClickHouseMetrics) SpendInHour(ctx context.Context, org, project, model string, hour time.Time) (float64, error) {
+	w, p := scope(org, project, model)
+	p["hour"] = hour.UTC().Format("2006-01-02 15:04:05")
+	out, err := c.query(ctx, "SELECT toFloat64(sum(cost_usd)) FROM gateway.requests_hourly WHERE "+w+" AND hour = toDateTime({hour:String}, 'UTC')", p)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseFloat(out, 64)
+}
+
+func (c *ClickHouseMetrics) ServerErrorRate(ctx context.Context, org, project, model string, since time.Time) (int64, int64, error) {
+	w, p := scope(org, project, model)
+	p["since"] = since.UTC().Format("2006-01-02 15:04:05.000")
+	out, err := c.query(ctx, "SELECT count(), countIf(status >= 500) FROM gateway.requests WHERE "+w+" AND created_at >= parseDateTime64BestEffort({since:String}, 3, 'UTC')", p)
+	if err != nil {
+		return 0, 0, err
+	}
+	f := strings.Split(out, "\t")
+	if len(f) != 2 {
+		return 0, 0, fmt.Errorf("unexpected answer %q", out)
+	}
+	n, _ := strconv.ParseInt(f[0], 10, 64)
+	e, _ := strconv.ParseInt(f[1], 10, 64)
+	return n, e, nil
+}
+
+func (c *ClickHouseMetrics) LatencyP95(ctx context.Context, org, project, model string, since time.Time) (float64, int64, error) {
+	w, p := scope(org, project, model)
+	p["since"] = since.UTC().Format("2006-01-02 15:04:05.000")
+	out, err := c.query(ctx, "SELECT quantileExact(0.95)(latency_ms), count() FROM gateway.requests WHERE "+w+" AND status < 400 AND created_at >= parseDateTime64BestEffort({since:String}, 3, 'UTC')", p)
+	if err != nil {
+		return 0, 0, err
+	}
+	f := strings.Split(out, "\t")
+	if len(f) != 2 {
+		return 0, 0, fmt.Errorf("unexpected answer %q", out)
+	}
+	v, _ := strconv.ParseFloat(f[0], 64)
+	n, _ := strconv.ParseInt(f[1], 10, 64)
+	if f[0] == "nan" {
+		v = 0
+	}
+	return v, n, nil
+}
+
+// ProviderStatuses reads the snapshot the status worker published to Redis.
+func (c *ClickHouseMetrics) ProviderStatuses(ctx context.Context) (map[string]ProviderState, error) {
+	if c.RDB == nil {
+		return nil, fmt.Errorf("status snapshot unavailable: no Redis client")
+	}
+	raw, err := status.ReadSnapshot(ctx, c.RDB)
+	if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return nil, fmt.Errorf("no status snapshot published (is the status worker running?)")
+	}
+	var snap status.Snapshot
+	if err := json.Unmarshal(raw, &snap); err != nil {
+		return nil, err
+	}
+	if time.Since(snap.GeneratedAt) > 3*time.Minute {
+		return nil, fmt.Errorf("status snapshot is stale (%s old)", time.Since(snap.GeneratedAt).Round(time.Second))
+	}
+	out := make(map[string]ProviderState, len(snap.Providers))
+	for _, p := range snap.Providers {
+		out[p.Name] = ProviderState{Status: p.Status, Reason: p.Reason, FailureRatePct: p.FailureRatePct, Attempts: p.Attempts, RoutesOpen: p.RoutesOpen, RoutesTotal: p.RoutesTotal}
+	}
+	return out, nil
+}

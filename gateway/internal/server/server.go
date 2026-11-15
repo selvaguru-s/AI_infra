@@ -1,0 +1,140 @@
+// Package server wires the HTTP routes and the middleware chain.
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"time"
+
+	"github.com/selva/ai-gateway/gateway/internal/billing"
+	"github.com/selva/ai-gateway/gateway/internal/breaker"
+	"github.com/selva/ai-gateway/gateway/internal/budget"
+	"github.com/selva/ai-gateway/gateway/internal/cache"
+	"github.com/selva/ai-gateway/gateway/internal/gwctx"
+	"github.com/selva/ai-gateway/gateway/internal/keystore"
+	"github.com/selva/ai-gateway/gateway/internal/providers"
+	"github.com/selva/ai-gateway/gateway/internal/ratelimit"
+	"github.com/selva/ai-gateway/gateway/internal/reqlog"
+)
+
+type Deps struct {
+	Keys      keystore.Store
+	Models    ModelResolver
+	Providers *providers.Registry
+	Creds     providers.CredentialResolver
+	Log       *slog.Logger
+	Now       func() time.Time // injectable for tests; defaults to time.Now
+
+	// Streaming limits (zero = defaults). Idle = max silence from the provider, which also bounds
+	// the wait for the first token; Max = hard cap on one stream's total duration.
+	StreamIdleTimeout time.Duration
+	StreamMaxDuration time.Duration
+
+	// Failover (zero = defaults): Breaker is shared by all requests of this gateway instance;
+	// RequestBudget bounds one request across all its attempts (spec: 60s); AttemptTimeout caps a
+	// single attempt unless it is the last chance.
+	Admin            *AdminConfig      // nil = no management API
+	Limiter          ratelimit.Limiter // nil = no rate limits
+	RequestLog       []reqlog.Sink     // finished-request records (nil = no request log)
+	TraceRatio       *float64          // share of traces whose spans are kept and exported (nil = all); 5xx traces are always kept
+	Cache            cache.Store       // nil = exact cache off
+	Budget           budget.Store      // nil = budgets are not enforced
+	BudgetEvents     budget.Events     // 80% / 100% threshold events (nil = none)
+	BudgetFailClosed bool              // budget store down: refuse (true) or allow and reconcile later (false, default)
+	TrustedProxies   []netip.Prefix    // peers whose forwarding headers are believed (client IP for allowlists)
+	Breaker          *breaker.Breaker
+	Status           func(ctx context.Context) ([]byte, error)  // the published platform status JSON (nil = no status endpoint)
+	KeyUsed          func(keyID string)                         // called after a key authenticates (nil = off)
+	Credits          *billing.Credits                           // nil = credit enforcement off
+	BillingSettings  func(ctx context.Context) billing.Settings // platform price defaults (cached)
+	CreditFailClosed bool                                       // credit store down: refuse (true) or allow (false, default)
+	DashboardURL     string                                     // linked from 402 messages
+	Billing          *billing.Service                           // checkout + payment webhooks (nil = off)
+	RequestBudget    time.Duration
+	AttemptTimeout   time.Duration
+}
+
+// New builds the handler: requestID -> recover -> access log -> [auth -> limits] -> routes.
+func New(d Deps) http.Handler {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	if d.Log == nil {
+		d.Log = slog.Default()
+	}
+	if d.Breaker == nil {
+		d.Breaker = breaker.New(breaker.DefaultConfig())
+	}
+	if d.RequestBudget == 0 {
+		d.RequestBudget = requestTimeout
+	}
+	if d.AttemptTimeout == 0 {
+		d.AttemptTimeout = 45 * time.Second
+	}
+	if d.StreamIdleTimeout == 0 {
+		d.StreamIdleTimeout = 60 * time.Second
+	}
+	if d.StreamMaxDuration == 0 {
+		d.StreamMaxDuration = 15 * time.Minute
+	}
+
+	v1 := http.NewServeMux()
+	v1.HandleFunc("GET /v1/whoami", whoami)
+	v1.HandleFunc("POST /v1/chat/completions", d.chatCompletions)
+	v1.HandleFunc("POST /v1/messages", d.messages)
+	v1.HandleFunc("POST /v1/embeddings", d.embeddings)
+	v1.HandleFunc("POST /v1/responses", d.responses)
+	v1.HandleFunc("POST /v1/messages/count_tokens", d.countTokens)
+	v1.HandleFunc("GET /v1/models", d.listModels)
+	v1.HandleFunc("GET /v1/models/{id...}", d.getModel)
+	v1.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, r, http.StatusNotFound, kindNotFound, "Unknown endpoint: "+r.URL.Path)
+	})
+
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok","service":"gateway"}`))
+	})
+	if d.Status != nil {
+		root.HandleFunc("GET /status.json", d.statusJSON)
+	}
+	root.Handle("/v1/", Chain(v1, auth(d.Keys, d.Now, d.KeyUsed), d.limits))
+	if d.Admin != nil {
+		root.HandleFunc("POST /admin/v1/provider-credentials", d.createCredential)
+		root.HandleFunc("POST /admin/v1/playground-key", d.playgroundKey)
+		if d.Billing != nil {
+			root.HandleFunc("POST /admin/v1/billing/checkout", d.billingCheckout)
+		}
+	}
+	if d.Billing != nil {
+		root.HandleFunc("POST /billing/webhooks/{provider}", d.billingWebhook)
+	}
+
+	return Chain(root, requestID, recoverer(d.Log), accessLogT(d.Log, d.Now, d.traceRatio(), d.RequestLog...))
+}
+
+// whoami is a stub authenticated endpoint: it echoes what the API key resolved to.
+func whoami(w http.ResponseWriter, r *http.Request) {
+	k := gwctx.Key(r.Context())
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"request_id": gwctx.RequestID(r.Context()),
+		"org_id":     k.OrgID,
+		"project_id": k.ProjectID,
+		"key_id":     k.ID,
+		"key_prefix": k.Prefix,
+		"key_name":   k.Name,
+		"env":        k.Environment,
+	})
+}
+
+func (d Deps) traceRatio() float64 {
+	if d.TraceRatio == nil {
+		return 1
+	}
+	return *d.TraceRatio
+}

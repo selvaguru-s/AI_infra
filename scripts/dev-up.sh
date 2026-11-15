@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Starts the whole product locally (mock LLM, no real provider keys): Redis, mock LLM :9001, gateway :8086,
+# log worker, dashboard :3000. Logs in /tmp/gw-dev/. Stop with scripts/dev-down.sh.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -f .env ] && { set -a; . ./.env; set +a; }
+mkdir -p /tmp/gw-dev
+redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
+scripts/dev-down.sh >/dev/null 2>&1 || true
+(cd gateway && go build -o /tmp/gw-dev/statusworker ./cmd/statusworker && go build -o /tmp/gw-dev/gateway . && go build -o /tmp/gw-dev/mockllm ./cmd/mockllm && go build -o /tmp/gw-dev/logworker ./cmd/logworker && go build -o /tmp/gw-dev/alertworker ./cmd/alertworker && go build -o /tmp/gw-dev/billingworker ./cmd/billingworker)
+# Jaeger (module 2.6): local trace backend, UI http://localhost:16686, OTLP intake on :4318 (started if the binary is installed)
+if [ -x infra/jaeger/bin/jaeger ]; then
+  (cd infra/jaeger && setsid ./bin/jaeger >/tmp/gw-dev/jaeger.log 2>&1 & echo $! >>/tmp/gw-dev/pids)
+  export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+fi
+MOCK_ADDR=:9001 /tmp/gw-dev/mockllm >/tmp/gw-dev/mock.log 2>&1 & echo $! >/tmp/gw-dev/pids
+OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9001 \
+ GOOGLE_API_KEY=mock GOOGLE_BASE_URL=http://127.0.0.1:9001 DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
+ BILLING_DUMMY_SECRET=${BILLING_DUMMY_SECRET:-dev-dummy-secret} DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 /tmp/gw-dev/gateway >/tmp/gw-dev/gateway.log 2>&1 & echo $! >>/tmp/gw-dev/pids
+/tmp/gw-dev/logworker >/tmp/gw-dev/logworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids
+# ClickHouse request log (module 2.1): started if the binary exists; its own worker (own consumer group) writes there
+if [ -x infra/clickhouse/clickhouse ]; then
+  scripts/ch-up.sh >/tmp/gw-dev/clickhouse.out 2>&1 && CLICKHOUSE_URL=http://localhost:8123 WORKER_ID=ch /tmp/gw-dev/logworker >/tmp/gw-dev/logworker-ch.log 2>&1 & echo $! >>/tmp/gw-dev/pids
+fi
+/tmp/gw-dev/billingworker >/tmp/gw-dev/billingworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids
+(cd dashboard && BILLING_DUMMY_SECRET=${BILLING_DUMMY_SECRET:-dev-dummy-secret} NEXT_PUBLIC_SUPABASE_URL=$SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY npx next dev -p 3000 >/tmp/gw-dev/dashboard.log 2>&1 & echo $! >>/tmp/gw-dev/pids)
+# status worker (module 2.7): publishes the public platform status (GET /status.json, page http://localhost:3000/status)
+if [ -x infra/clickhouse/clickhouse ]; then
+  REDIS_URL=redis://localhost:6379 CLICKHOUSE_URL=http://localhost:8123 /tmp/gw-dev/statusworker >/tmp/gw-dev/statusworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids
+fi
+# alert worker (module 2.5): evaluates rules every 60 s and delivers notifications
+if [ -x infra/clickhouse/clickhouse ]; then
+  REDIS_URL=redis://localhost:6379 CLICKHOUSE_URL=http://localhost:8123 DASHBOARD_URL=http://localhost:3000 /tmp/gw-dev/alertworker >/tmp/gw-dev/alertworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids
+fi
+for i in $(seq 1 40); do curl -fs localhost:3000/login >/dev/null 2>&1 && break; sleep 1; done
+echo "Dashboard: http://localhost:3000   (login: dash-owner@gateway.local / E2e-Passw0rd-fixed-9x)"
+echo "Gateway:   http://localhost:8086/v1   Mock LLM: :9001   Logs: /tmp/gw-dev/"

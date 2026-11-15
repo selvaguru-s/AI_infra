@@ -1,0 +1,196 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"github.com/selva/ai-gateway/gateway/internal/billing"
+	"github.com/selva/ai-gateway/gateway/internal/breaker"
+	"github.com/selva/ai-gateway/gateway/internal/budget"
+	"github.com/selva/ai-gateway/gateway/internal/cache"
+	"github.com/selva/ai-gateway/gateway/internal/catalog"
+	"github.com/selva/ai-gateway/gateway/internal/config"
+	"github.com/selva/ai-gateway/gateway/internal/keystore"
+	"github.com/selva/ai-gateway/gateway/internal/otel"
+	"github.com/selva/ai-gateway/gateway/internal/providers"
+	anthropicprov "github.com/selva/ai-gateway/gateway/internal/providers/anthropic"
+	googleprov "github.com/selva/ai-gateway/gateway/internal/providers/google"
+	openaiprov "github.com/selva/ai-gateway/gateway/internal/providers/openai"
+	"github.com/selva/ai-gateway/gateway/internal/ratelimit"
+	"github.com/selva/ai-gateway/gateway/internal/reqlog"
+	"github.com/selva/ai-gateway/gateway/internal/server"
+	"github.com/selva/ai-gateway/gateway/internal/status"
+)
+
+func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
+
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+	opt, err := redis.ParseURL(cfg.RedisURL)
+	if err != nil {
+		log.Fatalf("bad REDIS_URL: %v", err)
+	}
+	rdb := redis.NewClient(opt)
+	if err := rdb.Ping(context.Background()).Err(); err != nil {
+		logger.Warn("redis not reachable at startup; key lookups will go straight to Supabase", "err", err)
+	}
+
+	// Credentials: platform keys come from the environment; tenants' own (BYOK) keys from Supabase Vault.
+	// A provider's endpoint override (<PROVIDER>_BASE_URL, e.g. a mock server) applies to both.
+	platformCreds := providers.NewEnvCredentials()
+	creds := &providers.Resolver{
+		Platform: platformCreds,
+		BYOK: providers.NewVaultBYOK(cfg.SupabaseURL, cfg.SupabaseSecretKey, cfg.CredCacheTTL, func(provider string) string {
+			if c, ok := platformCreds.EndpointOverride(provider); ok {
+				return c
+			}
+			return ""
+		}),
+	}
+	// Management API (saving tenants' own provider keys). Needs the publishable key to act as the signed-in user.
+	var admin *server.AdminConfig
+	if cfg.SupabasePublishableKey != "" {
+		validators := map[string]providers.KeyValidator{}
+		for _, p := range []providers.Provider{openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")), anthropicprov.New(), googleprov.New()} {
+			if v, ok := p.(providers.KeyValidator); ok {
+				validators[p.Name()] = v
+			}
+		}
+		admin = &server.AdminConfig{SupabaseURL: cfg.SupabaseURL, PublishableKey: cfg.SupabasePublishableKey, ServiceKey: cfg.SupabaseSecretKey,
+			Validators: validators, Endpoint: func(p string) string { u, _ := platformCreds.EndpointOverride(p); return u }}
+	} else {
+		logger.Warn("SUPABASE_PUBLISHABLE_KEY not set: the admin API (/admin/v1) is disabled")
+	}
+	// Billing (module 2.8): prepaid credits. Payments go through a provider interface; "dummy" is the development processor.
+	// BILLING_DUMMY_SECRET signs its webhooks (shared with the dashboard server); empty = the dummy provider accepts nothing.
+	billStore := &billing.Supabase{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey}
+	credits := &billing.Credits{RDB: rdb, Source: billStore}
+	dashURL := os.Getenv("DASHBOARD_URL")
+	billSvc := &billing.Service{Store: billStore, Credits: credits, Log: logger, Providers: map[string]billing.Provider{
+		"dummy": &billing.Dummy{Secret: os.Getenv("BILLING_DUMMY_SECRET"), DashboardURL: dashURL},
+	}}
+	reqSink := reqlog.NewRedisSink(rdb)
+	breakerState := breaker.New(breaker.Config{Threshold: cfg.BreakerThreshold, Window: cfg.BreakerWindow, OpenFor: cfg.BreakerOpenFor})
+	go publishBreakers(rdb, breakerState) // lets the status page see this instance's circuit breakers
+	sinks := []reqlog.Sink{reqSink}
+	// OpenTelemetry export (module 2.6): OTEL_EXPORTER_OTLP_TRACES_ENDPOINT (full URL) or OTEL_EXPORTER_OTLP_ENDPOINT (base URL),
+	// OTEL_EXPORTER_OTLP_HEADERS ("k=v,k2=v2"), OTEL_SERVICE_NAME. Unset = no export (spans are still stored in ClickHouse).
+	otelEndpoint := os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
+	if otelEndpoint == "" {
+		otelEndpoint = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+	}
+	otelExp := otel.New(otel.Config{Endpoint: otelEndpoint, Headers: otel.ParseHeaders(os.Getenv("OTEL_EXPORTER_OTLP_HEADERS")), ServiceName: os.Getenv("OTEL_SERVICE_NAME"),
+		Resource: otel.ParseHeaders(os.Getenv("OTEL_RESOURCE_ATTRIBUTES"))})
+	if otelExp != nil {
+		sinks = append(sinks, otelExp)
+		logger.Info("OpenTelemetry trace export enabled", "endpoint", otelEndpoint)
+	}
+	var traceRatio *float64 // TRACE_SAMPLE_RATIO in [0,1]; unset = keep every trace (5xx traces are always kept)
+	if v, err := strconv.ParseFloat(os.Getenv("TRACE_SAMPLE_RATIO"), 64); err == nil && v >= 0 && v <= 1 {
+		traceRatio = &v
+	}
+	store := keystore.NewCache(rdb, keystore.NewSupabaseSource(cfg.SupabaseURL, cfg.SupabaseSecretKey),
+		cfg.KeyCacheTTL, cfg.KeyCacheNegTTL, cfg.KeyCacheStaleMax)
+
+	// Model catalog: loaded once at startup, refreshed in the background. A failed first load is not
+	// fatal (the gateway still serves auth/health); routes will 503 until the catalog arrives.
+	models := catalog.NewManager(rdb, catalog.NewSupabaseSource(cfg.SupabaseURL, cfg.SupabaseSecretKey), cfg.CatalogRefresh)
+	if err := models.Load(context.Background()); err != nil {
+		logger.Error("model catalog not loaded; will keep retrying", "err", err)
+	} else {
+		logger.Info("model catalog loaded", "models", models.Current().Count)
+	}
+	bg, stopBG := context.WithCancel(context.Background())
+	defer stopBG()
+	go models.Run(bg)
+
+	srv := &http.Server{
+		Addr: cfg.Addr,
+		Handler: server.New(server.Deps{
+			Keys: store, Log: logger, Models: models,
+			Providers: providers.NewRegistry(openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")), anthropicprov.New(), googleprov.New()),
+			Creds:     creds,
+			Admin:     admin,
+			KeyUsed:   keyUsedRecorder(rdb, billStore),
+			Credits:   credits, BillingSettings: server.SettingsCache(billStore, 30*time.Second), Billing: billSvc,
+			CreditFailClosed: os.Getenv("CREDIT_FAIL_CLOSED") == "1", DashboardURL: dashURL,
+			Limiter: ratelimit.NewRedis(rdb), TrustedProxies: cfg.TrustedProxies,
+			RequestLog: sinks, TraceRatio: traceRatio,
+			Cache:  cache.NewRedis(rdb),
+			Budget: budget.NewRedis(rdb), BudgetEvents: budget.NewRedisEvents(rdb), BudgetFailClosed: cfg.BudgetFailClosed,
+			Status:        func(ctx context.Context) ([]byte, error) { return status.ReadSnapshot(ctx, rdb) },
+			Breaker:       breakerState,
+			RequestBudget: cfg.RequestBudget, AttemptTimeout: cfg.AttemptTimeout,
+		}),
+		ReadHeaderTimeout: 10 * time.Second, // no WriteTimeout: streamed responses can be long
+	}
+
+	go func() {
+		logger.Info("gateway listening", "addr", cfg.Addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
+	}()
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	<-stop
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(ctx)
+	reqSink.Close(ctx) // flush queued request-log records
+	otelExp.Close(ctx) // and queued trace spans (nil-safe)
+}
+
+// publishBreakers shares this instance's PLATFORM route breakers (tenants' own-key routes are excluded: a customer's bad key
+// is not a provider outage) with the status service every 5 s. Entries expire after 30 s, so a dead instance disappears.
+func publishBreakers(rdb *redis.Client, b *breaker.Breaker) {
+	host, _ := os.Hostname()
+	instance := host + "-" + strconv.Itoa(os.Getpid())
+	for range time.Tick(5 * time.Second) {
+		var states []status.BreakerState
+		for _, st := range b.Snapshot() {
+			if strings.Contains(st.Key, "|byok:") {
+				continue
+			}
+			states = append(states, status.BreakerState{Key: st.Key, Open: st.Open, HalfOpen: st.HalfOpen})
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		if err := status.PublishBreakers(ctx, rdb, instance, states); err != nil {
+			slog.Warn("could not publish circuit breaker state", "err", err)
+		}
+		cancel()
+	}
+}
+
+// keyUsedRecorder records api_keys.last_used_at at most once per key per 5 minutes (a Redis SET NX gate shared by all gateway
+// instances), in the background, so the dashboard can show "last used" and its setup checklist can notice a first request.
+func keyUsedRecorder(rdb *redis.Client, s *billing.Supabase) func(string) {
+	return func(id string) {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if ok, err := rdb.SetNX(ctx, "gw:keyused:"+id, 1, 5*time.Minute).Result(); err != nil || !ok {
+				return
+			}
+			if err := s.MarkKeyUsed(ctx, id); err != nil {
+				slog.Warn("could not record key usage", "err", err)
+			}
+		}()
+	}
+}

@@ -1,0 +1,378 @@
+// mockllm is a tiny fake OpenAI-compatible server for developing and testing the gateway
+// without real provider keys. Run: MOCK_ADDR=:9001 go run ./cmd/mockllm
+// Point the gateway at it: OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001
+//
+// Failure injection: put a directive in the last user message:
+//
+//	[[mock:400]] [[mock:401]] [[mock:429]] [[mock:500]]  -> that HTTP status with an OpenAI-style error
+//	[[mock:slow=3s]]                                      -> sleep before answering
+//	[[mock:cached=N]]                                     -> report N cached prompt tokens
+//	[[mock:words=N]]                                      -> reply with N words (default: echo the prompt)
+//	[[mock:delay=100ms]]                                  -> pause between streamed chunks (default 30ms)
+//	[[mock:streamerr=N]]                                  -> stream: after N content chunks send an error event
+//	[[mock:drop=N]]                                       -> stream: after N content chunks cut the connection
+//
+// GET /_stats shows how many streams started / completed / were cancelled by the client.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+var started, completed, cancelled, requests atomic.Int64
+
+var directive = regexp.MustCompile(`\[\[mock:([a-z0-9=_.-]+)\]\]`)
+
+func lastUserText(msgs []map[string]any) string {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i]["role"] != "user" {
+			continue
+		}
+		switch c := msgs[i]["content"].(type) {
+		case string:
+			return c
+		case []any:
+			var sb strings.Builder
+			for _, p := range c {
+				if m, ok := p.(map[string]any); ok && m["type"] == "text" {
+					sb.WriteString(fmt.Sprint(m["text"]))
+				}
+			}
+			return sb.String()
+		}
+	}
+	return ""
+}
+
+func tail(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[len(s)-n:]
+}
+
+func words(s string) int { return len(strings.Fields(s)) }
+
+func apiError(w http.ResponseWriter, status int, typ, code, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": msg, "type": typ, "param": nil, "code": code}})
+}
+
+func chatHandler(w http.ResponseWriter, r *http.Request) {
+	azure := strings.HasPrefix(r.URL.Path, "/openai/") // Azure OpenAI style: api-key header, deployment URLs
+	if azure {
+		if r.Header.Get("api-key") == "" || r.Header.Get("Authorization") != "" {
+			apiError(w, 401, "401", "401", "Access denied due to missing or invalid subscription key.")
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/openai/deployments/") && r.URL.Query().Get("api-version") == "" {
+			apiError(w, 404, "404", "404", "Resource not found (classic Azure URLs need ?api-version=...)")
+			return
+		}
+	} else if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		apiError(w, 401, "invalid_request_error", "invalid_api_key", "Missing bearer token")
+		return
+	}
+	var req struct {
+		Model    string           `json:"model"`
+		Messages []map[string]any `json:"messages"`
+		Stream   bool             `json:"stream"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model == "" || len(req.Messages) == 0 {
+		apiError(w, 400, "invalid_request_error", "invalid_request", "bad request body")
+		return
+	}
+	// which provider key was used? (lets tests prove BYOK vs platform). Known-bad tenant keys fail like a real provider.
+	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if tok == "" {
+		tok = r.Header.Get("api-key")
+	}
+	switch {
+	case strings.Contains(tok, "RATELIMITED"):
+		w.Header().Set("Retry-After", "2")
+		apiError(w, 429, "rate_limit_error", "rate_limit_exceeded", "mock: this key is rate limited")
+		return
+	case strings.Contains(tok, "REVOKED"):
+		apiError(w, 401, "invalid_request_error", "invalid_api_key", "mock: this key was revoked")
+		return
+	}
+	text := lastUserText(req.Messages)
+	system, sawImage, toolResult := "", false, ""
+	for _, m := range req.Messages {
+		switch m["role"] {
+		case "system", "developer":
+			system += fmt.Sprint(m["content"])
+		case "tool":
+			toolResult = fmt.Sprint(m["content"])
+		}
+		if parts, ok := m["content"].([]any); ok {
+			for _, p := range parts {
+				if pm, ok := p.(map[string]any); ok && pm["type"] == "image_url" {
+					sawImage = true
+				}
+			}
+		}
+	}
+	if last := req.Messages[len(req.Messages)-1]; last["role"] != "tool" {
+		toolResult = ""
+	}
+	tool, whoami := "", false
+	for _, m := range directive.FindAllStringSubmatch(text, -1) {
+		if strings.HasPrefix(m[1], "tool=") {
+			tool = strings.TrimPrefix(m[1], "tool=")
+		}
+		if m[1] == "whoami" {
+			whoami = true
+		}
+	}
+	cached, nWords, streamErr, drop := 0, 0, -1, -1
+	delay := 30 * time.Millisecond
+	for _, m := range directive.FindAllStringSubmatch(text, -1) {
+		d := m[1]
+		switch {
+		case d == "400":
+			apiError(w, 400, "invalid_request_error", "invalid_prompt", "mock: the prompt was rejected")
+			return
+		case d == "filter": // Azure content management policy
+			apiError(w, 400, "invalid_request_error", "content_filter", "The response was filtered due to the prompt triggering Azure OpenAI's content management policy.")
+			return
+		case d == "401":
+			apiError(w, 401, "invalid_request_error", "invalid_api_key", "mock: bad provider key")
+			return
+		case d == "429":
+			w.Header().Set("Retry-After", "7")
+			apiError(w, 429, "rate_limit_error", "rate_limit_exceeded", "mock: slow down")
+			return
+		case d == "500":
+			apiError(w, 500, "server_error", "server_error", "mock: internal failure")
+			return
+		case strings.HasPrefix(d, "slow="):
+			if dur, err := time.ParseDuration(strings.TrimPrefix(d, "slow=")); err == nil {
+				time.Sleep(dur)
+			}
+		case strings.HasPrefix(d, "cached="):
+			cached, _ = strconv.Atoi(strings.TrimPrefix(d, "cached="))
+		case strings.HasPrefix(d, "words="):
+			nWords, _ = strconv.Atoi(strings.TrimPrefix(d, "words="))
+		case strings.HasPrefix(d, "delay="):
+			if dur, err := time.ParseDuration(strings.TrimPrefix(d, "delay=")); err == nil {
+				delay = dur
+			}
+		case strings.HasPrefix(d, "streamerr="):
+			streamErr, _ = strconv.Atoi(strings.TrimPrefix(d, "streamerr="))
+		case strings.HasPrefix(d, "drop="):
+			drop, _ = strconv.Atoi(strings.TrimPrefix(d, "drop="))
+		}
+	}
+	reply := "Mock reply to: " + strings.TrimSpace(directive.ReplaceAllString(text, ""))
+	if toolResult != "" {
+		reply = "Mock saw tool result: " + toolResult
+	}
+	if system != "" {
+		reply += " (system: " + system + ")"
+	}
+	if sawImage {
+		reply += " [saw image]"
+	}
+	if whoami {
+		reply += " [key=" + tail(tok, 8) + "]"
+	}
+	if nWords > 0 {
+		ws := make([]string, nWords)
+		for i := range ws {
+			ws[i] = "w" + strconv.Itoa(i+1)
+		}
+		reply = strings.Join(ws, " ")
+	}
+	prompt := 0
+	for _, m := range req.Messages {
+		prompt += 4 + words(fmt.Sprint(m["content"]))
+	}
+	completion := words(reply)
+	if tool != "" && !req.Stream {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"id": "chatcmpl-mock-tool", "object": "chat.completion", "created": time.Now().Unix(), "model": req.Model,
+			"choices": []map[string]any{{"index": 0, "finish_reason": "tool_calls", "message": map[string]any{
+				"role": "assistant", "content": nil,
+				"tool_calls": []map[string]any{{"id": "call_mock1", "type": "function", "function": map[string]any{"name": tool, "arguments": `{"city":"Paris"}`}}}}}},
+			"usage": map[string]any{"prompt_tokens": prompt, "completion_tokens": 9, "total_tokens": prompt + 9, "prompt_tokens_details": map[string]any{"cached_tokens": 0}},
+		})
+		return
+	}
+	if req.Stream {
+		streamReply(w, r, req.Model, reply, tool, prompt, completion, cached, delay, streamErr, drop)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("x-request-id", "mockreq_"+strconv.FormatInt(time.Now().UnixNano(), 36))
+	json.NewEncoder(w).Encode(map[string]any{
+		"id": "chatcmpl-mock-" + strconv.FormatInt(time.Now().UnixNano(), 36), "object": "chat.completion",
+		"created": time.Now().Unix(), "model": req.Model,
+		"choices": []map[string]any{{"index": 0, "finish_reason": "stop",
+			"message": map[string]any{"role": "assistant", "content": reply}}},
+		"usage": map[string]any{"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": prompt + completion,
+			"prompt_tokens_details": map[string]any{"cached_tokens": cached}},
+	})
+}
+
+func streamReply(w http.ResponseWriter, r *http.Request, model, reply, tool string, prompt, completion, cached int, delay time.Duration, streamErr, drop int) {
+	started.Add(1)
+	id := "chatcmpl-mock-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("x-request-id", "mockreq_"+strconv.FormatInt(time.Now().UnixNano(), 36))
+	fl := w.(http.Flusher)
+	send := func(delta map[string]any, finish any, usage any) {
+		chunk := map[string]any{"id": id, "object": "chat.completion.chunk", "created": time.Now().Unix(), "model": model,
+			"choices": []map[string]any{{"index": 0, "delta": delta, "finish_reason": finish}}, "usage": usage}
+		if usage != nil {
+			chunk["choices"] = []map[string]any{}
+		}
+		b, _ := json.Marshal(chunk)
+		fmt.Fprintf(w, "data: %s\n\n", b)
+		fl.Flush()
+	}
+	if strings.HasPrefix(r.URL.Path, "/openai/") { // Azure sends a leading chunk with EMPTY choices
+		fmt.Fprint(w, "data: {\"id\":\"\",\"object\":\"\",\"created\":0,\"model\":\"\",\"choices\":[],\"prompt_filter_results\":[{\"prompt_index\":0}]}\n\n")
+		fl.Flush()
+	}
+	send(map[string]any{"role": "assistant", "content": ""}, nil, nil)
+	if tool != "" { // streamed tool call: id+name first, then the arguments in two fragments
+		send(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "call_mock1", "type": "function", "function": map[string]any{"name": tool, "arguments": ""}}}}, nil, nil)
+		for _, part := range []string{`{"city":`, `"Paris"}`} {
+			time.Sleep(delay)
+			send(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "function": map[string]any{"arguments": part}}}}, nil, nil)
+		}
+		send(map[string]any{}, "tool_calls", nil)
+		send(nil, nil, map[string]any{"prompt_tokens": prompt, "completion_tokens": 9, "total_tokens": prompt + 9, "prompt_tokens_details": map[string]any{"cached_tokens": cached}})
+		fmt.Fprint(w, "data: [DONE]\n\n")
+		fl.Flush()
+		completed.Add(1)
+		return
+	}
+	toks := strings.Fields(reply)
+	for i, tok := range toks {
+		select {
+		case <-r.Context().Done():
+			cancelled.Add(1)
+			log.Printf("stream cancelled by client after %d chunks", i)
+			return
+		case <-time.After(delay):
+		}
+		if i == drop {
+			log.Printf("dropping connection after %d chunks", i)
+			panic(http.ErrAbortHandler)
+		}
+		if i == streamErr {
+			fmt.Fprint(w, "data: {\"error\":{\"message\":\"mock: stream failure\",\"type\":\"server_error\",\"code\":\"server_error\"}}\n\n")
+			fl.Flush()
+			return
+		}
+		text := tok
+		if i > 0 {
+			text = " " + tok
+		}
+		send(map[string]any{"content": text}, nil, nil)
+	}
+	send(map[string]any{}, "stop", nil)
+	send(nil, nil, map[string]any{"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": prompt + completion,
+		"prompt_tokens_details": map[string]any{"cached_tokens": cached}})
+	fmt.Fprint(w, "data: [DONE]\n\n")
+	fl.Flush()
+	completed.Add(1)
+}
+
+func main() {
+	addr := os.Getenv("MOCK_ADDR")
+	if addr == "" {
+		addr = ":9001"
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/chat/completions", chatHandler)
+	mux.HandleFunc("GET /v1/models", modelsHandler)
+	mux.HandleFunc("GET /models", modelsHandler)
+	mux.HandleFunc("GET /openai/v1/models", modelsHandler)
+	mux.HandleFunc("GET /v1beta/models", modelsHandler)
+	mux.HandleFunc("POST /v1/messages", messagesHandler)
+	mux.HandleFunc("POST /v1/messages/count_tokens", countTokensHandler)
+	mux.HandleFunc("POST /v1/responses", responsesHandler)
+	mux.HandleFunc("POST /openai/v1/responses", responsesHandler)
+	mux.HandleFunc("POST /v1/embeddings", embeddingsHandler)
+	mux.HandleFunc("POST /openai/v1/embeddings", embeddingsHandler)
+	mux.HandleFunc("POST /chat/completions", chatHandler)                                 // DeepSeek-style path (no /v1)
+	mux.HandleFunc("POST /openai/v1/chat/completions", chatHandler)                       // Azure OpenAI, v1 API
+	mux.HandleFunc("POST /openai/deployments/{deployment}/chat/completions", chatHandler) // Azure OpenAI, classic API
+	mux.HandleFunc("POST /v1beta/models/", geminiHandler)
+	mux.HandleFunc("GET /_stats", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]int64{"streams_started": started.Load(), "streams_completed": completed.Load(), "streams_cancelled": cancelled.Load(), "requests": requests.Load()})
+	})
+	// MOCK_FAIL=<status> (e.g. 500, 429, 503) makes every API request fail with that status: simulates a
+	// provider outage for failover tests. /_stats still works and counts the requests that arrived.
+	failStatus, _ := strconv.Atoi(os.Getenv("MOCK_FAIL"))
+	var handler http.Handler = mux
+	if failStatus != 0 {
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/_stats" {
+				mux.ServeHTTP(w, r)
+				return
+			}
+			requests.Add(1)
+			if failStatus == 429 {
+				w.Header().Set("Retry-After", "2")
+			}
+			apiError(w, failStatus, "server_error", "mock_outage", "mock: simulated provider outage")
+		})
+	} else {
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/_stats" {
+				requests.Add(1)
+			}
+			mux.ServeHTTP(w, r)
+		})
+	}
+	log.Printf("mockllm listening on %s (fail status %d)", addr, failStatus)
+	log.Fatal(http.ListenAndServe(addr, handler))
+}
+
+// modelsHandler serves the "list models" calls the gateway uses to validate a tenant's key.
+// A key containing BADKEY is rejected in the provider's own style.
+func modelsHandler(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.Header.Get("x-api-key") != "": // Anthropic
+		if strings.Contains(r.Header.Get("x-api-key"), "BADKEY") {
+			antError(w, 401, "authentication_error", "invalid x-api-key")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"data":[],"has_more":false}`))
+	case r.Header.Get("x-goog-api-key") != "": // Gemini: bad key is HTTP 400
+		if strings.Contains(r.Header.Get("x-goog-api-key"), "BADKEY") {
+			gemError(w, 400, "INVALID_ARGUMENT", "API key not valid. Please pass a valid API key.", map[string]any{"reason": "API_KEY_INVALID"})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"models":[]}`))
+	default: // OpenAI / DeepSeek (Bearer) and Azure (api-key)
+		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if tok == "" {
+			tok = r.Header.Get("api-key")
+		}
+		if tok == "" || strings.Contains(tok, "BADKEY") {
+			apiError(w, 401, "invalid_request_error", "invalid_api_key", "Incorrect API key provided")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"object":"list","data":[]}`))
+	}
+}

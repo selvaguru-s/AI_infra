@@ -1,0 +1,41 @@
+// Plain-language help: what each page is for, and what the technical words mean. One place so the wording stays consistent.
+
+export const PAGE_HELP: Record<string, { title: string; text: string }> = {
+  "/": { title: "Home", text: "Your starting point: the setup steps, and a quick look at your organization." },
+  "/projects": { title: "Projects", text: "A project is one app or environment, for example “website” or “staging”. Keys, limits and logs are kept per project." },
+  "/keys": { title: "API keys", text: "Your app sends this key with every request instead of the AI providers' own keys. Create one per app, so you can stop one without affecting the others." },
+  "/playground": { title: "Playground", text: "Try any model right here without writing code. Requests are real: they show up in Logs and use your credit." },
+  "/credentials": { title: "Provider keys", text: "Optional: add your own account keys from OpenAI, Anthropic and others, so requests are billed by them directly instead of from your credit here." },
+  "/models": { title: "Models", text: "Every AI model you can call, with what it can do and how long a conversation it can handle." },
+  "/usage": { title: "Usage", text: "How much you spent, how many requests ran, and how fast and reliable they were, by day, model and customer." },
+  "/logs": { title: "Logs", text: "Every request your apps made: who, which model, what it cost, how long it took, and whether it worked. Click a row for details." },
+  "/alerts": { title: "Alerts", text: "Get told (by email, Slack or webhook) when spending jumps, errors rise, answers get slow or a provider is down." },
+  "/billing": { title: "Billing", text: "Your prepaid credit. Requests are paid from it; add more any time. Pricing and every payment are listed here." },
+  "/members": { title: "Members", text: "Who can access this organization and what each person may do." },
+  "/settings": { title: "Settings", text: "Organization-wide choices, such as whether prompts and answers are stored in Logs and for how long." },
+};
+
+export type GlossaryKey =
+  | "token" | "failover" | "latency" | "p95" | "ttft" | "tags" | "allowlist" | "ratelimit" | "budget" | "cache" | "credit" | "markup"
+  | "byok" | "hybrid" | "platform" | "retention" | "trace" | "project";
+
+export const GLOSSARY: Record<GlossaryKey, { term: string; meaning: string }> = {
+  token: { term: "Token", meaning: "The unit AI models count and charge by. One token is about ¾ of an English word." },
+  failover: { term: "Failover", meaning: "If a provider fails or is too busy, the gateway automatically tries another one so your app still gets an answer." },
+  latency: { term: "Latency", meaning: "How long a request takes from sending it to receiving the full answer." },
+  p95: { term: "p95", meaning: "The time that 95 out of 100 requests were faster than. It shows what slow requests feel like, better than the average." },
+  ttft: { term: "Time to first word", meaning: "How long until the first piece of a streamed answer arrives. This is what makes a chat feel fast or slow." },
+  tags: { term: "Tags", meaning: "Labels you add to requests, like customer=acme, so you can see spending and logs per customer or feature." },
+  allowlist: { term: "Allowlist", meaning: "A short list of the only things that are allowed. For IP addresses: requests from anywhere else are refused." },
+  ratelimit: { term: "Rate limit", meaning: "A cap on how many requests (or tokens) a key can use per minute, to protect you from runaway code." },
+  budget: { term: "Budget", meaning: "A spending cap. When it is reached, further requests are refused until the next period." },
+  cache: { term: "Cache", meaning: "If the exact same question was answered before, the saved answer is returned instantly and for free." },
+  credit: { term: "Credit", meaning: "Money you add in advance. Each request is paid from it. At zero, requests are refused until you add more." },
+  markup: { term: "Markup", meaning: "The percentage added on top of the AI provider's own price when our provider accounts serve your request." },
+  byok: { term: "Your own keys", meaning: "You add your own account keys from the AI providers. They bill you directly, and we only charge a small fee (often none) for routing." },
+  hybrid: { term: "Hybrid", meaning: "Use your own provider keys first, and fall back to ours if yours fail or run out." },
+  platform: { term: "Our keys", meaning: "Requests use our provider accounts. You pay from your credit here, including the markup." },
+  retention: { term: "Retention", meaning: "How many days stored prompts and answers are kept before they are deleted automatically." },
+  trace: { term: "Trace", meaning: "The step-by-step timeline of one request: which provider was tried, how long each step took, and where time was spent." },
+  project: { term: "Project", meaning: "One app or environment. API keys, limits and logs are kept per project." },
+};

@@ -1,0 +1,113 @@
+# Progress Tracker
+
+**Next module: 2.9 (Razorpay as a second payment provider; or ask the user what comes next: Phase 3 security). FIRST: make the first git commit (repo exists, no commits yet). Bedrock/Vertex deferred until after Phase 2. Start the stack: `make dev-up` (ClickHouse, Jaeger, log/alert/status/billing workers, dashboard; status page http://localhost:3000/status). Daily job: `make ch-retention`.**
+**In progress / state when last stopped:** (nothing in progress; last completed: 2.8 + frontend simplification + playground. session ended by the user; everything is UNCOMMITTED (repo has no commits yet), see Notes log)
+
+## How to resume (any new session)
+1. Read this file, then the module's section in `ROADMAP.md`.
+2. Do only that module. Run its **Accept** check.
+3. Tick the box, add a 1-3 line note, commit, stop.
+Low on tokens? Stop at a green test and write "In progress / next step" above.
+
+## Phase 0: Foundations
+- [x] 0.1 Monorepo scaffold (2026-11-14; no docker-compose: hosted Supabase + local Redis; dashboard scaffold deferred to 1.19)
+- [x] 0.2 Early decisions (2026-11-14; see docs/decisions.md: providers OpenAI/Anthropic/Google/DeepSeek/OpenRouter, dashed model ids, BYOK fallback off, US only)
+
+## Phase 1: Core gateway + tenancy
+- [x] 1.1 Tenancy schema + RLS (2026-11-14; migration 20261114000001, test supabase/tests/rls_1_1.sql, 15 checks pass)
+- [x] 1.2 Cross-tenant RLS test suite (2026-11-14; make test-rls, make test-rls-selftest catches 7 deliberate breaks; CI job needs secret SUPABASE_DB_URL_TEST)
+- [x] 1.3 API keys + audit log (2026-11-14; migration 20261114000002, test keys_1_3.sql 45 checks, generic suite now 5 tables)
+- [x] 1.4 Go gateway skeleton + auth (2026-11-14; verified live against Supabase: valid/bad/revoked/expired keys, warm-cache outage, 503 on cold outage; go test -race passes)
+- [x] 1.5 Model catalog (2026-11-14; migration 20261114000003, 11 models/20 routes seeded with PLACEHOLDER prices, make db-seed, loader live-verified, catalog_1_5.sql + Go tests pass)
+- [x] 1.6 Provider interface + OpenAI adapter + chat completions (2026-11-14; mock upstream only, no real key; official OpenAI SDK e2e passes via make e2e)
+- [x] 1.7 Streaming for chat completions (2026-11-14; SSE passthrough, include_usage forced upstream, disconnect cancels upstream, mid-stream error event; make e2e 19 SDK checks pass)
+- [x] 1.8 Anthropic adapter + /v1/messages + translation (2026-11-14; native passthrough + both translation directions, non-streaming; make e2e 52 SDK checks pass, mock only)
+- [x] 1.9 Streaming translation, tools, vision (2026-11-14; 4 caller-format x provider combos; make e2e 82 SDK checks pass, mock only)
+- [x] 1.10 Adapters A: Google, DeepSeek (2026-11-14; shared contract suite 100 subtests green for 4 adapters; make e2e 132 SDK checks pass, mock only)
+- [x] 1.11 Adapter: Azure OpenAI (2026-11-14; replaced OpenRouter; contract suite green for 5 adapters incl. Azure v1+classic; make e2e 156 SDK checks pass, mock only)
+- [x] 1.12 Remaining endpoints (2026-11-14; /v1/models, /v1/embeddings, count_tokens, stateless /v1/responses native+translated incl. streaming; make e2e 224 SDK checks pass, mock only)
+- [x] 1.13 Failover + circuit breaker (2026-11-14; per-route breaker, <=3 routes, 60s budget, pre-first-token stream failover, route trail header; make e2e 237 SDK checks pass, mock only)
+- [x] 1.14 Credentials + access modes (BYOK) (2026-11-14; Vault-stored tenant keys, platform/byok/hybrid, opt-in fallback, admin API with provider key validation; found+fixed a secret-retention bug and an org privilege gap; make e2e 264 checks incl. real Supabase users)
+- [x] 1.15 Key limits (2026-11-14; Redis token buckets for rpm/tpm with reserve+settle, model allowlist 403, IP allowlist with trusted proxies, DB validation; make e2e 289 checks on real Supabase+Redis)
+- [x] 1.16 Budgets (2026-11-14; atomic reserve->settle in Redis, period-keyed counters (no reset job), 402s, 80/100% events, parallel-overspend bounded; make e2e 306 checks on real Supabase+Redis)
+- [x] 1.17 Exact cache (2026-11-14; opt-in per project, org/project-namespaced keys, hits free of tokens/budget, bypass rules + Cache-Control override; make e2e 324 checks on real Supabase+Redis)
+- [x] 1.18 Basic logging (2026-11-14; Redis stream -> logworker -> Postgres requests table, non-blocking, at-least-once idempotent, RLS; found+fixed PostgREST bulk-key bug; make e2e 339 checks)
+- [x] 1.19 Dashboard shell (2026-11-14; Next.js 15 + HeroUI v3 + Supabase Auth, org/project switchers, members+invites+roles, last-owner guard, role-gated nav; migration 7; 6 real-Chrome tests + 4 unit + members RLS test pass; OAuth/email-confirm untested)
+- [x] 1.20 Dashboard: keys + BYOK pages (2026-11-14; keys CRUD+rotate+revoke+copy-once, provider keys/BYOK + mode, Models page; create key in UI -> call gateway OK; 9 Playwright + 4 unit tests; MILESTONE: sellable gateway for design partners)
+- [ ] 1.21 Adapter: AWS Bedrock (DEFERRED: do after Phase 2, decided 2026-11-14)
+- [ ] 1.22 Adapter: Google Vertex AI (DEFERRED: do after Phase 2, decided 2026-11-14)
+
+## Phase 2: Analytics, monitoring, billing
+- [x] 2.1 ClickHouse pipeline (2026-11-14; ClickHouse 26.10 local binary, ReplacingMergeTree + insert dedup, HTTP writer, per-sink Redis groups, backfill; 10k-event sums test + e2e; make e2e 351 checks)
+- [x] 2.2 Rollups + tags + tag budgets (2026-11-14; hourly ClickHouse rollups by key/model and by tag, tag_budgets table+RLS, gateway enforcement with 402, rollback across key+tag counters; found+fixed rollup double counting on retries/backfill; make e2e 369 checks). No dashboard UI for tag budgets yet.
+- [x] 2.3 Logs page (2026-11-14; ClickHouse-backed page with filters, keyset pagination, detail drawer, CSV export, org-scoped queries; per-org store_bodies privacy switch + Settings page; retention job; make e2e 381 checks + 8 Playwright logs tests)
+- [x] 2.4 Usage dashboard (2026-11-14; /usage from hourly rollups: spend+projection, requests/errors, tokens, latency p50/p95, TTFT, failover rate, by model/provider/key/customer, charts, live refresh, customer-budget management UI; 7 Playwright tests compare every number to raw ClickHouse ground truth)
+- [x] 2.5 Alerts engine (2026-11-14; rules/channels/alerts/deliveries tables + default rules, worker evaluating budget events + spend anomaly + error rate + latency, webhook/Slack/email with SSRF guard + signing + retries, /alerts page + nav badge; spend spike fires exactly one alert and resolves; make e2e 407 checks)
+- [x] 2.6 Tracing + OpenTelemetry (2026-11-15; trace per request with spans for auth/limits/model/routing/cache/budget/each provider attempt/stream + guardrail stubs, W3C traceparent + X-Gateway-Trace-Id/Session-Id, spans in ClickHouse + Logs drawer waterfall, OTLP/HTTP exporter; trace verified in a REAL Jaeger via `make test-jaeger`; make e2e 433 checks)
+- [x] 2.7 Status page (2026-11-15; public /status page + gateway /status.json from attempt outcomes + circuit breakers, fast outage window, provider_outage alert rule; failing a fake provider turns it red in ~10 s; make e2e 449 checks)
+- [x] 2.8 Billing: prepaid credits + markup, dummy payments (2026-11-15)
+- [ ] 2.9 Razorpay
+
+## Phase 3: Security
+- [ ] 3.1 Guardrail service skeleton
+- [ ] 3.2 PII + secrets
+- [ ] 3.3 Injection + moderation
+- [ ] 3.4 Topic rules + output checks
+- [ ] 3.5 Security policies + routing policy
+- [ ] 3.6 Security dashboard + review queue
+- [ ] 3.7 Platform security (audit UI, IP allowlist, SSO, 2FA)
+
+## Phase 4: Intelligence
+- [ ] 4.1 Embeddings + semantic cache
+- [ ] 4.2 Feedback endpoint
+- [ ] 4.3 Model selection logic (profiles, rules, lock)
+- [ ] 4.4 Datasets from logs / JSONL
+- [ ] 4.5 Eval runner + judge
+- [ ] 4.6 Eval report UI
+- [ ] 4.7 Use-case classifier
+- [ ] 4.8 Advisor recommendations
+
+## Phase 5: Own-model pipeline + auto-routing
+- [ ] 5.1 Opt-in collection
+- [ ] 5.2 Clean
+- [ ] 5.3 Curate + dataset editor
+- [ ] 5.4 Managed fine-tuning
+- [ ] 5.5 Eval gate + deploy
+- [ ] 5.6 Retrain + rollback
+- [ ] 5.7 Auto router
+- [ ] 5.8 Cascade, exploration, suggestions
+
+## Phase 6: Backlog
+(decide after launch)
+
+## Notes log
+(date, module, what was done, anything the next session must know)
+
+**2026-11-14, end of session 1: Phase 0, all of Phase 1 (except deferred 1.21/1.22) and modules 2.1-2.5 are DONE.**
+- GIT: the repo exists (`git init` done) but has NO COMMITS. First thing next session: review `git status`, then `git add -A && git commit` (`.env`, node_modules, .venv, .next and the 890 MB ClickHouse binary/data are git-ignored; checked with a dry run). Then commit after every module.
+- RUN IT: `make dev-up` starts Redis, mock LLM :9001, gateway :8086, log worker (Postgres), ClickHouse :8123 + its log worker, alert worker, dashboard http://localhost:3000. `make dev-down` stops all. Demo login dash-owner@gateway.local / E2e-Passw0rd-fixed-9x (test users; delete before any real launch).
+- CHECKS THAT MUST STAY GREEN: `make test` (Go) and `go test -race ./...` in gateway/, `make test-rls` (+ `make test-rls-selftest`), `make test-ch` (needs `make ch-up`), `make e2e` (407 checks; needs the dev stack STOPPED because it uses ports 8086/9001), `make dashboard-test` (tsc + 21 unit tests), Playwright `cd dashboard && npx playwright test` (28 tests, needs `make dev-up` running and .env exported as NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).
+- DO NOT run `next build` while `make dev-up` is running (it corrupts the dev server's .next).
+- DB: 10 migrations (supabase/migrations, applied with scripts/migrate.sh), 16 tables covered by the cross-tenant RLS suite.
+- SECURITY TO-DO FOR THE USER: the Supabase secret key and DB password were pasted into chat early on: ROTATE them in Supabase and update .env. Webhook/Slack/SMTP secrets are never in git.
+- BEFORE REAL DESIGN PARTNERS: set real catalog prices (still placeholders), real provider keys, SMTP (invites + email alerts) and Google/GitHub OAuth in Supabase (see dashboard/README.md), run Redis with AOF, use a read-only ClickHouse user for the dashboard and insert-only for workers, schedule `make ch-retention` daily, deploy gateway + logworker + alertworker + dashboard (Node 22), drop the temporary Postgres `requests` table and Postgres log worker path, rotate secrets.
+- KNOWN GAPS (all recorded in docs/decisions.md): invite emails not sent; streamed response bodies not stored; no purge-cache endpoint; no "send test alert" button; org/project rename/delete and ownership transfer UI; mobile/dark-mode polish; billing/markup (budgets and usage use provider LIST cost); rollups must be rebuilt (`make ch-rollups-rebuild`) after any backfill (`make ch-backfill` does both).
+- ENGINEERING LESSONS (cost real debugging time, keep in mind): HeroUI v3 is client-only (never import it in a Server Component) and Switch.Control must be INSIDE Switch.Content; HeroUI Table rows need text filters in tests (accessible names unreliable); ClickHouse can answer HTTP 200 with an error body, and with prefer_column_name_to_alias=1 ORDER BY must use explicit aggregates; PostgREST bulk inserts need identical keys in every object; sum(Decimal(18,8)) widens to Decimal(38,8); Go struct tags written from Python heredocs must not be escaped.
+- NEXT (updated 2026-11-15): module 2.8 Stripe billing (needs pricing decision; done: 2.6 tracing, 2.7 status page; Jaeger v2.23 binary in infra/jaeger, git-ignored, approved by the user), then 2.8 Stripe billing (needs the user's PRICING decision first), 2.9 Razorpay, then Phase 3 security, Phase 4 intelligence, Phase 5 own-model pipeline; 1.21 Bedrock / 1.22 Vertex adapters are deferred until after Phase 2 (user decision).
+
+**2026-11-15, module 2.8 (billing) DONE.** Prepaid credits + markup with a DUMMY payment provider (the user has no payment API yet).
+- RUN: `make dev-up` now also starts `billingworker`; the dashboard has Billing (balance, top-up, payments, ledger), a test checkout page and, for platform admins, /admin/billing. Make yourself a platform admin: `scripts/make-platform-admin.sh you@example.com`.
+- ENV (see .env.example): BILLING_DUMMY_SECRET (must be the SAME for gateway and dashboard server; dev default `dev-dummy-secret`), DASHBOARD_URL (gateway; links in 402 messages and checkout URLs), CREDIT_FAIL_CLOSED=1 (refuse when the credit store is down; default allows), BILLING_FLUSH_SECONDS (worker, default 5).
+- NEW CHECKS: `go test` internal/billing (pricing, Redis credit gate, webhook/flush idempotency), 12 credit tests in internal/server, supabase/tests/billing_2_8.sql (RLS suite now 23 tables), tests/e2e/billing_e2e.py (in `make e2e`), dashboard/e2e/billing.spec.ts (5 Playwright tests; `make dashboard-e2e` passes BILLING_DUMMY_SECRET).
+- EXISTING ORGS ARE GRANDFATHERED (credit not enforced, no free credit); new orgs follow the platform setting `enforce_for_new_orgs` (default off, so nothing changes until an operator turns it on). An operator can enforce per org on /admin/billing.
+- NEXT: 2.9 Razorpay (= a second `billing.Provider`), then Phase 3 security. For real Stripe/Razorpay: implement Provider, register it in gateway/main.go, delete the dev checkout page's simulate buttons (`simulatePayment` in dashboard actions), configure the processor's webhook to POST /billing/webhooks/<provider>.
+
+**2026-11-15, frontend simplification (between 2.8 and Phase 3) DONE**, decided with the user (they found the dashboard complicated; roles are "both, separated"; approach "guided setup first").
+- MENU: Home, then groups Build (Projects, API keys, Playground, Provider keys, Models), Monitor (Usage, Logs, Alerts), Account (Billing, Members, Settings); groups with nothing visible for the role disappear. "Overview" is now "Home". Help link in the top bar.
+- HOME: role-aware setup checklist (create project, create API key, send first request, see it in Logs, add credit) that ticks itself; the next step is highlighted. Analysts see none.
+- PLAIN WORDS: `lib/help.ts` (PAGE_HELP + GLOSSARY, one place), a dismissible one-line "what is this page" note under the top bar (`PageHelp`, dismissal stored in localStorage only), `/help` page (pages your role can open + glossary), `<Term k="...">` tooltips (hover or keyboard focus) on BYOK, Failover, p95, TTFT. More `<Term>` spots can be added anywhere by wrapping words.
+- PLAYGROUND (/playground, owners/admins/developers): model, optional instructions, message, max length; shows answer, model, provider, time, tokens, "from cache". Non-streaming for now. Backend: migration 13 (`can_use_playground`, `playground_ensure_key`), gateway `POST /admin/v1/playground-key` (checks the user's role with THEIR JWT, then returns a key DERIVED as HMAC(service key, project id), never stored, only its hash is, in an api_keys row named "Playground"); the dashboard SERVER uses it for a normal /v1/chat/completions call, so playground traffic is logged, limited, cached and billed like any other and the key never reaches the browser. A user may revoke the Playground key; the next playground use re-activates it.
+- NEW BACKEND PIECE: the gateway now records api_keys.last_used_at (async, at most once per key per 5 minutes via a Redis SET NX; it was never written before, so "last used" in the keys page was always empty).
+- TESTS: vitest 26, Playwright home (2), playground (3), help (2), plus billing/dashboard/keys/usage re-run green; Go suite green incl. playground key test.
+- LESSONS: a Tooltip trigger renders a <div>; inside a <p> that is invalid HTML and breaks hydration (render it as a span); Playwright locator.hover() does not open react-aria tooltips (use real mouse moves or focus); the Next dev server sometimes throws a one-off "client-side exception" right after a code change (a 404 chunk) so rerun a failing UI spec once before debugging, and after changing gateway code restart the stack (`make dev-down; make dev-up`).
+- STILL TO DO for the frontend (ideas): streaming in the playground and a "copy as code" button, more `<Term>` tooltips on the Keys/Settings/Alerts pages, a simple "today" summary (spend, requests, errors, balance) on Home, a separate simpler view for owners/billing, mobile polish.

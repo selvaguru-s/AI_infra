@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Full local end-to-end test: mock LLM upstream + gateway + official OpenAI SDK, against the Supabase in .env.
+# No provider API keys needed. Creates a dev key (real row) via scripts/dev-key.sh.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -f .env ] && { set -a; . ./.env; set +a; }
+VENV=tests/e2e/.venv
+[ -d $VENV ] || { python3 -m venv $VENV && $VENV/bin/pip install -q -r tests/e2e/requirements.txt; }
+redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
+(cd gateway && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker)
+pkill -x gateway-bin 2>/dev/null || true; pkill -x mockllm-bin 2>/dev/null || true
+rm -f /tmp/otlp-e2e.jsonl
+pkill -f otlp_collector.py 2>/dev/null || true
+$VENV/bin/python tests/e2e/otlp_collector.py 4318 /tmp/otlp-e2e.jsonl >/tmp/otlp-collector.log 2>&1 &
+trap 'pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null' EXIT
+MOCK_ADDR=:9001 /tmp/mockllm-bin >/tmp/mockllm.log 2>&1 &
+OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9001 \
+  GOOGLE_API_KEY=mock GOOGLE_BASE_URL=http://127.0.0.1:9001 DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
+  AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway.log 2>&1 &
+sleep 2.5
+export GATEWAY_KEY=$(scripts/dev-key.sh)
+$VENV/bin/python tests/e2e/openai_sdk.py
+$VENV/bin/python tests/e2e/cross_format.py
+$VENV/bin/python tests/e2e/stream_cross.py
+$VENV/bin/python tests/e2e/providers_e2e.py
+$VENV/bin/python tests/e2e/endpoints_e2e.py
+
+# Azure: a second gateway that has ONLY Azure credentials (so OpenAI models must route to azure-openai),
+# once with the v1 API and once with the classic api-version API.
+for spec in "8081:" "8082:2024-10-21"; do
+  port=${spec%%:*}; ver=${spec#*:}
+  GATEWAY_ADDR=:$port AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 AZURE_OPENAI_API_VERSION=$ver /tmp/gateway-bin >/tmp/gateway-azure-$port.log 2>&1 &
+done
+sleep 2
+GATEWAY_URL=http://localhost:8081 AZURE_MODE=v1 $VENV/bin/python tests/e2e/azure_e2e.py
+GATEWAY_URL=http://localhost:8082 AZURE_MODE=classic $VENV/bin/python tests/e2e/azure_e2e.py
+
+# Failover / circuit breaker: openai points at a DEAD mock (always 500), azure at the healthy one.
+MOCK_ADDR=:9002 MOCK_FAIL=500 /tmp/mockllm-bin >/tmp/mockllm-dead.log 2>&1 &
+MOCK_ADDR=:9003 MOCK_FAIL=429 /tmp/mockllm-bin >/tmp/mockllm-429.log 2>&1 &
+GATEWAY_ADDR=:8083 BREAKER_OPEN_SECONDS=3 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9002 \
+  AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-failover.log 2>&1 &
+GATEWAY_ADDR=:8084 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9002 \
+  AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9002 /tmp/gateway-bin >/tmp/gateway-alldown.log 2>&1 &
+GATEWAY_ADDR=:8085 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9003 \
+  AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9003 /tmp/gateway-bin >/tmp/gateway-429.log 2>&1 &
+sleep 2
+GATEWAY_URL=http://localhost:8083 DEAD_STATS=http://127.0.0.1:9002 ALLDOWN_URL=http://localhost:8084 RATELIMIT_URL=http://localhost:8085 BREAKER_OPEN_SECONDS=3 \
+  $VENV/bin/python tests/e2e/failover_e2e.py
+
+# BYOK + access modes against the REAL Supabase (Auth, Vault, RLS) with 1s key/credential cache TTLs.
+BILLING_DUMMY_SECRET=e2e-dummy-secret DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
+  ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway-byok.log 2>&1 &
+sleep 2
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/byok_e2e.py
+
+# Key limits (1.15) against real Supabase + real Redis. A second gateway trusts loopback as a proxy (X-Forwarded-For).
+GATEWAY_ADDR=:8087 TRUSTED_PROXY_CIDRS=127.0.0.0/8,::1/128 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
+  ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-proxy.log 2>&1 &
+sleep 2
+GATEWAY_URL=http://localhost:8086 PROXY_GATEWAY_URL=http://localhost:8087 $VENV/bin/python tests/e2e/limits_e2e.py
+
+# Budgets (1.16) against real Supabase + real Redis.
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/budget_e2e.py
+
+# Exact cache (1.17) against real Supabase + real Redis.
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/cache_e2e.py
+
+# Request logging (1.18): gateway -> Redis stream -> worker -> real Supabase table.
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/logging_e2e.py
+
+# ClickHouse pipeline (2.1): skipped automatically when ClickHouse is not running (make ch-up).
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/clickhouse_e2e.py
+
+# Tag budgets + hourly rollups (2.2): real Supabase + Redis (+ ClickHouse if running).
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/tagbudget_e2e.py
+
+# Prepaid credits (2.8): real Supabase ledger + RLS, Redis, the gateway and a real billing worker (1 s flush).
+BILLING_FLUSH_SECONDS=1 /tmp/billingworker-bin >/tmp/billingworker.log 2>&1 &
+BW=$!
+BILLING_DUMMY_SECRET=e2e-dummy-secret GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/billing_e2e.py
+kill $BW 2>/dev/null || true
+
+# Logs (2.3): body-storage switch + retention job (skipped when ClickHouse is not running).
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/logs_e2e.py
+
+# Alerts (2.5): real worker, Supabase, ClickHouse, Redis and a local webhook receiver (skipped without ClickHouse).
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/alerts_e2e.py
+
+# Tracing (2.6): spans in ClickHouse + OTLP export validated by a strict collector (skipped without ClickHouse).
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/trace_e2e.py
+
+# Status page (2.7): failing a fake provider turns it red within a minute (gateway :8083 has a dead OpenAI mock; skipped without ClickHouse).
+GATEWAY_URL=http://localhost:8086 FAILING_URL=http://localhost:8083 $VENV/bin/python tests/e2e/status_e2e.py

@@ -1,0 +1,134 @@
+import { expect, test, type Page } from "@playwright/test";
+import { deleteOrgsNamed, ensureUser, PASSWORD, rows } from "./helpers";
+
+const OWNER = "dash-owner@gateway.local";
+const ORG = "Billing UI e2e";
+const SB = process.env.SUPABASE_URL!.replace(/\/$/, "");
+const SEC = process.env.SUPABASE_SECRET_KEY!;
+let orgId = "";
+let ownerId = "";
+
+async function svc(method: string, path: string, body?: unknown) {
+  const r = await fetch(`${SB}/rest/v1/${path}`, { method, headers: { apikey: SEC, Authorization: `Bearer ${SEC}`, "Content-Type": "application/json", Prefer: "return=representation" }, body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
+
+async function signInToOrg(page: Page) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(OWNER);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL("http://localhost:3000/");
+  const orgBtn = page.getByRole("button", { name: /Organization/ });
+  if (!(await orgBtn.isVisible({ timeout: 15_000 }).catch(() => false))) await page.reload();
+  await orgBtn.click();
+  await page.getByRole("option", { name: ORG, exact: true }).click();
+  await expect(page.getByRole("button", { name: /Organization/ })).toContainText(ORG);
+}
+
+const balance = async (page: Page) => parseFloat(((await page.getByTestId("balance").textContent()) ?? "").replace("$", ""));
+
+test.describe.serial("billing pages", () => {
+  test.beforeAll(async () => {
+    ownerId = await ensureUser(OWNER);
+    await deleteOrgsNamed(ORG);
+    await svc("DELETE", `platform_admins?user_id=eq.${ownerId}`);
+  });
+  test.afterAll(async () => {
+    await svc("DELETE", `platform_admins?user_id=eq.${ownerId}`);
+    await deleteOrgsNamed(ORG);
+  });
+
+  test("setup: a new organization", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(OWNER);
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL("http://localhost:3000/");
+    await page.getByRole("link", { name: "+ New organization" }).click();
+    await page.getByLabel("Organization name").fill(ORG);
+    await page.getByRole("button", { name: "Create organization" }).click();
+    await expect(page).toHaveURL(/\/projects/);
+    orgId = ((await rows(`orgs?name=eq.${encodeURIComponent(ORG)}&select=id`))[0] as { id: string }).id;
+  });
+
+  test("an owner sees the balance and the pricing, and amounts outside the allowed range are refused", async ({ page }) => {
+    await signInToOrg(page);
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Billing" }).click();
+    await expect(page.getByRole("heading", { name: "Billing" })).toBeVisible();
+    await expect(page.getByTestId("balance")).toContainText("$");
+    await expect(page.getByText(/provider cost \+ .*% when our provider keys serve the request/)).toBeVisible();
+    await expect(page.getByText("Platform pricing")).toHaveCount(0); // not a platform operator
+    await page.getByLabel("Amount (USD)").fill("1");
+    await page.getByRole("button", { name: "Continue to payment" }).click();
+    await expect(page.locator("[data-slot=alert-root]")).toContainText(/Top-ups are between \$/);
+  });
+
+  test("a declined test payment credits nothing; a successful one adds exactly its amount", async ({ page }) => {
+    await signInToOrg(page);
+    await page.goto("/billing");
+    const start = await balance(page);
+
+    await page.getByLabel("Amount (USD)").fill("10");
+    await page.getByRole("button", { name: "Continue to payment" }).click();
+    await expect(page).toHaveURL(/\/billing\/checkout\/pay_/);
+    await expect(page.getByTestId("checkout-amount")).toHaveText("$10.00");
+    await expect(page.getByText("Test payment: no real money moves.")).toBeVisible();
+    await page.getByRole("button", { name: "Simulate a declined card" }).click();
+    await expect(page.getByText("Payment declined.")).toBeVisible();
+    await page.getByRole("button", { name: "Back to billing" }).click();
+    await expect(page).toHaveURL(/\/billing$/);
+    expect(await balance(page)).toBeCloseTo(start, 2);
+    await expect(page.getByRole("gridcell", { name: /^failed/ })).toBeVisible();
+
+    await page.getByLabel("Amount (USD)").fill("12.50");
+    await page.getByRole("button", { name: "Continue to payment" }).click();
+    await expect(page.getByTestId("checkout-amount")).toHaveText("$12.50");
+    await page.getByRole("button", { name: "Pay $12.50" }).click();
+    await expect(page.getByText("Payment received. Your credit was added.")).toBeVisible();
+    await page.getByRole("button", { name: "Back to billing" }).click();
+    await expect.poll(() => balance(page)).toBeCloseTo(start + 12.5, 2);
+    await expect(page.getByRole("gridcell", { name: /^succeeded/ }).first()).toBeVisible();
+    await expect(page.getByRole("gridcell", { name: "Top-up" }).first()).toBeVisible();
+    // paying the same checkout again is not possible
+    const ref = ((await rows(`payments?org_id=eq.${orgId}&status=eq.succeeded&select=provider_ref`))[0] as { provider_ref: string }).provider_ref;
+    await page.goto(`/billing/checkout/${ref}`);
+    await expect(page.getByRole("button", { name: /^Pay/ })).toHaveCount(0);
+  });
+
+  test("the platform pricing page does not exist for a normal user", async ({ page }) => {
+    await signInToOrg(page);
+    const res = await page.goto("/admin/billing");
+    expect(res?.status()).toBe(404);
+  });
+
+  test("a platform admin overrides an organization's pricing and adjusts its credit", async ({ page }) => {
+    await svc("POST", "platform_admins", { user_id: ownerId });
+    await signInToOrg(page);
+    await page.goto("/billing");
+    const start = await balance(page);
+    await page.getByRole("link", { name: /Platform pricing/ }).click();
+    await expect(page.getByRole("heading", { name: "Platform pricing" })).toBeVisible();
+    const row = page.getByRole("row", { name: new RegExp(ORG) });
+
+    await row.getByRole("button", { name: "Pricing" }).click();
+    await page.getByLabel("Markup (%)").last().fill("7");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Organization pricing saved.")).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(ORG) })).toContainText("7%");
+
+    await page.getByRole("row", { name: new RegExp(ORG) }).getByRole("button", { name: "Adjust credit" }).click();
+    await page.getByLabel("Amount ($, negative removes)").fill("3");
+    await page.getByLabel("Note").fill("goodwill");
+    await page.getByRole("button", { name: "Apply" }).click();
+    await expect(page.getByText("Added $3.00.")).toBeVisible();
+
+    await page.goto("/billing");
+    await expect.poll(() => balance(page)).toBeCloseTo(start + 3, 2);
+    await expect(page.getByText(/provider cost \+ 7% when our provider keys/)).toBeVisible();
+    await expect(page.getByRole("gridcell", { name: "goodwill" })).toBeVisible();
+    const audit = (await rows(`audit_log?org_id=eq.${orgId}&action=in.(billing.pricing_changed,billing.credit_adjusted)&select=action`)) as { action: string }[];
+    expect(audit.map((a) => a.action).sort()).toEqual(["billing.credit_adjusted", "billing.pricing_changed"]);
+  });
+});

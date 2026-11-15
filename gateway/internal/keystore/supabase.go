@@ -1,0 +1,121 @@
+package keystore
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+const selectCols = "id,org_id,project_id,name,environment,prefix,monthly_budget_usd,daily_budget_usd,rpm,tpm,allowed_models,ip_allowlist,default_tags,expires_at,revoked_at," +
+	"credential_mode,byok_fallback_to_platform,projects(credential_mode,byok_fallback_to_platform,cache_settings),orgs(credential_mode,byok_fallback_to_platform,store_bodies,org_billing(enforced,markup_pct,byok_fee_pct),tag_budgets(tag_key,tag_value,monthly_budget_usd))"
+
+type modeFields struct {
+	Mode     *string `json:"credential_mode"`
+	Fallback *bool   `json:"byok_fallback_to_platform"`
+}
+
+// overrides carries the raw (nullable) settings of the key, its project and its org.
+type projectFields struct {
+	modeFields
+	CacheSettings json.RawMessage `json:"cache_settings"`
+}
+
+type orgFields struct {
+	modeFields
+	TagBudgets  []TagBudget   `json:"tag_budgets"`
+	StoreBodies bool          `json:"store_bodies"`
+	OrgBilling  *BillingState `json:"org_billing"`
+}
+
+type overrides struct {
+	modeFields
+	Project projectFields `json:"projects"`
+	Org     orgFields     `json:"orgs"`
+}
+
+// effective applies "most specific wins": key, then project, then org, then the platform default.
+func (o overrides) effective() (mode string, fallback bool) {
+	mode = "platform"
+	for _, m := range []modeFields{o.Org.modeFields, o.Project.modeFields, o.modeFields} { // least to most specific
+		if m.Mode != nil && *m.Mode != "" {
+			mode = *m.Mode
+		}
+		if m.Fallback != nil {
+			fallback = *m.Fallback
+		}
+	}
+	return mode, fallback
+}
+
+var hexHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// SupabaseSource reads api_keys through PostgREST with the server-side secret key.
+type SupabaseSource struct {
+	baseURL string
+	secret  string
+	hc      *http.Client
+}
+
+func NewSupabaseSource(baseURL, secretKey string) *SupabaseSource {
+	return &SupabaseSource{
+		baseURL: strings.TrimRight(baseURL, "/"),
+		secret:  secretKey,
+		hc:      &http.Client{Timeout: 3 * time.Second},
+	}
+}
+
+func (s *SupabaseSource) Fetch(ctx context.Context, hash string) (*KeyInfo, error) {
+	if !hexHash.MatchString(hash) {
+		return nil, ErrNotFound
+	}
+	q := url.Values{}
+	q.Set("secret_hash", "eq."+hash)
+	q.Set("select", selectCols)
+	q.Set("limit", "1")
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL+"/rest/v1/api_keys?"+q.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("apikey", s.secret) // new-style secret keys are sent as apikey only
+	req.Header.Set("Accept", "application/json")
+	resp, err := s.hc.Do(req)
+	if err != nil && ctx.Err() == nil { // the REQUEST is still alive, so this was the HTTP client's own timeout or a transport error
+		// one quick retry for a transient transport error or client timeout (e.g. "connection reset by peer", a slow hosted database):
+		// a cold key lookup that fails would otherwise surface as a 503 to the caller
+		time.Sleep(100 * time.Millisecond)
+		resp, err = s.hc.Do(req.Clone(ctx))
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("supabase returned %d: %.200s", resp.StatusCode, body)
+	}
+	var rows []KeyInfo
+	var ov []overrides
+	if err := json.Unmarshal(body, &rows); err != nil {
+		return nil, fmt.Errorf("decode supabase response: %w", err)
+	}
+	if err := json.Unmarshal(body, &ov); err != nil || len(ov) != len(rows) {
+		return nil, fmt.Errorf("decode supabase response (credential settings): %v", err)
+	}
+	if len(rows) == 0 {
+		return nil, ErrNotFound
+	}
+	rows[0].CredentialMode, rows[0].ByokFallback = ov[0].effective()
+	rows[0].Cache = ParseCacheSettings(ov[0].Project.CacheSettings)
+	rows[0].TagBudgets = ov[0].Org.TagBudgets
+	rows[0].StoreBodies = ov[0].Org.StoreBodies
+	if b := ov[0].Org.OrgBilling; b != nil {
+		rows[0].Billing = *b
+	}
+	return &rows[0], nil
+}

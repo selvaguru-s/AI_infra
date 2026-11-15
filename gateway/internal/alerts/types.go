@@ -1,0 +1,100 @@
+// Package alerts is the alerting engine (module 2.5): it evaluates the org's alert rules against ClickHouse, turns the
+// gateway's budget-threshold events into alerts, keeps exactly one OPEN alert per condition, resolves it when the
+// condition clears, and delivers fired/resolved notifications (webhook, Slack, email) with retries.
+package alerts
+
+import (
+	"encoding/json"
+	"time"
+)
+
+type Rule struct {
+	ID         string          `json:"id"`
+	OrgID      string          `json:"org_id"`
+	ProjectID  string          `json:"project_id"` // "" = the whole org
+	Name       string          `json:"name"`
+	Type       string          `json:"type"` // budget | spend_anomaly | error_rate | latency
+	Params     json.RawMessage `json:"params"`
+	ChannelIDs []string        `json:"channel_ids"`
+	Enabled    bool            `json:"enabled"`
+}
+
+type Channel struct {
+	ID      string `json:"id"`
+	OrgID   string `json:"org_id"`
+	Type    string `json:"type"` // email | slack | webhook
+	Name    string `json:"name"`
+	Target  string `json:"target"`
+	Secret  string `json:"secret"`
+	Enabled bool   `json:"enabled"`
+}
+
+type Alert struct {
+	ID         string          `json:"id"`
+	OrgID      string          `json:"org_id"`
+	RuleID     string          `json:"rule_id"`
+	Type       string          `json:"type"`
+	Severity   string          `json:"severity"`
+	Title      string          `json:"title"`
+	Details    json.RawMessage `json:"details"`
+	DedupeKey  string          `json:"dedupe_key"`
+	FiredAt    time.Time       `json:"fired_at"`
+	ResolvedAt *time.Time      `json:"resolved_at"`
+	ResolveAt  *time.Time      `json:"resolve_at"`
+}
+
+type NewAlert struct {
+	OrgID, RuleID, Type, Severity, Title, DedupeKey string
+	Details                                         map[string]any
+	FiredAt                                         time.Time
+	ResolveAt                                       *time.Time
+}
+
+type Delivery struct {
+	ID            string     `json:"id"`
+	AlertID       string     `json:"alert_id"`
+	ChannelID     string     `json:"channel_id"`
+	OrgID         string     `json:"org_id"`
+	Event         string     `json:"event"` // fired | resolved
+	Status        string     `json:"status"`
+	Attempts      int        `json:"attempts"`
+	NextAttemptAt time.Time  `json:"next_attempt_at"`
+	LastError     string     `json:"last_error"`
+	SentAt        *time.Time `json:"sent_at"`
+}
+
+type NewDelivery struct {
+	AlertID, ChannelID, OrgID, Event string
+	At                               time.Time // when it becomes due (the worker's clock, the same clock ClaimDue compares against)
+}
+
+// Parameter shapes (validated by the database on write; defaults here are only a safety net).
+type budgetParams struct {
+	Thresholds []int `json:"thresholds"`
+}
+type anomalyParams struct {
+	Multiplier   float64 `json:"multiplier"`
+	MinHourlyUSD float64 `json:"min_hourly_usd"`
+	Model        string  `json:"model"`
+}
+type outageParams struct {
+	MinStatus string `json:"min_status"` // outage (default) | degraded
+	Provider  string `json:"provider"`   // "" = every provider
+}
+
+type windowParams struct {
+	ThresholdPct float64 `json:"threshold_pct"` // error_rate
+	P95MS        float64 `json:"p95_ms"`        // latency
+	WindowMin    int     `json:"window_minutes"`
+	MinRequests  int64   `json:"min_requests"`
+	Model        string  `json:"model"`
+}
+
+// Breach is the outcome of evaluating a polled rule.
+type Breach struct {
+	Key      string // dedupe key: one alert lifecycle per key ("" for single-condition rules, the provider for provider_outage)
+	Active   bool
+	Severity string
+	Title    string
+	Details  map[string]any
+}

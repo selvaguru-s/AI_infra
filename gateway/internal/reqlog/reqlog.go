@@ -1,0 +1,159 @@
+// Package reqlog is the request log pipeline (module 1.18).
+//
+//	gateway --Emit--> in-memory queue --XADD--> Redis stream gw:requests --worker--> Postgres `requests`
+//
+// The request path only ever does a non-blocking channel send: a slow or dead Redis can drop log
+// records (counted, warned) but can never slow down or fail an API call. The worker acknowledges a
+// stream entry only after Postgres accepted it, retries failures, and re-claims entries that a
+// crashed worker left pending, so records are at-least-once; inserts ignore duplicates by request_id.
+package reqlog
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"sync/atomic"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+)
+
+const (
+	Stream   = "gw:requests"
+	Group    = "logworkers"
+	maxLen   = 1_000_000 // approximate cap: a stalled worker cannot grow Redis forever
+	queueLen = 10_000
+)
+
+// Record is one finished API request (no prompt/response bodies, never a secret).
+type Record struct {
+	RequestID           string            `json:"request_id"`
+	CreatedAt           time.Time         `json:"created_at"`
+	OrgID               string            `json:"org_id"`
+	ProjectID           string            `json:"project_id"`
+	KeyID               string            `json:"key_id"`
+	KeyPrefix           string            `json:"key_prefix"`
+	API                 string            `json:"api"`
+	Stream              bool              `json:"stream"`
+	ModelRequested      string            `json:"model_requested,omitempty"`
+	Model               string            `json:"model,omitempty"`
+	Provider            string            `json:"provider,omitempty"`
+	CredentialSource    string            `json:"credential_source,omitempty"`
+	Status              int               `json:"status"`
+	ErrorCode           string            `json:"error_code,omitempty"`
+	Outcome             string            `json:"outcome,omitempty"`
+	Cache               string            `json:"cache,omitempty"`
+	PromptTokens        int               `json:"prompt_tokens"`
+	CompletionTokens    int               `json:"completion_tokens"`
+	CachedTokens        int               `json:"cached_tokens"`
+	CacheCreationTokens int               `json:"cache_creation_tokens"`
+	CostUSD             float64           `json:"cost_usd"`
+	SavedCostUSD        float64           `json:"saved_cost_usd"`
+	BilledUSD           float64           `json:"billed_usd"` // charged to the customer (provider cost + markup, or the BYOK fee)
+	LatencyMS           int64             `json:"latency_ms"`
+	TTFTMS              *int64            `json:"ttft_ms,omitempty"`
+	Attempts            int               `json:"attempts"`
+	RouteTrail          string            `json:"route_trail,omitempty"`
+	Tags                map[string]string `json:"tags"`
+	// bodies are present ONLY when the org enabled "store bodies" (capped, see server.maxBodyLog); never sent to Postgres
+	RequestBody     string `json:"request_body,omitempty"`
+	ResponseBody    string `json:"response_body,omitempty"`
+	BodiesTruncated bool   `json:"bodies_truncated,omitempty"`
+	// tracing (module 2.6): the trace this request belongs to, the caller's session, and the spans (empty if not sampled)
+	TraceID   string `json:"trace_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
+	Spans     []Span `json:"spans,omitempty"`
+}
+
+// Span is one timed step of a request (auth, cache, a provider attempt, ...). Times are Unix microseconds.
+type Span struct {
+	SpanID   string            `json:"span_id"`
+	ParentID string            `json:"parent_span_id,omitempty"`
+	Name     string            `json:"name"`
+	StartUS  int64             `json:"start_us"`
+	DurUS    int64             `json:"dur_us"`
+	Status   string            `json:"status,omitempty"` // ok | error
+	Attrs    map[string]string `json:"attrs,omitempty"`
+}
+
+// Sink receives finished requests. Emit must never block or fail the caller.
+type Sink interface{ Emit(Record) }
+
+// RedisSink queues records and ships them to the stream in batches from a background goroutine.
+type RedisSink struct {
+	rdb     *redis.Client
+	ch      chan Record
+	done    chan struct{}
+	Dropped atomic.Int64
+}
+
+func NewRedisSink(rdb *redis.Client) *RedisSink {
+	s := &RedisSink{rdb: rdb, ch: make(chan Record, queueLen), done: make(chan struct{})}
+	go s.run()
+	return s
+}
+
+// Emit is a non-blocking send; a full queue drops the record rather than slow the request.
+func (s *RedisSink) Emit(r Record) {
+	select {
+	case s.ch <- r:
+	default:
+		if n := s.Dropped.Add(1); n == 1 || n%1000 == 0 {
+			slog.Warn("request log queue full, dropping records", "dropped_total", n)
+		}
+	}
+}
+
+// Close stops accepting work and flushes what is queued (bounded by ctx).
+func (s *RedisSink) Close(ctx context.Context) {
+	close(s.ch)
+	select {
+	case <-s.done:
+	case <-ctx.Done():
+	}
+}
+
+func (s *RedisSink) run() {
+	defer close(s.done)
+	batch := make([]Record, 0, 100)
+	tick := time.NewTicker(200 * time.Millisecond)
+	defer tick.Stop()
+	flush := func() {
+		if len(batch) == 0 {
+			return
+		}
+		s.ship(batch)
+		batch = batch[:0]
+	}
+	for {
+		select {
+		case r, ok := <-s.ch:
+			if !ok {
+				flush()
+				return
+			}
+			if batch = append(batch, r); len(batch) >= 100 {
+				flush()
+			}
+		case <-tick.C:
+			flush()
+		}
+	}
+}
+
+func (s *RedisSink) ship(batch []Record) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	pipe := s.rdb.Pipeline()
+	for _, r := range batch {
+		raw, err := json.Marshal(r)
+		if err != nil {
+			continue
+		}
+		pipe.XAdd(ctx, &redis.XAddArgs{Stream: Stream, MaxLen: maxLen, Approx: true, Values: map[string]any{"d": raw}})
+	}
+	if _, err := pipe.Exec(ctx); err != nil {
+		s.Dropped.Add(int64(len(batch)))
+		slog.Warn("could not write request log records to Redis, dropped", "count", len(batch), "err", err)
+	}
+}

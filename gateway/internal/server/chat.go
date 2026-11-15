@@ -1,0 +1,275 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"github.com/selva/ai-gateway/gateway/internal/trace"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/selva/ai-gateway/gateway/internal/catalog"
+	"github.com/selva/ai-gateway/gateway/internal/chat"
+	"github.com/selva/ai-gateway/gateway/internal/gwctx"
+	"github.com/selva/ai-gateway/gateway/internal/keystore"
+	"github.com/selva/ai-gateway/gateway/internal/providers"
+)
+
+const (
+	maxBodyBytes   = 32 << 20 // images arrive as base64
+	requestTimeout = 60 * time.Second
+)
+
+// ModelResolver is satisfied by *catalog.Manager.
+type ModelResolver interface {
+	Resolve(orgID, name string) (*catalog.Model, bool)
+	List(orgID string) []*catalog.Model
+}
+
+func (d Deps) configured() bool { return d.Models != nil && d.Providers != nil && d.Creds != nil }
+
+// readBody reads the request body with a size cap, writing the error response itself on failure.
+func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeErrorCode(w, r, http.StatusRequestEntityTooLarge, kindBadRequest, "request_too_large", "Request body is too large.")
+		} else {
+			writeError(w, r, http.StatusBadRequest, kindBadRequest, "Could not read request body.")
+		}
+		return nil, false
+	}
+	return body, true
+}
+
+// lookupModel finds a model for this tenant and enforces the KEY's model allowlist. A name the key
+// may not use is a 403 (also for names that do not exist, so the allowlist cannot be used to probe
+// which models exist). A name matches the allowlist if the requested name OR the canonical model
+// name does (so aliases work). It writes the error response itself.
+func (d Deps) lookupModel(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, name string) (*catalog.Model, bool) {
+	sp := trace.From(r.Context()).Start("model.resolve", "", "model.requested", name)
+	m, ok := d.lookupModelInner(w, r, key, name)
+	if ok {
+		sp.End("ok", "model.resolved", m.PublicName)
+	} else {
+		sp.End("error", "result", "not_found_or_not_allowed")
+	}
+	return m, ok
+}
+
+func (d Deps) lookupModelInner(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, name string) (*catalog.Model, bool) {
+	model, ok := d.Models.Resolve(key.OrgID, name)
+	allowed := modelAllowed(key.AllowedModels, name) || (ok && modelAllowed(key.AllowedModels, model.PublicName))
+	switch {
+	case !allowed:
+		d.Log.Info("model not allowed for key", "request_id", gwctx.RequestID(r.Context()), "key_prefix", key.Prefix, "model", name)
+		writeErrorCode(w, r, http.StatusForbidden, kindForbidden, "model_not_allowed",
+			fmt.Sprintf("The model '%s' is not allowed for this API key.", name))
+		return nil, false
+	case !ok:
+		writeErrorCode(w, r, http.StatusNotFound, kindNotFound, "model_not_found",
+			fmt.Sprintf("The model '%s' does not exist or you do not have access to it.", name))
+		return nil, false
+	}
+	return model, true
+}
+
+// resolveModel is lookupModel plus the requirement that the model can chat.
+func (d Deps) resolveModel(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, name string) (*catalog.Model, bool) {
+	model, ok := d.lookupModel(w, r, key, name)
+	if !ok {
+		return nil, false
+	}
+	if !model.Capabilities.Chat {
+		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "model_not_supported",
+			fmt.Sprintf("The model '%s' cannot be used for chat.", model.PublicName))
+		return nil, false
+	}
+	return model, true
+}
+
+// checkFeatures rejects requests that need something the model lacks (tools, image input).
+func checkFeatures(w http.ResponseWriter, r *http.Request, model *catalog.Model, req *chat.ChatRequest) bool {
+	if e := featureError(model, req); e != nil {
+		writeErrorCode(w, r, e.status, kindBadRequest, e.code, e.msg)
+		return false
+	}
+	return true
+}
+
+// accept filters providers by capability when choosing a route.
+type accept func(providers.Provider) bool
+
+// canStream accepts every provider unless streaming is needed and the adapter cannot stream.
+func canStream(need bool) accept {
+	return func(p providers.Provider) bool {
+		sc, ok := p.(providers.StreamCapable)
+		return !need || !ok || sc.SupportsStreaming()
+	}
+}
+
+// billedBy says who pays the provider for this call: BYOK calls cost the tenant directly.
+func billedBy(src providers.Source) string {
+	if src == providers.SourceBYOK {
+		return "tenant"
+	}
+	return "platform"
+}
+
+// noRoute answers when no (route, credential) pair is usable. For BYOK tenants the usual reason is
+// a missing key of their own, which is a configuration problem they can fix (a 400, not a 5xx).
+func (d Deps) noRoute(w http.ResponseWriter, r *http.Request, model *catalog.Model) {
+	key := gwctx.Key(r.Context())
+	if key != nil && (key.CredentialMode == "byok" || key.CredentialMode == "hybrid") {
+		var provs []string
+		for _, rt := range model.Routes {
+			if d.Providers.Get(rt.Provider) != nil {
+				provs = append(provs, rt.Provider)
+			}
+		}
+		if len(provs) > 0 {
+			writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "byok_key_required", fmt.Sprintf(
+				"No provider key is available for '%s' in %s mode. Add your own API key for one of: %s (or enable platform fallback).",
+				model.PublicName, key.CredentialMode, strings.Join(provs, ", ")))
+			return
+		}
+	}
+	slog.Error("no usable route", "request_id", gwctx.RequestID(r.Context()), "model", model.PublicName)
+	w.Header().Set("Retry-After", "5")
+	writeErrorCode(w, r, http.StatusServiceUnavailable, kindUnavailable, "no_provider_available",
+		fmt.Sprintf("No provider is currently available for '%s'.", model.PublicName))
+}
+
+func maxOutput(m *catalog.Model) int {
+	if m.MaxOutputTokens != nil {
+		return *m.MaxOutputTokens
+	}
+	return 0
+}
+
+// POST /v1/chat/completions (OpenAI-compatible; stream:true is handled by streamChat).
+func (d Deps) chatCompletions(w http.ResponseWriter, r *http.Request) {
+	if !d.configured() {
+		writeError(w, r, http.StatusServiceUnavailable, kindUnavailable, "Model routing is not configured.")
+		return
+	}
+	key := gwctx.Key(r.Context())
+	start := d.Now()
+
+	body, ok := readBody(w, r)
+	if !ok {
+		return
+	}
+	req, err := chat.ParseChatRequest(body)
+	if err != nil {
+		var re *chat.RequestError
+		errors.As(err, &re)
+		writeError(w, r, http.StatusBadRequest, kindBadRequest, re.Msg)
+		return
+	}
+	model, ok := d.resolveModel(w, r, key, req.Model)
+	if !ok || !checkFeatures(w, r, model, req) {
+		return
+	}
+	cands := d.candidates(r.Context(), key, model, canStream(req.Stream))
+	if len(cands) == 0 {
+		d.noRoute(w, r, model)
+		return
+	}
+	if d.cacheLookup(w, r, "chat", body, model, req.Stream) {
+		return
+	}
+	if !d.admit(w, r, body, model, cands, true) {
+		return
+	}
+	if req.Stream {
+		d.streamChat(w, r, req, model, cands, start)
+		return
+	}
+
+	var res *providers.ChatResult
+	t, won, ok := d.exec(r, cands, func(ctx context.Context, a routeAttempt) error {
+		var err error
+		res, err = a.prov.Chat(ctx, providers.ChatCall{Req: req, Route: a.route, Cred: a.cred,
+			RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(model)})
+		return err
+	})
+	if !ok {
+		d.fail(w, r, model, t)
+		return
+	}
+	d.respondOK(w, r, key, "openai", req.Model, model, won, t.tr, res.Body, res.Usage, res.ProviderRequestID, start)
+}
+
+// respondOK writes a successful non-streaming response and the structured log line.
+func (d Deps) respondOK(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, api, requested string,
+	model *catalog.Model, won routeAttempt, tr trail, body []byte, usage chat.Usage, providerReqID string, start time.Time) {
+	route := won.route
+
+	trace.From(r.Context()).Event("guardrails.output", "ok", "stub", "true")
+	trace.From(r.Context()).Event("post_checks", "ok", "stub", "true")
+	d.settleTokens(r, usage)           // replace the tokens-per-minute estimate with real usage
+	d.settleSpend(r, won.route, usage) // ...and the cost reservation with the real cost
+	d.settleCredits(r, won, usage)     // ...and the credit hold with the real charge
+	d.cacheStore(r, body, model, route, usage)
+	recServed(r, requested, model, won, &usage)
+	recResponseBody(r, key, body)
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("x-model-requested", requested)
+	h.Set("x-model-used", model.PublicName)
+	setRouteHeaders(h, won, tr)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
+
+	d.Log.Info("chat.completed", "request_id", gwctx.RequestID(r.Context()), "api", api, "org_id", key.OrgID, "key_prefix", key.Prefix,
+		"model_requested", requested, "model", model.PublicName, "provider", route.Provider,
+		"provider_request_id", providerReqID, "prompt_tokens", usage.PromptTokens,
+		"completion_tokens", usage.CompletionTokens, "cached_tokens", usage.CachedTokens,
+		"cache_creation_tokens", usage.CacheCreationTokens, "route_trail", tr.header(),
+		"credential_source", string(won.source), "billed_by", billedBy(won.source),
+		"cost_usd", providers.Cost(route, usage), "latency_ms", d.Now().Sub(start).Milliseconds())
+}
+
+// writeProviderError turns a provider failure into the caller-facing error. Provider auth
+// failures are OUR problem (bad platform key) and must never look like the caller's 401.
+func (d Deps) writeProviderError(w http.ResponseWriter, r *http.Request, route catalog.Route, err error) {
+	var re *chat.RequestError
+	if errors.As(err, &re) { // the request cannot be expressed for this provider (e.g. n>1 on Claude)
+		writeError(w, r, http.StatusBadRequest, kindBadRequest, re.Msg)
+		return
+	}
+	var pe *providers.Error
+	if !errors.As(err, &pe) {
+		slog.Error("unexpected provider error", "request_id", gwctx.RequestID(r.Context()), "err", err)
+		writeError(w, r, http.StatusBadGateway, kindUpstream, "Upstream provider error.")
+		return
+	}
+	slog.Warn("provider error", "request_id", gwctx.RequestID(r.Context()), "provider", pe.Provider,
+		"kind", pe.Kind, "upstream_status", pe.Status, "msg", pe.Message)
+	w.Header().Set("x-gateway-provider", route.Provider)
+	switch pe.Kind {
+	case providers.KindBadRequest:
+		status := pe.Status
+		if status < 400 || status > 499 {
+			status = http.StatusBadRequest
+		}
+		writeErrorCode(w, r, status, kindBadRequest, pe.Code, pe.Message)
+	case providers.KindRateLimit:
+		if pe.RetryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(int(pe.RetryAfter.Seconds())))
+		}
+		writeErrorCode(w, r, http.StatusTooManyRequests, kindRateLimit, "", "The upstream provider is rate limiting requests. "+pe.Message)
+	case providers.KindTimeout:
+		writeErrorCode(w, r, http.StatusGatewayTimeout, kindUpstream, "upstream_timeout", "The upstream provider timed out.")
+	case providers.KindAuth:
+		writeErrorCode(w, r, http.StatusBadGateway, kindUpstream, "provider_auth_error", "The gateway could not authenticate with the upstream provider.")
+	default:
+		writeErrorCode(w, r, http.StatusBadGateway, kindUpstream, "upstream_error", "The upstream provider returned an error.")
+	}
+}
