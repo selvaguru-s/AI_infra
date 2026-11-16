@@ -120,6 +120,7 @@ func (d Deps) exactLookup(w http.ResponseWriter, r *http.Request, api string, bo
 	if rec := recOf(r); rec != nil {
 		rec.ModelRequested, rec.Model, rec.Provider, rec.SavedCostUSD = model.PublicName, e.Model, e.Provider, e.CostUSD
 		rec.PromptTokens, rec.CompletionTokens, rec.CachedTokens = 0, 0, 0
+		rec.SavedTokens = e.PromptTokens + e.CompletionTokens
 	}
 	d.Log.Info("chat.cache_hit", "request_id", gwctx.RequestID(r.Context()), "api", api, "org_id", key.OrgID, "key_prefix", key.Prefix,
 		"model", e.Model, "provider", e.Provider, "saved_cost_usd", e.CostUSD, "saved_prompt_tokens", e.PromptTokens,

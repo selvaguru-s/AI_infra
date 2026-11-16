@@ -1,5 +1,6 @@
 import { SettingsView } from "@/components/settings-view";
 import { requireCap } from "@/lib/data";
+import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function SettingsPage() {
@@ -7,10 +8,17 @@ export default async function SettingsPage() {
   const supabase = await createClient();
   const [{ data }, proj, models] = await Promise.all([
     supabase.from("orgs").select("store_bodies, retention_days, default_model").eq("id", ctx.org.id).single(),
-    ctx.project ? supabase.from("projects").select("routing_settings").eq("id", ctx.project.id).single() : Promise.resolve({ data: null }),
+    ctx.project ? supabase.from("projects").select("routing_settings, cache_settings").eq("id", ctx.project.id).single() : Promise.resolve({ data: null }),
     supabase.from("models").select("public_name, capabilities").order("public_name"),
   ]);
   const routing = ((proj.data as { routing_settings?: { default_model?: string; unknown_to_default?: boolean } } | null)?.routing_settings) ?? {};
+  type CacheJSON = { exact?: { enabled?: boolean; ttl_seconds?: number; cache_nonzero_temperature?: boolean }; semantic?: { enabled?: boolean; threshold?: number; ttl_seconds?: number } };
+  const cs = ((proj.data as { cache_settings?: CacheJSON } | null)?.cache_settings) ?? {};
+  const cache = {
+    exactEnabled: !!cs.exact?.enabled, exactTtlMinutes: Math.max(1, Math.round((cs.exact?.ttl_seconds || 3600) / 60)), nonzeroTemperature: !!cs.exact?.cache_nonzero_temperature,
+    semanticEnabled: !!cs.semantic?.enabled, threshold: cs.semantic?.threshold && cs.semantic.threshold >= 0.5 ? cs.semantic.threshold : 0.95,
+    semanticTtlMinutes: Math.max(1, Math.round((cs.semantic?.ttl_seconds || cs.exact?.ttl_seconds || 3600) / 60)),
+  };
   const chatModels = ((models.data ?? []) as { public_name: string; capabilities: { chat?: boolean } }[]).filter((m) => m.capabilities?.chat).map((m) => m.public_name);
   return (
     <SettingsView
@@ -18,6 +26,7 @@ export default async function SettingsPage() {
       defaults={{ org: data?.default_model ?? "", project: routing.default_model ?? "", unknownToDefault: !!routing.unknown_to_default }}
       projectName={ctx.project?.name ?? null} models={chatModels}
       platformDefault={process.env.PLATFORM_DEFAULT_MODEL ?? "gpt-5-mini"}
+      cache={cache} canEditProject={can(ctx.role, "projects.manage")}
     />
   );
 }

@@ -89,5 +89,6 @@ update public.semantic_cache set expires_at = now() - interval '1 second' where 
 select pg_temp.check(public.semantic_cache_purge_expired() >= 4, 'the daily purge deletes expired entries');
 reset role;
 
+select pg_temp.check((select active and schedule = '17 3 * * *' and command like '%semantic_cache_purge_expired%' from cron.job where jobname = 'semantic-cache-purge'), 'the daily purge is scheduled (pg_cron, 3.4c)');
 do $$ begin raise notice 'SEMANTIC CACHE 3.4 TESTS PASSED'; end $$;
 rollback;

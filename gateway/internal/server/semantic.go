@@ -190,6 +190,7 @@ func (d Deps) semanticLookup(w http.ResponseWriter, r *http.Request, api string,
 	if rec := recOf(r); rec != nil {
 		rec.ModelRequested, rec.Model, rec.Provider, rec.SavedCostUSD = model.PublicName, model.PublicName, hit.Provider, hit.CostUSD
 		rec.PromptTokens, rec.CompletionTokens, rec.CachedTokens = 0, 0, 0
+		rec.SavedTokens = hit.PromptTokens + hit.CompletionTokens
 	}
 	d.Log.Info("chat.semantic_cache_hit", "request_id", gwctx.RequestID(r.Context()), "api", api, "org_id", key.OrgID, "key_prefix", key.Prefix,
 		"model", model.PublicName, "similarity", hit.Similarity, "saved_cost_usd", hit.CostUSD, "lookup_ms", took.Milliseconds())

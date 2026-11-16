@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS gateway.requests
     cache_creation_tokens UInt32,
     cost_usd              Decimal(18, 8),
     saved_cost_usd        Decimal(18, 8),
+    saved_tokens          UInt32 DEFAULT 0,                    -- 3.4c: tokens a cache hit avoided (the original call's)
     latency_ms            UInt32,
     ttft_ms               Nullable(UInt32),
     attempts              UInt8,
@@ -63,6 +64,7 @@ ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS max_tokens_requested UInt3
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS agent LowCardinality(String) DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS selection_mode LowCardinality(String) DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS selection_reason String DEFAULT '';
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS saved_tokens UInt32 DEFAULT 0;
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS rule_id String DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS use_case LowCardinality(String) DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS prompt_id String DEFAULT '';
@@ -99,7 +101,9 @@ CREATE TABLE IF NOT EXISTS gateway.requests_hourly
     latency_q         AggregateFunction(quantilesTDigest(0.5, 0.95, 0.99), UInt32),
     ttft_n            SimpleAggregateFunction(sum, UInt64),   -- streamed requests with a time-to-first-token (module 2.4)
     ttft_q            AggregateFunction(quantilesTDigest(0.5, 0.95), UInt32),
-    billed_usd        SimpleAggregateFunction(sum, Decimal(38, 8))   -- module 2.8
+    billed_usd        SimpleAggregateFunction(sum, Decimal(38, 8)),  -- module 2.8
+    semantic_hits     SimpleAggregateFunction(sum, UInt64),          -- module 3.4c: answered by the semantic cache
+    saved_tokens      SimpleAggregateFunction(sum, UInt64)           -- module 3.4c: tokens avoided by cache hits (both layers)
 )
 ENGINE = AggregatingMergeTree
 PARTITION BY toYYYYMM(hour)
@@ -111,6 +115,9 @@ SETTINGS non_replicated_deduplication_window = 10000;
 ALTER TABLE gateway.requests_hourly ADD COLUMN IF NOT EXISTS ttft_n SimpleAggregateFunction(sum, UInt64);
 ALTER TABLE gateway.requests_hourly ADD COLUMN IF NOT EXISTS ttft_q AggregateFunction(quantilesTDigest(0.5, 0.95), UInt32);
 ALTER TABLE gateway.requests_hourly ADD COLUMN IF NOT EXISTS billed_usd SimpleAggregateFunction(sum, Decimal(38, 8));
+-- module 3.4c. UPGRADE of an existing install: DROP VIEW gateway.requests_hourly_mv; re-apply this file; make ch-rollups-rebuild
+ALTER TABLE gateway.requests_hourly ADD COLUMN IF NOT EXISTS semantic_hits SimpleAggregateFunction(sum, UInt64);
+ALTER TABLE gateway.requests_hourly ADD COLUMN IF NOT EXISTS saved_tokens SimpleAggregateFunction(sum, UInt64);
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS gateway.requests_hourly_mv TO gateway.requests_hourly AS
 SELECT
@@ -128,7 +135,9 @@ SELECT
     quantilesTDigestState(0.5, 0.95, 0.99)(latency_ms) AS latency_q,
     countIf(ttft_ms IS NOT NULL) AS ttft_n,
     quantilesTDigestStateIf(0.5, 0.95)(toUInt32(assumeNotNull(ttft_ms)), isNotNull(ttft_ms)) AS ttft_q,
-    sum(billed_usd) AS billed_usd
+    sum(billed_usd) AS billed_usd,
+    countIf(cache = 'semantic') AS semantic_hits,
+    sum(saved_tokens) AS saved_tokens
 FROM gateway.requests
 GROUP BY hour, org_id, project_id, key_id, model, provider, api, credential_source;
 

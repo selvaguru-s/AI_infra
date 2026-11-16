@@ -90,13 +90,13 @@ row = None
 try:
     end = time.time() + 25
     while time.time() < end and not row:
-        q = urllib.request.Request(CH + "/", data=f"SELECT cache, toFloat64(saved_cost_usd) AS saved, prompt_tokens FROM gateway.requests WHERE key_id = '{kid}' AND cache = 'semantic' LIMIT 1 FORMAT JSONEachRow".encode(), method="POST")
+        q = urllib.request.Request(CH + "/", data=f"SELECT cache, toFloat64(saved_cost_usd) AS saved, prompt_tokens, saved_tokens FROM gateway.requests WHERE key_id = '{kid}' AND cache = 'semantic' LIMIT 1 FORMAT JSONEachRow".encode(), method="POST")
         out = urllib.request.urlopen(q, timeout=10).read().decode().strip()
         row = json.loads(out) if out else None
         if not row:
             time.sleep(0.5)
 finally:
     w.terminate(); w.wait()
-check(row is not None and row["saved"] > 0 and row["prompt_tokens"] == 0, f"the request log records cache=semantic with the saved cost: {row}")
+check(row is not None and row["saved"] > 0 and row["prompt_tokens"] == 0 and row["saved_tokens"] > 0, f"the request log records cache=semantic with the saved cost and tokens: {row}")
 print("semantic e2e:", "FAILED" if fails else "all passed")
 sys.exit(1 if fails else 0)

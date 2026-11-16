@@ -2,17 +2,20 @@
 
 import { useState, useTransition } from "react";
 import { updateLogSettings } from "@/app/(app)/actions";
-import { saveDefaultModels } from "@/app/(app)/selection-actions";
+import { saveCacheSettings, saveDefaultModels, type CacheInput } from "@/app/(app)/selection-actions";
 import { FlashAlert, type Flash } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { SimpleSelect, SwitchField, TextInput } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defaults, projectName, models, platformDefault }: {
+export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defaults, projectName, models, platformDefault, cache, canEditProject }: {
   orgId: string; orgName: string; storeBodies: boolean; retentionDays: number;
   defaults: { org: string; project: string; unknownToDefault: boolean }; projectName: string | null; models: string[]; platformDefault: string;
+  cache: CacheInput; canEditProject: boolean;
 }) {
+  const [c, setC] = useState({ ...cache, exactTtl: String(cache.exactTtlMinutes), semanticTtl: String(cache.semanticTtlMinutes), thresholdText: cache.threshold.toFixed(2) });
+  const setCache = (patch: Partial<typeof c>) => setC({ ...c, ...patch });
   const [orgDefault, setOrgDefault] = useState(defaults.org);
   const [projectDefault, setProjectDefault] = useState(defaults.project);
   const [unknownToDefault, setUnknownToDefault] = useState(defaults.unknownToDefault);
@@ -81,6 +84,39 @@ export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defau
           </form>
         </CardContent>
       </Card>
+      {projectName && canEditProject && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Caching ({projectName})</CardTitle>
+            <CardDescription>
+              Answer repeated questions without calling a model: faster and free. Only requests with temperature 0 and without tools are cached (unless you allow
+              other temperatures below). Each project has its own cache; it is never shared with another project or organization.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="flex flex-col gap-5" onSubmit={(e) => {
+              e.preventDefault();
+              start(async () => {
+                const r = await saveCacheSettings({ exactEnabled: c.exactEnabled, exactTtlMinutes: Number(c.exactTtl), nonzeroTemperature: c.nonzeroTemperature,
+                  semanticEnabled: c.semanticEnabled, threshold: Number(c.thresholdText), semanticTtlMinutes: Number(c.semanticTtl) });
+                setFlash(r.ok ? { kind: "success", text: r.message ?? "Saved." } : { kind: "danger", text: r.error });
+              });
+            }}>
+              <SwitchField label="Exact cache" checked={c.exactEnabled} onChange={(v) => setCache({ exactEnabled: v })}
+                description="The same request (model, messages and settings) gets the stored answer." />
+              <TextInput label="Keep exact answers for (minutes)" value={c.exactTtl} onChange={(v) => setCache({ exactTtl: v.replace(/\D/g, "") })} inputMode="numeric" className="max-w-xs" hint="1 minute to 7 days (10080)." />
+              <SwitchField label="Also cache requests with a temperature above 0" checked={c.nonzeroTemperature} onChange={(v) => setCache({ nonzeroTemperature: v })}
+                description="Off (recommended): such requests are meant to vary, so they are always sent to the model." />
+              <SwitchField label="Semantic cache" checked={c.semanticEnabled} onChange={(v) => setCache({ semanticEnabled: v })}
+                description="A question with the same meaning as an earlier one (e.g. “how do I reset my password?” and “I forgot my password”) gets the earlier answer. Everything else in the request must match exactly." />
+              <TextInput label="Similarity needed (0.50 to 1.00)" value={c.thresholdText} onChange={(v) => setCache({ thresholdText: v })} inputMode="decimal" className="max-w-xs"
+                hint="0.95 (default) answers only very close rephrasings. Lower values answer more questions but risk wrong answers. A request can override it with the x-gateway-semantic-threshold header." />
+              <TextInput label="Keep semantic answers for (minutes)" value={c.semanticTtl} onChange={(v) => setCache({ semanticTtl: v.replace(/\D/g, "") })} inputMode="numeric" className="max-w-xs" hint="1 minute to 30 days (43200)." />
+              <div><Button type="submit" disabled={pending}>Save cache settings</Button></div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

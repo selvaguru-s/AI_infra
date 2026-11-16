@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Term } from "@/components/term";
@@ -14,16 +15,49 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { createTagBudget, deleteTagBudget, updateTagBudget } from "@/app/(app)/actions";
 import { Dialog } from "@/components/dialog";
+import { StatCard } from "@/components/stat-card";
 import { FlashAlert, type Flash } from "@/components/notice";
-import type { DayRow, GroupRow, ModelDay, Summary, TagRow, UsageFilters } from "@/lib/usage";
+import type { CacheRow, DayRow, GroupRow, ModelDay, Summary, TagRow, UsageFilters } from "@/lib/usage";
+import { hitRate, pct as ratePct } from "@/lib/cache-math";
 import { upRate, type FeedbackRow } from "@/lib/feedback";
 
 export type KeyName = { id: string; name: string; prefix: string };
 export type TagBudgetRow = { id: string; tag_key: string; tag_value: string; monthly_budget_usd: number; spent_usd: string };
 type Data = {
   summary: Summary; daily: DayRow[]; dailyByModel: ModelDay[]; byModel: GroupRow[]; byProvider: GroupRow[]; byKey: GroupRow[];
-  byTag: { keys: string[]; rows: TagRow[] }; mtd: string;
+  byTag: { keys: string[]; rows: TagRow[] }; mtd: string; cacheDaily: CacheRow[]; cacheByModel: CacheRow[];
 };
+
+/** Caching (module 3.4c): one table, by day or by model. */
+function CacheTable({ label, firstCol, rows }: { label: string; firstCol: string; rows: CacheRow[] }) {
+  return (
+    <TableFrame>
+      <Table aria-label={label}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{firstCol}</TableHead><TableHead className="text-right">Requests</TableHead><TableHead className="text-right">Exact hits</TableHead>
+            <TableHead className="text-right">Semantic hits</TableHead><TableHead className="text-right">Hit rate</TableHead>
+            <TableHead className="text-right">Tokens saved</TableHead><TableHead className="text-right">Saved</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.length === 0 && <TableRow><TableCell colSpan={7} className="text-muted-foreground">No requests in this period.</TableCell></TableRow>}
+          {rows.map((r) => (
+            <TableRow key={r.key} data-testid="cache-row" data-key={r.key} data-requests={r.requests} data-exact={r.exactHits} data-semantic={r.semanticHits} data-saved={r.savedUsd}>
+              <TableCell className="font-medium">{r.key}</TableCell>
+              <TableCell className="text-right font-mono">{int(r.requests)}</TableCell>
+              <TableCell className="text-right font-mono">{int(r.exactHits)}</TableCell>
+              <TableCell className="text-right font-mono">{int(r.semanticHits)}</TableCell>
+              <TableCell className="text-right font-mono">{ratePct(hitRate(r))}</TableCell>
+              <TableCell className="text-right font-mono">{int(r.savedTokens)}</TableCell>
+              <TableCell className="text-right font-mono">{usd(r.savedUsd)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableFrame>
+  );
+}
 
 // black-and-white charts: greys from the theme (they flip in dark mode); red is kept for errors only
 const PALETTE = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-5)", "var(--chart-4)"];
@@ -210,7 +244,7 @@ export function UsageView({ filters, data, error, projectName, keyNames, budgets
             <Kpi id="spend" title="Spend (period)" value={usd(s.costUsd)} raw={s.costUsd} hint={Number(s.savedCostUsd) > 0 ? `Cache saved ${usd(s.savedCostUsd)}` : undefined} />
             <Kpi id="mtd" title="Spend this month" value={usd(mtd)} raw={mtd} />
             <Kpi id="projected" title="Projected month-end" value={usd(projection.projected)} raw={projection.projected} hint={projection.low ? "Low confidence: less than 3 days of the month have passed" : `Based on ${projection.elapsedDays.toFixed(1)} days of this month`} />
-            <Kpi id="saved" title="Saved by cache" value={usd(s.savedCostUsd)} raw={s.savedCostUsd} hint={`${int(s.cacheHits)} cache hits`} />
+            <Kpi id="saved" title="Saved by cache" value={usd(s.savedCostUsd)} raw={s.savedCostUsd} hint={`${int(s.cacheHits + s.semanticHits)} cache hits`} />
             <Kpi id="requests" title="Requests" value={int(s.requests)} raw={s.requests} />
             <Kpi id="errors" title="Errors" value={int(s.errors)} raw={s.errors} hint={`Error rate ${pct(s.errors, s.requests)}`} />
             <Kpi id="tokens-in" title="Input tokens" value={int(s.promptTokens)} raw={s.promptTokens} hint={`${int(s.cachedTokens)} served from provider cache`} />
@@ -291,6 +325,23 @@ export function UsageView({ filters, data, error, projectName, keyNames, budgets
           <section className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold tracking-tight">By model</h2>
             <GroupTable label="Usage by model" firstCol="Model" rows={data!.byModel} nameOf={(r) => r.name || "(none)"} />
+          </section>
+          <section className="flex flex-col gap-3" aria-labelledby="caching-h">
+            <h2 id="caching-h" className="text-lg font-semibold tracking-tight">Caching</h2>
+            <p className="text-sm text-muted-foreground">
+              Answers served without calling a model. <strong>Exact</strong>: the same request was seen before. <strong>Semantic</strong>: a question with the
+              same meaning was seen before. Turn them on per project in <Link href="/settings" className="link">Settings</Link>.
+            </p>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="cache-kpis">
+              <StatCard label="Hit rate" value={<span data-testid="cache-hit-rate">{ratePct(hitRate({ requests: s.requests, exactHits: s.cacheHits, semanticHits: s.semanticHits }))}</span>} />
+              <StatCard label="Exact hits" value={<span data-testid="cache-exact">{int(s.cacheHits)}</span>} />
+              <StatCard label="Semantic hits" value={<span data-testid="cache-semantic">{int(s.semanticHits)}</span>} />
+              <StatCard label="Saved" value={<span data-testid="cache-saved" data-value={s.savedCostUsd}>{usd(s.savedCostUsd)}</span>}>
+                <span className="text-xs text-muted-foreground" data-testid="cache-saved-tokens">{int(s.savedTokens)} tokens not sent to a model</span>
+              </StatCard>
+            </div>
+            <CacheTable label="Caching by day" firstCol="Day (UTC)" rows={data!.cacheDaily} />
+            <CacheTable label="Caching by model" firstCol="Model" rows={data!.cacheByModel} />
           </section>
           <section className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold tracking-tight">Feedback by model</h2>

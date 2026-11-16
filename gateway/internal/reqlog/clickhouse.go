@@ -46,7 +46,7 @@ func chRow(r Record) map[string]any {
 		"key_id": r.KeyID, "key_prefix": r.KeyPrefix, "api": r.API, "stream": r.Stream, "model_requested": r.ModelRequested, "model": r.Model,
 		"provider": r.Provider, "credential_source": r.CredentialSource, "status": r.Status, "error_code": r.ErrorCode, "outcome": r.Outcome,
 		"cache": r.Cache, "prompt_tokens": r.PromptTokens, "completion_tokens": r.CompletionTokens, "cached_tokens": r.CachedTokens,
-		"cache_creation_tokens": r.CacheCreationTokens, "cost_usd": fmt.Sprintf("%.8f", r.CostUSD), "saved_cost_usd": fmt.Sprintf("%.8f", r.SavedCostUSD),
+		"cache_creation_tokens": r.CacheCreationTokens, "cost_usd": fmt.Sprintf("%.8f", r.CostUSD), "saved_cost_usd": fmt.Sprintf("%.8f", r.SavedCostUSD), "saved_tokens": max(r.SavedTokens, 0),
 		"latency_ms": max(r.LatencyMS, 0), "attempts": r.Attempts, "route_trail": r.RouteTrail, "tags": tags,
 		"trace_id": r.TraceID, "session_id": r.SessionID, "billed_usd": fmt.Sprintf("%.8f", r.BilledUSD),
 		"source": r.Source, "system_hash": r.SystemHash, "prompt_hash": r.PromptHash, "max_tokens_requested": max(r.MaxTokensRequested, 0),

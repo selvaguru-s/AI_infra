@@ -172,3 +172,29 @@ export async function explainModel(model: string, keyId: string, agent: string):
   if (!res.ok || !body?.decision) return { ok: false, error: (body?.error as { message?: string } | null)?.message ?? "Could not explain this request." };
   return { ok: true, result: body };
 }
+
+// ---------------------------------------------------------------- caching (module 3.4c)
+
+export type CacheInput = {
+  exactEnabled: boolean; exactTtlMinutes: number; nonzeroTemperature: boolean;
+  semanticEnabled: boolean; threshold: number; semanticTtlMinutes: number;
+};
+
+/** The current project's cache settings (projects.cache_settings), read by the gateway with the API key (within a minute). */
+export async function saveCacheSettings(input: CacheInput): Promise<ActionResult> {
+  const ctx = await requireCap("org.settings");
+  if (!ctx.project || !can(ctx.role, "projects.manage")) return { ok: false, error: "Select a project first (owners and admins only)." };
+  const okInt = (n: number, lo: number, hi: number) => Number.isInteger(n) && n >= lo && n <= hi;
+  if (!okInt(input.exactTtlMinutes, 1, 7 * 24 * 60)) return { ok: false, error: "Exact cache: keep answers for 1 minute to 7 days." };
+  if (!okInt(input.semanticTtlMinutes, 1, 30 * 24 * 60)) return { ok: false, error: "Semantic cache: keep answers for 1 minute to 30 days." };
+  if (!(input.threshold >= 0.5 && input.threshold <= 1)) return { ok: false, error: "Similarity must be between 0.50 and 1.00." };
+  const settings = {
+    exact: { enabled: input.exactEnabled, ttl_seconds: input.exactTtlMinutes * 60, cache_nonzero_temperature: input.nonzeroTemperature },
+    semantic: { enabled: input.semanticEnabled, threshold: Math.round(input.threshold * 1000) / 1000, ttl_seconds: input.semanticTtlMinutes * 60 },
+  };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("projects").update({ cache_settings: settings }).eq("id", ctx.project.id).eq("org_id", ctx.org.id).select("id");
+  if (error || !data?.length) return { ok: false, error: "Only owners and admins can change this." };
+  revalidatePath("/settings");
+  return { ok: true, message: "Cache settings saved. Gateways use them within a minute." };
+}

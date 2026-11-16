@@ -1,6 +1,6 @@
 # Progress Tracker
 
-**NEXT: Phase 3 Intelligence, submodule 3.4c (3.1a-3.4b done; plan: `docs/plans/2026-11-16-phase3-intelligence.md`, one submodule per session, copy the session prompt from that file). Phase order changed 2026-11-16: 3 Intelligence -> 4 Security (guardrails last) -> 5 Own-model. Razorpay 2.9 ON HOLD. Bedrock/Vertex deferred. START THE APP: `make dev-up` (dashboard :3000, gateway :8086 with mock Azure). Commits so far: ecfebde baseline, b782fce HeroUI version, 2d963ed shadcn redesign + public Models, d033fba provider-key autofill fix, b589c37 Azure main provider.**
+**NEXT: Phase 3 Intelligence, submodule 3.5a (3.1a-3.4c done; plan: `docs/plans/2026-11-16-phase3-intelligence.md`, one submodule per session, copy the session prompt from that file). Phase order changed 2026-11-16: 3 Intelligence -> 4 Security (guardrails last) -> 5 Own-model. Razorpay 2.9 ON HOLD. Bedrock/Vertex deferred. START THE APP: `make dev-up` (dashboard :3000, gateway :8086 with mock Azure). Commits so far: ecfebde baseline, b782fce HeroUI version, 2d963ed shadcn redesign + public Models, d033fba provider-key autofill fix, b589c37 Azure main provider.**
 **State when last stopped (2026-11-16):** nothing in progress. Done: modules through 2.8, the shadcn black-and-white redesign (all pages, HeroUI removed), the public Models catalog, and Azure as the main provider (GPT routes Azure first with OpenAI fallback, 31 Azure chat models, Azure-style model details, "Price not verified" placeholders with an admin price editor). Every test suite is green (Go, RLS + catalog SQL, Azure e2e, 26 vitest, 61 Playwright on a production build). Details in the Notes log at the bottom.
 
 ## How to resume (any new session)
@@ -59,7 +59,7 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - [x] 3.3d Agents & Rules UI + "Why this model?" (2026-11-16; Intelligence menu with Agents + Model rules, Settings default models, gateway POST /admin/v1/explain-model, migration 21; Go tests, Playwright e2e/selection.spec.ts; Playwright 68 tests)
 - [x] 3.4a Semantic cache storage (pgvector) (2026-11-16; migration 22, SQL semantic_cache_3_4.sql (25 checks), RLS generic suite 27 tables)
 - [x] 3.4b Semantic cache lookup/store in the gateway (2026-11-16; `server/semantic.go`, `internal/semcache`, migration 23; Go tests + tests/e2e/semantic_e2e.py; make e2e 540 checks)
-- [ ] 3.4c Cache settings + analytics
+- [x] 3.4c Cache settings + analytics (2026-11-16; Settings > Caching, Usage > Caching, rollups count semantic hits + saved tokens, pg_cron purge (migration 24); Playwright e2e/caching.spec.ts; Playwright 71 tests, make e2e 540 checks)
 - [ ] 3.5a Savings insights engine + page
 - [ ] 3.5b Provider prompt caching assist
 - [ ] 3.6 Compare models side by side
@@ -228,3 +228,10 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - BUDGET: `SEMANTIC_CACHE_TIMEOUT_MS` (default 250) caps embedding + lookup; over budget = a normal miss. `make dev-up` uses 2000 and e2e 3000 because the hosted dev DB is far away. MEASURED against the hosted dev DB: a miss adds ~300-390 ms median, ~625-715 ms p95 (network distance). In production put the database close to the gateway; the 250 ms cap bounds the worst case.
 - BUG FOUND by the full e2e and fixed (migration 23): the temporary Postgres `requests` table only allowed cache in (hit, miss, bypass), so the Postgres log worker dropped every semantic hit (and slowed down retrying them). requests_1_18.sql now checks every cache value.
 - KNOWN GAPS for 3.4c: ClickHouse rollups count only exact hits in `cache_hits` (semantic savings ARE in saved_cost_usd); the daily `semantic_cache_purge_expired()` is not scheduled yet; Responses API and streaming are not semantically cached.
+
+**2026-11-16, module 3.4c DONE (cache settings + analytics). The semantic cache feature (3.4) is complete.**
+- SETTINGS > Caching (current project; owners/admins): exact cache on/off + keep-for minutes (1 min - 7 days), "also cache temperature > 0", semantic cache on/off + similarity (0.50-1.00, default 0.95) + keep-for minutes (1 min - 30 days). Saved to `projects.cache_settings` as {"exact":{enabled, ttl_seconds, cache_nonzero_temperature}, "semantic":{enabled, threshold, ttl_seconds}}; gateways pick it up with the key (within a minute). This is the FIRST cache settings UI (before, cache_settings could only be set in the database).
+- USAGE > Caching: hit rate (exact + semantic over all requests), exact hits, semantic hits, saved USD and tokens not sent to a model, plus tables by day and by model (`cacheByDay`/`cacheByModel` in lib/usage.ts, client-safe math in lib/cache-math.ts). The "Saved by cache" KPI now counts both layers.
+- CLICKHOUSE: `requests.saved_tokens` (set on exact and semantic hits = the original call's tokens); `requests_hourly` gained `semantic_hits` and `saved_tokens`. UPGRADE STEP for an existing install (done on this machine): `DROP VIEW gateway.requests_hourly_mv`, `make ch-up` (re-applies schema.sql), `make ch-rollups-rebuild`. Rows logged before 3.4c have saved_tokens = 0.
+- PURGE: pg_cron job `semantic-cache-purge` runs `semantic_cache_purge_expired()` daily at 03:17 UTC (migration 24; checked in semantic_cache_3_4.sql).
+- FLAKES while verifying (not this module; both passed alone/on rerun): alerts_e2e "error spike fires exactly one alert" once, billing_e2e "a request with no credit is refused" once (passed twice when run alone). When e2e.sh aborts on a failure it leaves its billingworker running: kill it before the next run.

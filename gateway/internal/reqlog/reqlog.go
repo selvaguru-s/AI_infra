@@ -49,7 +49,8 @@ type Record struct {
 	CacheCreationTokens int               `json:"cache_creation_tokens"`
 	CostUSD             float64           `json:"cost_usd"`
 	SavedCostUSD        float64           `json:"saved_cost_usd"`
-	BilledUSD           float64           `json:"billed_usd"` // charged to the customer (provider cost + markup, or the BYOK fee)
+	SavedTokens         int               `json:"saved_tokens,omitempty"` // a cache hit: the tokens the original call used (module 3.4c)
+	BilledUSD           float64           `json:"billed_usd"`             // charged to the customer (provider cost + markup, or the BYOK fee)
 	LatencyMS           int64             `json:"latency_ms"`
 	TTFTMS              *int64            `json:"ttft_ms,omitempty"`
 	Attempts            int               `json:"attempts"`

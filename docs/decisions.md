@@ -358,3 +358,9 @@
 - Any failure (embedder, database, time budget) is a plain miss; the semantic cache can never fail a request. The budget (SEMANTIC_CACHE_TIMEOUT_MS, 250 ms) is the price a miss may pay at most, so the database should be near the gateway in production.
 - Embedding cost of the platform's lookups is the platform's (internal counter from 3.1b), not charged to tenants; hits are free for tenants like exact hits.
 - Answers are stored as jsonb, so a hit returns semantically identical JSON (key order may differ from the original bytes).
+
+## Module 3.4c (2026-11-16)
+- Cache settings live per project in Settings (owners/admins, same as other project settings); there is no org-wide cache switch, because caches are per project anyway.
+- Hit rate = (exact + semantic hits) / all requests in the period, so it reads as "share of traffic that cost nothing".
+- Saved tokens are logged per request (the cached entry's original tokens) rather than estimated later, so Usage shows exact numbers.
+- The expired-entry purge runs inside Postgres with pg_cron (no extra worker to deploy).

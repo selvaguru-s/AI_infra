@@ -48,7 +48,7 @@ function where(orgId: string, projectId: string | null, scope: "project" | "org"
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 export type Summary = {
-  requests: number; errors: number; cacheHits: number; failovers: number;
+  requests: number; errors: number; cacheHits: number; failovers: number; semanticHits: number; savedTokens: number;
   promptTokens: number; completionTokens: number; cachedTokens: number;
   costUsd: string; savedCostUsd: string; // full-precision decimal strings
   latencyAvgMs: number | null; latencyP50: number | null; latencyP95: number | null; latencyP99: number | null;
@@ -60,6 +60,7 @@ export async function usageSummary(orgId: string, projectId: string | null, f: U
   const { w, p } = where(orgId, projectId, f.scope, from, to);
   const [r] = await chQuery<Record<string, unknown>>(
     `SELECT sum(requests) AS requests, sum(errors) AS errors, sum(cache_hits) AS cache_hits, sum(failovers) AS failovers,
+            sum(semantic_hits) AS semantic_hits, sum(saved_tokens) AS saved_tokens,
             sum(prompt_tokens) AS prompt_tokens, sum(completion_tokens) AS completion_tokens, sum(cached_tokens) AS cached_tokens,
             toString(sum(cost_usd)) AS cost_usd, toString(sum(saved_cost_usd)) AS saved_cost_usd, sum(latency_ms_sum) AS latency_ms_sum,
             quantilesTDigestMerge(0.5, 0.95, 0.99)(latency_q) AS lat, sum(ttft_n) AS ttft_n, quantilesTDigestMerge(0.5, 0.95)(ttft_q) AS ttft
@@ -69,6 +70,7 @@ export async function usageSummary(orgId: string, projectId: string | null, f: U
   const requests = Number(r.requests ?? 0);
   return {
     requests, errors: Number(r.errors ?? 0), cacheHits: Number(r.cache_hits ?? 0), failovers: Number(r.failovers ?? 0),
+    semanticHits: Number(r.semantic_hits ?? 0), savedTokens: Number(r.saved_tokens ?? 0),
     promptTokens: Number(r.prompt_tokens ?? 0), completionTokens: Number(r.completion_tokens ?? 0), cachedTokens: Number(r.cached_tokens ?? 0),
     costUsd: String(r.cost_usd ?? "0"), savedCostUsd: String(r.saved_cost_usd ?? "0"),
     latencyAvgMs: requests > 0 ? Number(r.latency_ms_sum ?? 0) / requests : null,
@@ -158,3 +160,23 @@ export async function tagSpendThisMonth(orgId: string, tags: { key: string; valu
   for (const r of rows) if (want.has(`${r.k}=${r.v}`)) out[`${r.k}=${r.v}`] = r.c;
   return out;
 }
+
+// ---- caching (module 3.4c): how often each cache layer answered, and what it saved ----
+export type CacheRow = { key: string; requests: number; exactHits: number; semanticHits: number; savedTokens: number; savedUsd: string };
+
+async function cacheBy(group: "day" | "model", orgId: string, projectId: string | null, f: UsageFilters, now: Date): Promise<CacheRow[]> {
+  const { from, to } = windowFor(f.range, now);
+  const { w, p } = where(orgId, projectId, f.scope, from, to);
+  const key = group === "day" ? "toString(toDate(hour, 'UTC'))" : "if(model = '', '(none)', model)";
+  const rows = await chQuery<Record<string, unknown>>(
+    `SELECT ${key} AS k, sum(requests) AS requests, sum(cache_hits) AS exact_hits, sum(semantic_hits) AS semantic_hits,
+            sum(saved_tokens) AS saved_tokens, toString(sum(saved_cost_usd)) AS saved_usd
+     FROM gateway.requests_hourly WHERE ${w} GROUP BY k
+     ORDER BY ${group === "day" ? "k" : "sum(saved_cost_usd) DESC, sum(cache_hits) + sum(semantic_hits) DESC, k"}`, p);
+  return rows.map((r) => ({
+    key: String(r.k), requests: Number(r.requests ?? 0), exactHits: Number(r.exact_hits ?? 0), semanticHits: Number(r.semantic_hits ?? 0),
+    savedTokens: Number(r.saved_tokens ?? 0), savedUsd: String(r.saved_usd ?? "0"),
+  }));
+}
+export const cacheByDay = (orgId: string, projectId: string | null, f: UsageFilters, now = new Date()) => cacheBy("day", orgId, projectId, f, now);
+export const cacheByModel = (orgId: string, projectId: string | null, f: UsageFilters, now = new Date()) => cacheBy("model", orgId, projectId, f, now);
