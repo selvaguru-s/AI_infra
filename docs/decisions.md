@@ -340,3 +340,9 @@
 - Answers from a fallback model are not cached under the selected model's cache key (a later cache hit would otherwise silently return another model's answer).
 - The `routing_decisions` table is deferred to 3.13: until auto routing exists, the decision is fully described by four columns on the request row (agent, selection_mode, selection_reason, rule_id).
 - Selection headers are also set on selection errors, so callers can see which agent/rule caused a 403.
+
+## Module 3.3d (2026-11-16)
+- "Why this model?" is a gateway dry run (`POST /admin/v1/explain-model`) using the exact function live requests use (`selectModel`), not a re-implementation in the dashboard, so the tester can never disagree with real routing.
+- Agents and rules are viewable by everyone who can see Logs (analysts included) and editable by owners, admins and developers, matching the database policies from 3.3a.
+- The "auto" mode/action is hidden in the UI until the auto router exists (3.13), so nobody can create an agent or rule that would only produce errors.
+- Rule hit counts come from the request log (`rule_id`, last 30 days) instead of a counter column, so no write happens on the request path.

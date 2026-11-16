@@ -207,12 +207,12 @@ test.describe.serial("logs page", () => {
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
     await page.getByText("Store prompt and response bodies", { exact: true }).click();
     await page.getByLabel(/Keep logs for/).fill("14");
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText(/Saved\./)).toBeVisible();
     const o = (await rows(`orgs?id=eq.${orgId}&select=store_bodies,retention_days`))[0] as { store_bodies: boolean; retention_days: number };
     expect(o).toEqual({ store_bodies: true, retention_days: 14 });
     await page.getByLabel(/Keep logs for/).fill("0");
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("alert").filter({ hasText: /1 to 365/ })).toBeVisible();
   });
 });

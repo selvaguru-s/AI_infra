@@ -32,10 +32,12 @@ type Deps struct {
 	// Feedback + Owners: POST/GET /v1/feedback (module 3.2a). nil = the endpoints answer 503 feedback_unavailable.
 	// PlatformDefaultModel ends the "default" chain (agent, project, org, platform); "" = none (module 3.3c)
 	PlatformDefaultModel string
-	Feedback             *feedback.Store
-	Owners               *feedback.Owners
-	Log                  *slog.Logger
-	Now                  func() time.Time // injectable for tests; defaults to time.Now
+	// Selections backs the "Why this model?" tester (POST /admin/v1/explain-model, module 3.3d); nil = 503
+	Selections SelectionSource
+	Feedback   *feedback.Store
+	Owners     *feedback.Owners
+	Log        *slog.Logger
+	Now        func() time.Time // injectable for tests; defaults to time.Now
 
 	// Streaming limits (zero = defaults). Idle = max silence from the provider, which also bounds
 	// the wait for the first token; Max = hard cap on one stream's total duration.
@@ -118,6 +120,7 @@ func New(d Deps) http.Handler {
 		root.HandleFunc("POST /admin/v1/provider-credentials", d.createCredential)
 		root.HandleFunc("POST /admin/v1/playground-key", d.playgroundKey)
 		root.HandleFunc("POST /admin/v1/feedback", d.userFeedback)
+		root.HandleFunc("POST /admin/v1/explain-model", d.explainModel)
 		if d.Billing != nil {
 			root.HandleFunc("POST /admin/v1/billing/checkout", d.billingCheckout)
 		}

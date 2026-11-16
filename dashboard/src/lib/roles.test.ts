@@ -22,7 +22,7 @@ describe("roles", () => {
   it("navigation is filtered by role", () => {
     const labels = (r: Parameters<typeof navFor>[0]) => navFor(r).map((n) => n.label);
     expect(labels("owner")).toContain("Settings");
-    expect(labels("developer")).toEqual(["Home", "Projects", "API keys", "Playground", "Provider keys", "Models", "Usage", "Logs", "Alerts", "Members"]);
+    expect(labels("developer")).toEqual(["Home", "Projects", "API keys", "Playground", "Provider keys", "Models", "Agents", "Model rules", "Usage", "Logs", "Alerts", "Members"]);
     expect(labels("billing")).toEqual(["Home", "Billing", "Members"]);
     expect(labels(null)).toEqual([]);
   });
@@ -35,9 +35,9 @@ describe("roles", () => {
 
   it("the menu is grouped, and a group with nothing to show disappears", () => {
     const titles = (r: Parameters<typeof navSections>[0]) => navSections(r).map((x) => x.title);
-    expect(titles("owner")).toEqual([null, "Build", "Monitor", "Account"]);
-    expect(titles("analyst")).toEqual([null, "Build", "Monitor", "Account"]);
-    expect(titles("billing")).toEqual([null, "Account"]); // no Build or Monitor heading with nothing under it
+    expect(titles("owner")).toEqual([null, "Build", "Intelligence", "Monitor", "Account"]);
+    expect(titles("analyst")).toEqual([null, "Build", "Intelligence", "Monitor", "Account"]);
+    expect(titles("billing")).toEqual([null, "Account"]); // no Build, Intelligence or Monitor heading with nothing under it
     expect(navSections("billing").flatMap((x) => x.items.map((n) => n.label))).toEqual(["Home", "Billing", "Members"]);
   });
 });

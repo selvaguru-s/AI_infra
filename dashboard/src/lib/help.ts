@@ -9,6 +9,8 @@ export const PAGE_HELP: Record<string, { title: string; text: string }> = {
   "/models": { title: "Models", text: "Every AI model you can call, with what it can do and how long a conversation it can handle." },
   "/usage": { title: "Usage", text: "How much you spent, how many requests ran, and how fast and reliable they were, by day, model and customer." },
   "/logs": { title: "Logs", text: "Every request your apps made: who, which model, what it cost, how long it took, and whether it worked. Click a row for details." },
+  "/agents": { title: "Agents", text: "An agent is a named setting such as “support-bot”: which model it uses, its backup models, and whether it ignores the model written in the code. Attach it to an API key and you can change the model without touching code." },
+  "/rules": { title: "Model rules", text: "Rules swap the model your code asks for, for example “when code asks for gpt-4o, use gpt-5-mini”. Use “Why this model?” to see exactly how a request will be routed." },
   "/alerts": { title: "Alerts", text: "Get told (by email, Slack or webhook) when spending jumps, errors rise, answers get slow or a provider is down." },
   "/billing": { title: "Billing", text: "Your prepaid credit. Requests are paid from it; add more any time. Pricing and every payment are listed here." },
   "/members": { title: "Members", text: "Who can access this organization and what each person may do." },

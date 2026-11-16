@@ -84,6 +84,21 @@ func (s *SupabaseSource) Fetch(ctx context.Context, hash string) (*KeyInfo, erro
 	}
 	q := url.Values{}
 	q.Set("secret_hash", "eq."+hash)
+	return s.fetchKey(ctx, q)
+}
+
+// KeyByID loads a key of org by id, with everything Fetch loads (the "Why this model?" tester, module 3.3d).
+func (s *SupabaseSource) KeyByID(ctx context.Context, orgID, keyID string) (*KeyInfo, error) {
+	if !uuidRE.MatchString(orgID) || !uuidRE.MatchString(keyID) {
+		return nil, ErrNotFound
+	}
+	q := url.Values{}
+	q.Set("id", "eq."+keyID)
+	q.Set("org_id", "eq."+orgID)
+	return s.fetchKey(ctx, q)
+}
+
+func (s *SupabaseSource) fetchKey(ctx context.Context, q url.Values) (*KeyInfo, error) {
 	q.Set("select", selectCols)
 	q.Set("limit", "1")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL+"/rest/v1/api_keys?"+q.Encode(), nil)
@@ -127,4 +142,44 @@ func (s *SupabaseSource) Fetch(ctx context.Context, hash string) (*KeyInfo, erro
 	}
 	rows[0].Selection = buildSelection(rows[0].ID, rows[0].ProjectID, ov[0].ProfileID, ov[0].Org.DefaultModel, ov[0].Project.RoutingSettings, ov[0].Org.Profiles, ov[0].Org.Rules)
 	return &rows[0], nil
+}
+
+var uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// ProjectSelection is the model selection a request of this project sees when no particular key is involved: org and
+// project defaults, the org's agents usable by the project, and its org/project/agent rules (no key rules, no key agent).
+func (s *SupabaseSource) ProjectSelection(ctx context.Context, orgID, projectID string) (Selection, error) {
+	if !uuidRE.MatchString(orgID) || !uuidRE.MatchString(projectID) {
+		return Selection{}, ErrNotFound
+	}
+	q := url.Values{}
+	q.Set("id", "eq."+projectID)
+	q.Set("org_id", "eq."+orgID)
+	q.Set("select", "routing_settings,orgs(default_model,model_profiles(id,project_id,name,mode,fixed_model,goal,limits,fallbacks,locked),model_rules(id,scope,scope_id,pattern,action,target,goal,priority,enabled))")
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL+"/rest/v1/projects?"+q.Encode(), nil)
+	if err != nil {
+		return Selection{}, err
+	}
+	req.Header.Set("apikey", s.secret)
+	req.Header.Set("Accept", "application/json")
+	resp, err := s.hc.Do(req)
+	if err != nil {
+		return Selection{}, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode != http.StatusOK {
+		return Selection{}, fmt.Errorf("supabase returned %d: %.200s", resp.StatusCode, body)
+	}
+	var rows []struct {
+		Routing json.RawMessage `json:"routing_settings"`
+		Org     orgFields       `json:"orgs"`
+	}
+	if err := json.Unmarshal(body, &rows); err != nil {
+		return Selection{}, err
+	}
+	if len(rows) == 0 {
+		return Selection{}, ErrNotFound
+	}
+	return buildSelection("", projectID, nil, rows[0].Org.DefaultModel, rows[0].Routing, rows[0].Org.Profiles, rows[0].Org.Rules), nil
 }

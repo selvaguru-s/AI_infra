@@ -75,22 +75,7 @@ func (d Deps) lookupModelFor(w http.ResponseWriter, r *http.Request, key *keysto
 // lookupModelInner runs model selection (module 3.3: agents, rules, lock, defaults) and returns the model to route to.
 // need, if set, is what the endpoint requires of a model (chat, embeddings): the default chain skips models without it.
 func (d Deps) lookupModelInner(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, name string, need func(*catalog.Model) bool) (*catalog.Model, bool) {
-	env := selection.Env{
-		Lookup: func(n string) (string, bool) {
-			if m, ok := d.Models.Resolve(key.OrgID, n); ok {
-				return m.PublicName, true
-			}
-			return "", false
-		},
-		Allowed: func(n, c string) bool {
-			return modelAllowed(key.AllowedModels, n) || modelAllowed(key.AllowedModels, c)
-		},
-	}
-	if need != nil {
-		env.Fits = func(c string) bool { m, ok := d.Models.Resolve(key.OrgID, c); return ok && need(m) }
-	}
-	dec, serr := selection.Resolve(name, strings.TrimSpace(r.Header.Get("X-Agent")), key.Selection,
-		selection.Config{KeyID: key.ID, ProjectID: key.ProjectID, PlatformDefault: d.PlatformDefaultModel}, env)
+	dec, serr := d.selectModel(key.OrgID, key.ID, key.ProjectID, key.AllowedModels, key.Selection, name, strings.TrimSpace(r.Header.Get("X-Agent")), need)
 	setSelection(w, r, &dec)
 	if serr != nil {
 		if serr.Code == "model_not_allowed" {
@@ -106,6 +91,24 @@ func (d Deps) lookupModelInner(w http.ResponseWriter, r *http.Request, key *keys
 		return nil, false
 	}
 	return model, true
+}
+
+// selectModel runs the resolver with the catalog and allowlist of one org/key. Shared by live requests and the
+// "Why this model?" dry run, so both always give the same answer.
+func (d Deps) selectModel(orgID, keyID, projectID string, allowed []string, sel keystore.Selection, name, agent string, need func(*catalog.Model) bool) (selection.Decision, *selection.Error) {
+	env := selection.Env{
+		Lookup: func(n string) (string, bool) {
+			if m, ok := d.Models.Resolve(orgID, n); ok {
+				return m.PublicName, true
+			}
+			return "", false
+		},
+		Allowed: func(n, c string) bool { return modelAllowed(allowed, n) || modelAllowed(allowed, c) },
+	}
+	if need != nil {
+		env.Fits = func(c string) bool { m, ok := d.Models.Resolve(orgID, c); return ok && need(m) }
+	}
+	return selection.Resolve(name, agent, sel, selection.Config{KeyID: keyID, ProjectID: projectID, PlatformDefault: d.PlatformDefaultModel}, env)
 }
 
 // setSelection publishes the decision: response headers (also on errors), log fields, and fallbacks for candidates().

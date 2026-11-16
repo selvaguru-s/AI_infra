@@ -59,7 +59,7 @@ export function canManageMember(actor: Role | null | undefined, target: Role): b
   return target !== "owner" || can(actor, "members.manageOwners");
 }
 
-export type NavGroup = "Build" | "Monitor" | "Account";
+export type NavGroup = "Build" | "Intelligence" | "Monitor" | "Account";
 export type NavItem = { href: string; label: string; cap: Capability; group?: NavGroup };
 
 /** Sidebar entries, in order. Items without a group sit at the top; a group with no visible item is not shown at all. */
@@ -70,6 +70,8 @@ export const NAV: NavItem[] = [
   { href: "/playground", label: "Playground", cap: "keys.manage", group: "Build" },
   { href: "/credentials", label: "Provider keys", cap: "keys.manage", group: "Build" },
   { href: "/models", label: "Models", cap: "projects.view", group: "Build" },
+  { href: "/agents", label: "Agents", cap: "logs.view", group: "Intelligence" },
+  { href: "/rules", label: "Model rules", cap: "logs.view", group: "Intelligence" },
   { href: "/usage", label: "Usage", cap: "logs.view", group: "Monitor" },
   { href: "/logs", label: "Logs", cap: "logs.view", group: "Monitor" },
   { href: "/alerts", label: "Alerts", cap: "logs.view", group: "Monitor" },
@@ -82,7 +84,7 @@ export const NAV: NavItem[] = [
 export function navSections(role: Role | null | undefined): { title: NavGroup | null; items: NavItem[] }[] {
   const items = navFor(role);
   const out: { title: NavGroup | null; items: NavItem[] }[] = [{ title: null, items: items.filter((n) => !n.group) }];
-  for (const g of ["Build", "Monitor", "Account"] as const) {
+  for (const g of ["Build", "Intelligence", "Monitor", "Account"] as const) {
     const list = items.filter((n) => n.group === g);
     if (list.length) out.push({ title: g, items: list });
   }

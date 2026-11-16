@@ -108,7 +108,8 @@ func main() {
 	if v, err := strconv.ParseFloat(os.Getenv("TRACE_SAMPLE_RATIO"), 64); err == nil && v >= 0 && v <= 1 {
 		traceRatio = &v
 	}
-	store := keystore.NewCache(rdb, keystore.NewSupabaseSource(cfg.SupabaseURL, cfg.SupabaseSecretKey),
+	keySource := keystore.NewSupabaseSource(cfg.SupabaseURL, cfg.SupabaseSecretKey)
+	store := keystore.NewCache(rdb, keySource,
 		cfg.KeyCacheTTL, cfg.KeyCacheNegTTL, cfg.KeyCacheStaleMax)
 
 	// Model catalog: loaded once at startup, refreshed in the background. A failed first load is not
@@ -136,6 +137,7 @@ func main() {
 			Embed:     embedder,
 			// the last link of the "default" model chain (agent, project, org, platform); module 3.3c
 			PlatformDefaultModel: envOr("PLATFORM_DEFAULT_MODEL", "gpt-5-mini"),
+			Selections:           keySource,
 			Feedback:             &feedback.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey}, Owners: owners,
 			Admin:   admin,
 			KeyUsed: keyUsedRecorder(rdb, billStore),

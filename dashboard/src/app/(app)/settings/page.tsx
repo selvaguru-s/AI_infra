@@ -5,6 +5,19 @@ import { createClient } from "@/lib/supabase/server";
 export default async function SettingsPage() {
   const ctx = await requireCap("org.settings");
   const supabase = await createClient();
-  const { data } = await supabase.from("orgs").select("store_bodies, retention_days").eq("id", ctx.org.id).single();
-  return <SettingsView orgId={ctx.org.id} orgName={ctx.org.name} storeBodies={!!data?.store_bodies} retentionDays={data?.retention_days ?? 30} />;
+  const [{ data }, proj, models] = await Promise.all([
+    supabase.from("orgs").select("store_bodies, retention_days, default_model").eq("id", ctx.org.id).single(),
+    ctx.project ? supabase.from("projects").select("routing_settings").eq("id", ctx.project.id).single() : Promise.resolve({ data: null }),
+    supabase.from("models").select("public_name, capabilities").order("public_name"),
+  ]);
+  const routing = ((proj.data as { routing_settings?: { default_model?: string; unknown_to_default?: boolean } } | null)?.routing_settings) ?? {};
+  const chatModels = ((models.data ?? []) as { public_name: string; capabilities: { chat?: boolean } }[]).filter((m) => m.capabilities?.chat).map((m) => m.public_name);
+  return (
+    <SettingsView
+      orgId={ctx.org.id} orgName={ctx.org.name} storeBodies={!!data?.store_bodies} retentionDays={data?.retention_days ?? 30}
+      defaults={{ org: data?.default_model ?? "", project: routing.default_model ?? "", unknownToDefault: !!routing.unknown_to_default }}
+      projectName={ctx.project?.name ?? null} models={chatModels}
+      platformDefault={process.env.PLATFORM_DEFAULT_MODEL ?? "gpt-5-mini"}
+    />
+  );
 }
