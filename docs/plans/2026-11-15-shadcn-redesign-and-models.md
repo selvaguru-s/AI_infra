@@ -1,5 +1,7 @@
 # Plan (2026-11-15): shadcn/ui black-and-white redesign + new Models catalog
 
+> Status: FINISHED (2026-11-16), kept as history. Current plan: docs/plans/2026-11-16-phase3-intelligence.md.
+
 ## Context
 The dashboard works and is well tested, but the user finds the UI "3rd grade". After trying HeroUI with a coral theme, they now want **shadcn/ui, black and white, light + dark**, modeled on **https://llmgateway.io**. They also want the **Models page reworked**, with a proper list and a **detail page per model** like llmgateway's.
 

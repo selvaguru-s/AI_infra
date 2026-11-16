@@ -1,5 +1,7 @@
 # Plan (2026-11-16): Azure as the main provider + Azure catalog models with official details
 
+> Status: FINISHED (2026-11-16), kept as history. Current plan: docs/plans/2026-11-16-phase3-intelligence.md.
+
 ## Context
 The user wants Azure AI Foundry (https://ai.azure.com/catalog/models) to be the main source and route for models, with model pages showing Azure-style details. Today Azure OpenAI is only the *fallback* route for 4 GPT models, and the local dev stack does not even give the gateway Azure credentials. Decisions made with the user:
 - **Route Azure first** for every catalog model Azure offers. GPT-5 family + Text Embedding 3 Small: Azure first, OpenAI fallback. Claude stays on Anthropic, Gemini on Google, and deepseek-chat/reasoner on DeepSeek, because Azure's versions differ or aren't offered.

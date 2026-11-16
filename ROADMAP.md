@@ -20,7 +20,7 @@ If something blocks you, stop and tell me instead of expanding scope.
 ```
 
 ## Dependency overview
-Phase 0 -> Phase 1 (1.1-1.3 tenancy, 1.4-1.18 gateway, 1.19-1.20 dashboard) -> Phase 2 (needs 1.18 logs) -> Phase 3 (needs 1.4 hook point) -> Phase 4 (needs 2.1 logs, 3.1 ML service) -> Phase 5 (needs 4.x evals, 3.2 PII cleaning).
+Phase 0 -> Phase 1 (1.1-1.3 tenancy, 1.4-1.18 gateway, 1.19-1.20 dashboard) -> Phase 2 (needs 1.18 logs) -> Phase 3 Intelligence (needs 2.1 logs; embeddings through the gateway, no Python ML service) -> Phase 4 Security (needs 1.4 hook point; guardrails last) -> Phase 5 Own-model (needs 3.9 evals, 4.2 PII cleaning). Order changed by the user on 2026-11-16 (Intelligence before Security).
 Within Phase 1, 1.19-1.20 (dashboard) can be done any time after 1.3.
 
 ---
@@ -191,86 +191,70 @@ Within Phase 1, 1.19-1.20 (dashboard) can be done any time after 1.3.
 
 ---
 
-## Phase 3: Security
+## Phase 3: Intelligence
 
-### 3.1 Guardrail service skeleton
+Full plan with design decisions, files to touch and Accept checks per submodule: `docs/plans/2026-11-16-phase3-intelligence.md` (one submodule per Sonnet session; use the session prompt in that file). Goal: measure -> understand -> recommend -> route.
+
+- 3.1 Foundations: 3.1a log columns + system keys, 3.1b embedder + better mock embeddings
+- 3.2 Feedback: 3.2a `/v1/feedback` API, 3.2b feedback in the dashboard
+- 3.3 Model selection (spec "Model selection logic"): 3.3a tables, 3.3b resolver, 3.3c wire into gateway, 3.3d Agents/Rules UI + "Why this model?"
+- 3.4 Semantic cache (spec Feature 5): 3.4a pgvector storage, 3.4b gateway lookup/store, 3.4c cache settings + analytics
+- 3.5 Savings insights: 3.5a insights engine + page, 3.5b provider prompt caching assist
+- 3.6 Compare models side by side (Playground)
+- 3.7 Prompt management: 3.7a tables, 3.7b gateway rendering, 3.7c editor UI
+- 3.8 Datasets: 3.8a tables + sampling from logs, 3.8b UI + JSONL upload
+- 3.9 Evals (spec Feature 4): 3.9a tables + estimate, 3.9b eval worker, 3.9c judge, 3.9d eval UI
+- 3.10 Live quality monitors: 3.10a monitor worker, 3.10b quality chart + alert
+- 3.11 Use-case classifier: 3.11a classifier, 3.11b label traffic
+- 3.12 Scores + advisor: 3.12a model task scores, 3.12b recommendations page
+- 3.13 Auto router (was 5.7): 3.13a scoring engine, 3.13b wire `model: auto`, 3.13c UI
+- 3.14 Cascade, exploration, canary (was 5.8): 3.14a cascade, 3.14b exploration + suggestions + canary
+
+---
+
+## Phase 4: Security
+
+Order inside this phase (user decision 2026-11-16, guardrails last): 4.7 platform security, 4.5 security policies + routing policy, then the guardrail modules 4.1-4.4, then 4.6. 4.2 (PII masking) must be done before 5.2.
+
+### 4.1 Guardrail service skeleton
 - Spec: Feature 7 (engines)
 - Tasks: FastAPI `/check` (input/output stages), gateway client with timeout + fail-open/closed policy, latency metric; budget under 30 ms.
 - Accept: gateway calls service on every request; p95 added latency reported.
 
-### 3.2 PII + secrets
+### 4.2 PII + secrets
 - Tasks: Presidio with India recognizers (Aadhaar, PAN), card numbers; regex secret packs; actions log/mask/block.
 - Accept: labeled test set meets agreed precision/recall; mask round-trip correct.
 
-### 3.3 Injection + moderation
+### 4.3 Injection + moderation
 - Tasks: injection/jailbreak classifier, moderation (Llama Guard or similar), flag vs block, RAG-content scanning.
 - Accept: benchmark set results recorded in `docs/`; async "flag" mode works.
 
-### 3.4 Topic rules + output checks
+### 4.4 Topic rules + output checks
 - Tasks: keyword/topic rules with fallback message; JSON/schema validation with one retry.
 - Accept: tests for rewrite, block, retry-once-then-fail.
 
-### 3.5 Security policies + routing policy
+### 4.5 Security policies + routing policy
 - Tasks: `security_policies` per project, policy editor API; data-residency and `trains_on_data` provider filter in routing.
 - Accept: provider that trains on data is skipped when policy forbids it.
 
-### 3.6 Security dashboard + review queue
+### 4.6 Security dashboard + review queue
 - Tasks: blocked/flagged charts, top offenders, false-positive review (stored as detector training data).
 - Accept: marking false positive stores a labeled example.
 
-### 3.7 Platform security
+### 4.7 Platform security
 - Tasks: audit log UI, per-key IP allowlist UI, SSO (SAML), 2FA.
 - Accept: login with 2FA works; SSO tested with a dev IdP.
 
 ---
 
-## Phase 4: Intelligence
-
-### 4.1 Embeddings + semantic cache
-- Tasks: embedding endpoint in `ml/`; `semantic_cache` pgvector table; threshold 0.95; namespaced lookup; skip rules; analytics counters.
-- Accept: rephrased question hits (`cache: semantic`); other project/tenant never hits.
-
-### 4.2 Feedback endpoint
-- Tasks: `/v1/feedback` (request id, rating, comment) + `feedback` table + dashboard display.
-- Accept: thumbs-down stored and linked to the request; cross-tenant ids rejected.
-
-### 4.3 Model selection logic (profiles, rules, lock)
-- Spec: Model selection logic (steps 1-9, tables)
-- Tasks: `model_profiles`, `model_rules`, `routing_decisions`; resolution order; lock; wildcards; response headers; "default" mode; Specific mode with fallbacks. (Auto is stubbed until 5.7.)
-- Accept: the 6 worked examples in the spec pass as tests; resolution under 5 ms.
-- Note: cheap and central; may be pulled earlier if design partners need agent-level control.
-
-### 4.4 Datasets from logs / JSONL
-- Tasks: sampling by filters; JSONL upload; `datasets`/`dataset_items`; Storage layout.
-- Accept: 500-row sample created and re-readable; RLS verified.
-
-### 4.5 Eval runner + judge
-- Spec: Feature 4
-- Tasks: `eval_runs`/`eval_results`; queue worker with per-org concurrency; candidates via normal gateway path; judge + rubrics; cost estimate; cancel keeps partial results.
-- Accept: 20-item run over 2 models produces scores and a cost figure; cancel works.
-
-### 4.6 Eval report UI
-- Tasks: avg score, win/tie/loss, cost, latency, 20 worst examples side by side.
-- Accept: report matches DB aggregates.
-
-### 4.7 Use-case classifier
-- Tasks: small embedding classifier (task type, difficulty, language), cached by system-prompt hash; labels written to `requests.use_case`.
-- Accept: labeled test set accuracy recorded; cache hit verified.
-
-### 4.8 Advisor recommendations
-- Tasks: `model_task_scores`; grouping by use case; recommendation cards with projected savings; "Why this model?" tester.
-- Accept: seeded data yields the spec's example-style suggestion with correct savings math.
-
----
-
-## Phase 5: Own-model pipeline + auto-routing
+## Phase 5: Own-model pipeline
 
 ### 5.1 Opt-in collection
 - Tasks: per-project switch, data-use agreement acceptance recorded, collection records (prompt, response, score, feedback, label).
 - Accept: nothing collected until opt-in; opt-out stops it; export and delete work.
 
 ### 5.2 Clean
-- Tasks: PII/secret masking via 3.2, drop blocked/errored, near-duplicate removal.
+- Tasks: PII/secret masking via 4.2, drop blocked/errored, near-duplicate removal.
 - Accept: sample dataset shrinks as expected; zero PII in output on test set.
 
 ### 5.3 Curate + dataset editor
@@ -289,25 +273,18 @@ Within Phase 1, 1.19-1.20 (dashboard) can be done any time after 1.3.
 - Tasks: scheduled/threshold retrain, version comparison view, one-click rollback.
 - Accept: rollback restores previous routing within one cache refresh.
 
-### 5.7 Auto router
-- Spec: Auto router logic, scoring formulas, goal weights table
-- Tasks: candidate filter, task detection (rules + classifier), score formula, quality blend `Q`, quality floor, sticky sessions (30 min).
-- Accept: unit tests reproduce spec worked examples for goals cost/balanced/quality/speed.
-
-### 5.8 Cascade, exploration, suggestions
-- Tasks: cheap-first cascade with check/judge, 2% opt-in exploration judged in background, weekly suggestion job, Apply and 10% canary buttons.
-- Accept: suggestion thresholds (0.02 / 30% / 0.05) tested; canary splits traffic 10%.
+(5.7 Auto router and 5.8 Cascade moved to Phase 3 as 3.13 and 3.14 on 2026-11-16.)
 
 ---
 
 ## Phase 6: Backlog (pick by demand)
-Prompt management, Batch API, Playground, Usage-based rebilling, Gemini-native endpoint, RAG as a service, Agent tracing, Multimodal endpoints, Self-hosted edition, Tenant model marketplace, SDKs and integrations, INR extras. Break each into modules when chosen.
+Batch API, Usage-based rebilling, Gemini-native endpoint, RAG as a service, Agent tracing, Multimodal endpoints, Self-hosted edition, Tenant model marketplace, SDKs and integrations, INR extras. Break each into modules when chosen. (Prompt management moved to 3.7; Playground was built in 2026-11-15, side-by-side compare is 3.6.)
 
 ---
 
 ## Notes and spec issues found
 - **Model ids:** spec mixes `claude-sonnet-5.5` and `claude-sonnet-5-5`; pick one canonical form in 0.2 and support aliases.
-- **Selection logic timing:** spec puts model advisor in Phase 4 but auto routing in Phase 5; module 4.3 (rules/profiles) does not need ML and can move earlier.
+- **Selection logic timing:** resolved 2026-11-16: advisor, rules/profiles and auto routing are all in Phase 3 (3.3, 3.12, 3.13).
 - **Pricing:** decided for 2.8 (credits + markup, see docs/decisions.md); plans/subscriptions come later.
 - **Reuse licences:** check LiteLLM/Portkey licences before copying adapter code (1.6-1.11).
 - **Provider terms:** review reselling and output-training restrictions before launch (1.14) and before 5.4. OpenRouter was dropped in 1.11 because its standard terms bar "reselling API access to Models" (see docs/decisions.md); the same review is still needed for every direct provider and for Azure/AWS/Google Cloud.

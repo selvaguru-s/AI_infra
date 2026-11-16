@@ -1,6 +1,6 @@
 # Progress Tracker
 
-**NEXT (ask the user first): the Azure work is committed (b589c37, 2026-11-16). The user wants to REVIEW the upcoming phases and move the guardrail service (3.1-3.4) to the END, not now; agree the new order with them before starting a module. Razorpay 2.9 ON HOLD. Bedrock/Vertex deferred. START THE APP: `make dev-up` (dashboard :3000, gateway :8086 with mock Azure). Commits so far: ecfebde baseline, b782fce HeroUI version, 2d963ed shadcn redesign + public Models, d033fba provider-key autofill fix, b589c37 Azure main provider.**
+**NEXT: Phase 3 Intelligence, submodule 3.1a (plan: `docs/plans/2026-11-16-phase3-intelligence.md`, one submodule per session, copy the session prompt from that file). Phase order changed 2026-11-16: 3 Intelligence -> 4 Security (guardrails last) -> 5 Own-model. Razorpay 2.9 ON HOLD. Bedrock/Vertex deferred. START THE APP: `make dev-up` (dashboard :3000, gateway :8086 with mock Azure). Commits so far: ecfebde baseline, b782fce HeroUI version, 2d963ed shadcn redesign + public Models, d033fba provider-key autofill fix, b589c37 Azure main provider.**
 **State when last stopped (2026-11-16):** nothing in progress. Done: modules through 2.8, the shadcn black-and-white redesign (all pages, HeroUI removed), the public Models catalog, and Azure as the main provider (GPT routes Azure first with OpenAI fallback, 31 Azure chat models, Azure-style model details, "Price not verified" placeholders with an admin price editor). Every test suite is green (Go, RLS + catalog SQL, Azure e2e, 26 vitest, 61 Playwright on a production build). Details in the Notes log at the bottom.
 
 ## How to resume (any new session)
@@ -48,34 +48,58 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - [x] 2.8 Billing: prepaid credits + markup, dummy payments (2026-11-15)
 - [ ] 2.9 Razorpay
 
-## Phase 3: Security
-- [ ] 3.1 Guardrail service skeleton
-- [ ] 3.2 PII + secrets
-- [ ] 3.3 Injection + moderation
-- [ ] 3.4 Topic rules + output checks
-- [ ] 3.5 Security policies + routing policy
-- [ ] 3.6 Security dashboard + review queue
-- [ ] 3.7 Platform security (audit UI, IP allowlist, SSO, 2FA)
+## Phase 3: Intelligence (plan: docs/plans/2026-11-16-phase3-intelligence.md)
+- [ ] 3.1a Log columns + system keys
+- [ ] 3.1b Embedder + better mock embeddings
+- [ ] 3.2a /v1/feedback API
+- [ ] 3.2b Feedback in the dashboard
+- [ ] 3.3a Model selection tables (agents, rules, defaults)
+- [ ] 3.3b Selection resolver (pure Go)
+- [ ] 3.3c Wire selection into the gateway
+- [ ] 3.3d Agents & Rules UI + "Why this model?"
+- [ ] 3.4a Semantic cache storage (pgvector)
+- [ ] 3.4b Semantic cache lookup/store in the gateway
+- [ ] 3.4c Cache settings + analytics
+- [ ] 3.5a Savings insights engine + page
+- [ ] 3.5b Provider prompt caching assist
+- [ ] 3.6 Compare models side by side
+- [ ] 3.7a Prompt management tables
+- [ ] 3.7b Prompt rendering in the gateway
+- [ ] 3.7c Prompt editor UI
+- [ ] 3.8a Datasets tables + sampling from logs
+- [ ] 3.8b Datasets UI + JSONL upload
+- [ ] 3.9a Eval tables + cost estimate
+- [ ] 3.9b Eval worker
+- [ ] 3.9c Judge
+- [ ] 3.9d Eval UI + report
+- [ ] 3.10a Live quality monitor worker
+- [ ] 3.10b Quality chart + quality_drop alert
+- [ ] 3.11a Use-case classifier
+- [ ] 3.11b Label traffic with use cases
+- [ ] 3.12a Model task scores
+- [ ] 3.12b Recommendations (advisor) page
+- [ ] 3.13a Auto router scoring engine
+- [ ] 3.13b Wire model: auto + sticky sessions
+- [ ] 3.13c Auto router UI
+- [ ] 3.14a Cascade
+- [ ] 3.14b Exploration, suggestions, canary
 
-## Phase 4: Intelligence
-- [ ] 4.1 Embeddings + semantic cache
-- [ ] 4.2 Feedback endpoint
-- [ ] 4.3 Model selection logic (profiles, rules, lock)
-- [ ] 4.4 Datasets from logs / JSONL
-- [ ] 4.5 Eval runner + judge
-- [ ] 4.6 Eval report UI
-- [ ] 4.7 Use-case classifier
-- [ ] 4.8 Advisor recommendations
+## Phase 4: Security (guardrails last; order: 4.7, 4.5, 4.1-4.4, 4.6)
+- [ ] 4.1 Guardrail service skeleton
+- [ ] 4.2 PII + secrets
+- [ ] 4.3 Injection + moderation
+- [ ] 4.4 Topic rules + output checks
+- [ ] 4.5 Security policies + routing policy
+- [ ] 4.6 Security dashboard + review queue
+- [ ] 4.7 Platform security (audit UI, IP allowlist, SSO, 2FA)
 
-## Phase 5: Own-model pipeline + auto-routing
+## Phase 5: Own-model pipeline (5.7/5.8 moved to 3.13/3.14)
 - [ ] 5.1 Opt-in collection
-- [ ] 5.2 Clean
+- [ ] 5.2 Clean (needs 4.2)
 - [ ] 5.3 Curate + dataset editor
 - [ ] 5.4 Managed fine-tuning
 - [ ] 5.5 Eval gate + deploy
 - [ ] 5.6 Retrain + rollback
-- [ ] 5.7 Auto router
-- [ ] 5.8 Cascade, exploration, suggestions
 
 ## Phase 6: Backlog
 (decide after launch)
@@ -139,3 +163,5 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - The shadcn components in `src/components/ui` still use `secondary` where upstream uses `accent`/`muted` for hover/selected backgrounds (identical colours in this theme); fine to leave.
 
 **2026-11-16, Azure as the main provider DONE** (plan: `docs/plans/2026-11-16-azure-models.md`). Migration 15 (model details, Azure first, 31 Azure models, price verification, admin price editor), catalog SQL test extended (13 new checks), `tests/e2e/azure_catalog_e2e.py` (added to `make e2e`), model pages show GA/Preview, version, token split, modalities, knowledge cutoff and "Price not verified" markers; Platform pricing has a Model prices editor. TODO for the user: when an Azure resource exists, put `AZURE_OPENAI_API_KEY` / `AZURE_OPENAI_BASE_URL` in `.env`, create deployments named exactly like the catalog's Azure model names, and enter real prices on Platform pricing > Model prices.
+
+**2026-11-16, Phase 3 Intelligence planned (docs only).** Azure work committed (b589c37). The user swapped phases: 3 = Intelligence, 4 = Security (guardrails last: 4.7, 4.5, 4.1-4.4, 4.6), 5 = Own-model (5.7/5.8 moved to 3.13/3.14). The plan `docs/plans/2026-11-16-phase3-intelligence.md` has 34 small submodules (3.1a ... 3.14b), each with files to touch and an Accept check, sized for one Sonnet 5.5 session; use its session prompt. Key choices: embeddings through our own gateway (no Python ML service, all Go), pgvector semantic cache, system keys (playground/eval/monitor) so evals and monitors go through the normal billed path, high-volume rows in ClickHouse. Older plan files are marked FINISHED. NEXT: 3.1a.
