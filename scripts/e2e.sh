@@ -78,6 +78,9 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/logging_e2e.py
 # ClickHouse pipeline (2.1): skipped automatically when ClickHouse is not running (make ch-up).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/clickhouse_e2e.py
 
+# Intelligence foundations (3.1a): eval system key through the normal path + new log columns (ClickHouse part skipped if not running).
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/intel_foundations_e2e.py
+
 # Tag budgets + hourly rollups (2.2): real Supabase + Redis (+ ClickHouse if running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/tagbudget_e2e.py
 

@@ -49,6 +49,9 @@ func chRow(r Record) map[string]any {
 		"cache_creation_tokens": r.CacheCreationTokens, "cost_usd": fmt.Sprintf("%.8f", r.CostUSD), "saved_cost_usd": fmt.Sprintf("%.8f", r.SavedCostUSD),
 		"latency_ms": max(r.LatencyMS, 0), "attempts": r.Attempts, "route_trail": r.RouteTrail, "tags": tags,
 		"trace_id": r.TraceID, "session_id": r.SessionID, "billed_usd": fmt.Sprintf("%.8f", r.BilledUSD),
+		"source": r.Source, "system_hash": r.SystemHash, "prompt_hash": r.PromptHash, "max_tokens_requested": max(r.MaxTokensRequested, 0),
+		"agent": r.Agent, "selection_mode": r.SelectionMode, "rule_id": r.RuleID, "use_case": r.UseCase,
+		"prompt_id": r.PromptID, "prompt_version": max(r.PromptVersion, 0),
 	}
 	if r.TTFTMS != nil {
 		m["ttft_ms"] = max(*r.TTFTMS, 0)

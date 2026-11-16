@@ -58,6 +58,25 @@ func TestRequestLogRecordsASuccessfulCall(t *testing.T) {
 	if r.CreatedAt.IsZero() || r.CreatedAt.Nanosecond()%1_000_000 != 0 {
 		t.Fatalf("created_at has millisecond precision so Postgres and ClickHouse agree on the dedup key: %v", r.CreatedAt)
 	}
+	if r.Source != "app" || r.PromptHash == "" || r.SystemHash != "" || r.MaxTokensRequested != 50 {
+		t.Fatalf("intelligence fields (3.1a): %+v", r)
+	}
+}
+
+func TestRequestLogSourceComesFromTheSystemPurposeNotFromTags(t *testing.T) {
+	c := &capSink{}
+	e := logEnv(t, bkey(func(k *keystore.KeyInfo) { k.SystemPurpose = "eval"; k.DefaultTags = map[string]any{"source": "eval"} }), c)
+	call(e.h, "POST", "/v1/chat/completions", `{"model":"gpt-x","messages":[{"role":"system","content":"s"},{"role":"user","content":"hi"}]}`, nil, "")
+	// a customer key cannot claim to be a system key by tagging itself
+	f := &capSink{}
+	e2 := logEnv(t, bkey(func(k *keystore.KeyInfo) { k.DefaultTags = map[string]any{"source": "eval"} }), f)
+	call(e2.h, "POST", "/v1/chat/completions", `{"model":"gpt-x","messages":[{"role":"user","content":"hi"}]}`, map[string]string{"x-gateway-tags": "source=monitor"}, "")
+	if got := c.all(); len(got) != 1 || got[0].Source != "eval" || got[0].SystemHash == "" {
+		t.Fatalf("system key: %+v", got)
+	}
+	if got := f.all(); len(got) != 1 || got[0].Source != "app" {
+		t.Fatalf("tags must not set the source: %+v", got)
+	}
 }
 
 func TestRequestLogRecordsErrorsAndSkipsUnauthenticatedAndNonGenerative(t *testing.T) {

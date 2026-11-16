@@ -32,7 +32,18 @@ CREATE TABLE IF NOT EXISTS gateway.requests
     tags                  Map(String, String),
     trace_id              String DEFAULT '',
     session_id            String DEFAULT '',
-    billed_usd            Decimal(18, 8) DEFAULT 0   -- what the customer was charged (provider cost + markup / BYOK fee); 0 for cache hits and grandfathered orgs
+    billed_usd            Decimal(18, 8) DEFAULT 0,  -- what the customer was charged (provider cost + markup / BYOK fee); 0 for cache hits and grandfathered orgs
+    -- module 3.1a (intelligence): source = app | playground | eval | monitor; hashes = sha256 prefixes (no prompt text)
+    source                LowCardinality(String) DEFAULT '',
+    system_hash           String DEFAULT '',
+    prompt_hash           String DEFAULT '',
+    max_tokens_requested  UInt32 DEFAULT 0,
+    agent                 LowCardinality(String) DEFAULT '',   -- 3.3
+    selection_mode        LowCardinality(String) DEFAULT '',   -- 3.3
+    rule_id               String DEFAULT '',                   -- 3.3
+    use_case              LowCardinality(String) DEFAULT '',   -- 3.11
+    prompt_id             String DEFAULT '',                   -- 3.7
+    prompt_version        UInt32 DEFAULT 0                     -- 3.7
 )
 -- ReplacingMergeTree is the backstop for at-least-once delivery: a duplicate (same sorting key) disappears at merge time.
 -- The ingest also sends a deterministic insert_deduplication_token, so an identical retried batch is dropped at insert time.
@@ -43,6 +54,17 @@ SETTINGS non_replicated_deduplication_window = 10000;
 
 -- upgrade path for tables created before billing (no-op on a fresh install); must run before any view that reads the column
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS billed_usd Decimal(18, 8) DEFAULT 0;
+-- module 3.1a upgrade path (no-op on a fresh install)
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS source LowCardinality(String) DEFAULT '';
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS system_hash String DEFAULT '';
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS prompt_hash String DEFAULT '';
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS max_tokens_requested UInt32 DEFAULT 0;
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS agent LowCardinality(String) DEFAULT '';
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS selection_mode LowCardinality(String) DEFAULT '';
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS rule_id String DEFAULT '';
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS use_case LowCardinality(String) DEFAULT '';
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS prompt_id String DEFAULT '';
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS prompt_version UInt32 DEFAULT 0;
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Module 2.2: hourly rollups, filled automatically by materialized views on every insert into gateway.requests.

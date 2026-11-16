@@ -32,6 +32,8 @@ type KeyInfo struct {
 	AllowedModels    []string       `json:"allowed_models"`
 	IPAllowlist      []string       `json:"ip_allowlist"`
 	DefaultTags      map[string]any `json:"default_tags"`
+	// set only on platform system keys (playground | eval | monitor, module 3.1a); members cannot write it
+	SystemPurpose string `json:"system_purpose"`
 	// EFFECTIVE credential settings (key -> project -> org), resolved when the key is loaded:
 	// platform | byok | hybrid, and whether a failing BYOK key may fall back to our platform key.
 	CredentialMode string `json:"credential_mode"`

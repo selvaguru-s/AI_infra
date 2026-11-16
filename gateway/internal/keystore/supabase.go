@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const selectCols = "id,org_id,project_id,name,environment,prefix,monthly_budget_usd,daily_budget_usd,rpm,tpm,allowed_models,ip_allowlist,default_tags,expires_at,revoked_at," +
+const selectCols = "id,org_id,project_id,name,environment,prefix,monthly_budget_usd,daily_budget_usd,rpm,tpm,allowed_models,ip_allowlist,default_tags,system_purpose,expires_at,revoked_at," +
 	"credential_mode,byok_fallback_to_platform,projects(credential_mode,byok_fallback_to_platform,cache_settings),orgs(credential_mode,byok_fallback_to_platform,store_bodies,org_billing(enforced,markup_pct,byok_fee_pct),tag_budgets(tag_key,tag_value,monthly_budget_usd))"
 
 type modeFields struct {

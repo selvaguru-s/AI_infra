@@ -63,6 +63,19 @@ type Record struct {
 	TraceID   string `json:"trace_id,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
 	Spans     []Span `json:"spans,omitempty"`
+	// intelligence (module 3.1a). Source: app | playground | eval | monitor (from the key's system purpose, never from tags).
+	// Hashes are hex sha256 prefixes of the canonical JSON (system prompt; whole prompt), for savings insights and the
+	// classifier cache; the selection/prompt fields are filled by modules 3.3, 3.7 and 3.11 and stay empty until then.
+	Source             string `json:"source,omitempty"`
+	SystemHash         string `json:"system_hash,omitempty"`
+	PromptHash         string `json:"prompt_hash,omitempty"`
+	MaxTokensRequested int    `json:"max_tokens_requested,omitempty"`
+	Agent              string `json:"agent,omitempty"`
+	SelectionMode      string `json:"selection_mode,omitempty"`
+	RuleID             string `json:"rule_id,omitempty"`
+	UseCase            string `json:"use_case,omitempty"`
+	PromptID           string `json:"prompt_id,omitempty"`
+	PromptVersion      int    `json:"prompt_version,omitempty"`
 }
 
 // Span is one timed step of a request (auth, cache, a provider attempt, ...). Times are Unix microseconds.

@@ -55,6 +55,7 @@ func cacheable(api string, body []byte, s keystore.CacheSettings, stream bool) (
 // cacheLookup runs after model resolution and BEFORE admit: a hit consumes no tokens-per-minute, no budget and no
 // provider call. It returns true when it has already written the response.
 func (d Deps) cacheLookup(w http.ResponseWriter, r *http.Request, api string, body []byte, model *catalog.Model, stream bool) bool {
+	recPromptInfo(r, api, body) // every generative call passes here (hit or miss), so the prompt hashes are always logged
 	key := gwctx.Key(r.Context())
 	st := limitsOf(r)
 	if d.Cache == nil || st == nil || !key.Cache.ExactEnabled {

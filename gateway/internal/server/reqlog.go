@@ -15,6 +15,7 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/keystore"
 	"github.com/selva/ai-gateway/gateway/internal/providers"
 	"github.com/selva/ai-gateway/gateway/internal/reqlog"
+	"github.com/selva/ai-gateway/gateway/internal/systemkey"
 	"github.com/selva/ai-gateway/gateway/internal/trace"
 )
 
@@ -41,6 +42,7 @@ func recSetKey(r *http.Request, k *keystore.KeyInfo) {
 	if rec := recOf(r); rec != nil {
 		rec.OrgID, rec.ProjectID, rec.KeyID, rec.KeyPrefix = k.OrgID, k.ProjectID, k.ID, k.Prefix
 		rec.Tags = requestTags(k, r.Header.Get("x-gateway-tags"))
+		rec.Source = systemkey.Source(k.SystemPurpose)
 	}
 }
 

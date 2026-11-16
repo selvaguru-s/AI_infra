@@ -293,3 +293,8 @@
 - **D8 Quality first:** suggestions and auto-routing use the spec's quality floor, and only act on tenant data with at least 30 samples; otherwise they show "not enough data — run an eval". No silent switches: Apply is always a user click (canary optional).
 - **D9 Placeholders are marked:** the global baseline score table (model × task) ships with placeholder scores marked "not verified", editable by platform admins (same pattern as Azure prices).
 - **D10 Migrations** continue the existing numbering: `supabase/migrations/20261114000016_*.sql`, `…17`, … ClickHouse changes go into `infra/clickhouse/schema.sql` as `ALTER TABLE … ADD COLUMN IF NOT EXISTS` (idempotent, applied by `make ch-up`).
+
+## Module 3.1a (2026-11-16)
+- The request-log `source` comes from `api_keys.system_purpose`, a column members cannot write, not from `default_tags`: members can edit tags, so a tag could make customer traffic look like platform eval traffic.
+- System keys are one row per project and purpose (unique index). When the derivation changes (service key rotated) the existing row is moved to the new hash instead of creating a second key; the old secret stops working.
+- Prompt hashes are computed for every generative request at the cache-lookup step (hits included), over canonical JSON (sorted keys, no whitespace) and namespaced by API format; only hashes are stored, never text. The model is not part of the prompt hash, so the same prompt sent to two models groups together (savings insights can still group by model).

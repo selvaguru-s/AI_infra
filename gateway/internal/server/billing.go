@@ -1,12 +1,11 @@
 package server
 
 import (
+	"github.com/selva/ai-gateway/gateway/internal/systemkey"
+
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -162,12 +161,9 @@ type playgroundRequest struct {
 	ProjectID string `json:"project_id"`
 }
 
-// playgroundSecret is the project's Playground API key: HMAC-SHA256(service key, project id). It is derived, never stored (only
-// its hash is, in api_keys), so it needs no extra configuration and nothing to leak from the database.
+// playgroundSecret is the project's Playground API key (a system key, see package systemkey): derived, never stored.
 func playgroundSecret(serviceKey, projectID string) string {
-	m := hmac.New(sha256.New, []byte("playground-key-v1:"+serviceKey))
-	m.Write([]byte(projectID))
-	return "gw_test_" + hex.EncodeToString(m.Sum(nil))[:48]
+	return systemkey.Secret(systemkey.Playground, serviceKey, projectID)
 }
 
 // POST /admin/v1/playground-key: a signed-in owner/admin/developer asks for the Playground key of one project. Called by the
@@ -202,11 +198,12 @@ func (d Deps) playgroundKey(w http.ResponseWriter, r *http.Request) {
 		writeErrorCode(w, r, http.StatusForbidden, kindAuth, "forbidden", "Only owners, admins and developers can use the playground.")
 		return
 	}
-	secret := playgroundSecret(d.Admin.ServiceKey, proj)
-	sum := sha256.Sum256([]byte(secret))
-	st, body, err := d.Admin.rpc(ctx, "playground_ensure_key", "", map[string]string{"p_org": org, "p_project": proj, "p_hash": hex.EncodeToString(sum[:]), "p_prefix": secret[:12]})
-	if err != nil || st/100 != 2 {
-		d.Log.Error("playground key could not be prepared", "status", st, "err", err, "body", string(body))
+	rpc := func(ctx context.Context, fn string, payload any) (int, []byte, error) {
+		return d.Admin.rpc(ctx, fn, "", payload)
+	}
+	secret, err := systemkey.Ensure(ctx, rpc, d.Admin.ServiceKey, systemkey.Playground, org, proj)
+	if err != nil {
+		d.Log.Error("playground key could not be prepared", "err", err)
 		writeErrorCode(w, r, http.StatusBadGateway, kindUpstream, "playground_unavailable", "The playground is not available right now.")
 		return
 	}
