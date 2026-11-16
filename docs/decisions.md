@@ -346,3 +346,8 @@
 - Agents and rules are viewable by everyone who can see Logs (analysts included) and editable by owners, admins and developers, matching the database policies from 3.3a.
 - The "auto" mode/action is hidden in the UI until the auto router exists (3.13), so nobody can create an agent or rule that would only produce errors.
 - Rule hit counts come from the request log (`rule_id`, last 30 days) instead of a counter column, so no write happens on the request path.
+
+## Module 3.4a (2026-11-16)
+- Semantic cache lookups are exact (btree to one namespace + cosine on at most 5,000 vectors), not HNSW: pgvector's approximate index searches across all tenants and filters afterwards, so it can miss a tenant's own entry; exact search also makes isolation trivially provable. Revisit (per-tenant partitions or iterative HNSW scans) only if namespaces need to grow far beyond 5,000.
+- Namespace = org + project + model + system prompt hash: the same question under a different system prompt (another agent) or model never shares an answer.
+- Members cannot read cached entries at all (they contain prompts' answers); they get counts and saved USD only.
