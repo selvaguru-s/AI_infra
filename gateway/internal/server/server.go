@@ -4,8 +4,8 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"github.com/selva/ai-gateway/gateway/internal/embed"
 	"github.com/selva/ai-gateway/gateway/internal/feedback"
+	"github.com/selva/ai-gateway/gateway/internal/semcache"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -22,16 +22,24 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/reqlog"
 )
 
+// Embedder turns text into a unit vector for the platform's own features (internal/embed implements it); ok=false = skip.
+type Embedder interface {
+	Embed1(ctx context.Context, text string) ([]float32, bool)
+}
+
 type Deps struct {
 	Keys      keystore.Store
 	Models    ModelResolver
 	Providers *providers.Registry
 	Creds     providers.CredentialResolver
 	// Embed: platform-paid text embeddings (module 3.1b). nil = intelligence features that need vectors are skipped.
-	Embed *embed.Embedder
+	Embed Embedder
 	// Feedback + Owners: POST/GET /v1/feedback (module 3.2a). nil = the endpoints answer 503 feedback_unavailable.
 	// PlatformDefaultModel ends the "default" chain (agent, project, org, platform); "" = none (module 3.3c)
 	PlatformDefaultModel string
+	// SemCache + Embed: the semantic cache (module 3.4b); nil = off. SemanticBudget caps embedding + lookup (default 250 ms).
+	SemCache       *semcache.Store
+	SemanticBudget time.Duration
 	// Selections backs the "Why this model?" tester (POST /admin/v1/explain-model, module 3.3d); nil = 503
 	Selections SelectionSource
 	Feedback   *feedback.Store

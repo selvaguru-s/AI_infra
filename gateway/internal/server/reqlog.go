@@ -99,7 +99,7 @@ func finishRec(sinks []reqlog.Sink, rec *reqlog.Record, r *http.Request, sw *sta
 		rec.Status = http.StatusOK
 	}
 	rec.Cache = h.Get("x-gateway-cache")
-	if rec.Cache != "hit" && rec.Cache != "miss" && rec.Cache != "bypass" {
+	if rec.Cache != "hit" && rec.Cache != "miss" && rec.Cache != "bypass" && rec.Cache != "semantic" {
 		rec.Cache = ""
 	}
 	rec.RouteTrail = h.Get("x-gateway-route-trail")

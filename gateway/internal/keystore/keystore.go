@@ -83,9 +83,14 @@ type CacheSettings struct {
 	ExactEnabled       bool `json:"exact_enabled"`
 	TTLSeconds         int  `json:"ttl_seconds"`               // 0 = default (1 hour)
 	NonzeroTemperature bool `json:"cache_nonzero_temperature"` // also cache requests whose temperature is not 0 / not set
+	// semantic cache (module 3.4b): answer a rephrased question from a similar earlier one
+	SemanticEnabled    bool    `json:"semantic_enabled"`
+	SemanticThreshold  float64 `json:"semantic_threshold"`   // 0 = default (0.95)
+	SemanticTTLSeconds int     `json:"semantic_ttl_seconds"` // 0 = default (the exact cache TTL, else 1 hour)
 }
 
-// ParseCacheSettings reads projects.cache_settings: {"exact":{"enabled":true,"ttl_seconds":3600,"cache_nonzero_temperature":false}}.
+// ParseCacheSettings reads projects.cache_settings:
+// {"exact":{"enabled":true,"ttl_seconds":3600,"cache_nonzero_temperature":false},"semantic":{"enabled":true,"threshold":0.95,"ttl_seconds":3600}}.
 func ParseCacheSettings(raw []byte) CacheSettings {
 	var p struct {
 		Exact struct {
@@ -93,11 +98,21 @@ func ParseCacheSettings(raw []byte) CacheSettings {
 			TTLSeconds         int  `json:"ttl_seconds"`
 			NonzeroTemperature bool `json:"cache_nonzero_temperature"`
 		} `json:"exact"`
+		Semantic struct {
+			Enabled    bool    `json:"enabled"`
+			Threshold  float64 `json:"threshold"`
+			TTLSeconds int     `json:"ttl_seconds"`
+		} `json:"semantic"`
 	}
 	if len(raw) == 0 || json.Unmarshal(raw, &p) != nil {
 		return CacheSettings{}
 	}
-	return CacheSettings{ExactEnabled: p.Exact.Enabled, TTLSeconds: p.Exact.TTLSeconds, NonzeroTemperature: p.Exact.NonzeroTemperature}
+	cs := CacheSettings{ExactEnabled: p.Exact.Enabled, TTLSeconds: p.Exact.TTLSeconds, NonzeroTemperature: p.Exact.NonzeroTemperature,
+		SemanticEnabled: p.Semantic.Enabled, SemanticTTLSeconds: p.Semantic.TTLSeconds}
+	if t := p.Semantic.Threshold; t >= 0.5 && t <= 1 { // out-of-range values fall back to the default
+		cs.SemanticThreshold = t
+	}
+	return cs
 }
 
 // TagBudget caps one org's monthly spend for requests carrying the tag key=value (e.g. customer=acme).

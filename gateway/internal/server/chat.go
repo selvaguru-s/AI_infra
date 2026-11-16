@@ -291,6 +291,7 @@ func (d Deps) respondOK(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 	d.settleCredits(r, won, usage)     // ...and the credit hold with the real charge
 	if !fromFallback {                 // an agent fallback's answer is not cached under the selected model's key
 		d.cacheStore(r, body, model, route, usage)
+		d.semanticStore(r, body, model, route, usage)
 	}
 	recServed(r, requested, model, won, &usage)
 	recResponseBody(r, key, body)

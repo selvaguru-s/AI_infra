@@ -52,5 +52,8 @@ select pg_temp.reset();
 set local role anon;
 select pg_temp.denied($$select * from public.requests$$, 'anon cannot read');
 reset role;
+-- every cache value the gateway logs is accepted (3.4b added 'semantic'; a refused value made the worker drop rows)
+insert into public.requests (request_id, created_at, org_id, project_id, key_id, key_prefix, api, status, cache)
+select 'req_cache_' || c, now(), :'org_a', gen_random_uuid(), gen_random_uuid(), 'gw_live_aaaa', 'chat', 200, c from unnest(array['hit','miss','bypass','semantic']) c;
 rollback;
 \echo REQUESTS 1.18 TESTS PASSED

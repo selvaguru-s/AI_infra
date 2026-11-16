@@ -98,6 +98,7 @@ type limitState struct {
 	cacheKey    string     // set when this request is eligible for the exact cache (miss path: stored after success)
 	cacheTTL    time.Duration
 	selection   *selection.Decision // the model selection outcome (module 3.3c): fallbacks, headers, log fields
+	semantic    *semanticState      // set by a semantic-cache miss: what to store after success (module 3.4b)
 }
 
 func limitsOf(r *http.Request) *limitState {

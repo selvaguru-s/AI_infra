@@ -56,6 +56,14 @@ func cacheable(api string, body []byte, s keystore.CacheSettings, stream bool) (
 // provider call. It returns true when it has already written the response.
 func (d Deps) cacheLookup(w http.ResponseWriter, r *http.Request, api string, body []byte, model *catalog.Model, stream bool) bool {
 	recPromptInfo(r, api, body) // every generative call passes here (hit or miss), so the prompt hashes are always logged
+	if d.exactLookup(w, r, api, body, model, stream) {
+		return true
+	}
+	return d.semanticLookup(w, r, api, body, model, stream) // module 3.4b: only after an exact miss
+}
+
+// exactLookup is the exact cache (module 1.17): same model, messages and parameters -> the stored answer.
+func (d Deps) exactLookup(w http.ResponseWriter, r *http.Request, api string, body []byte, model *catalog.Model, stream bool) bool {
 	key := gwctx.Key(r.Context())
 	st := limitsOf(r)
 	if d.Cache == nil || st == nil || !key.Cache.ExactEnabled {

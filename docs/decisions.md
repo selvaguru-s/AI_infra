@@ -351,3 +351,10 @@
 - Semantic cache lookups are exact (btree to one namespace + cosine on at most 5,000 vectors), not HNSW: pgvector's approximate index searches across all tenants and filters afterwards, so it can miss a tenant's own entry; exact search also makes isolation trivially provable. Revisit (per-tenant partitions or iterative HNSW scans) only if namespaces need to grow far beyond 5,000.
 - Namespace = org + project + model + system prompt hash: the same question under a different system prompt (another agent) or model never shares an answer.
 - Members cannot read cached entries at all (they contain prompts' answers); they get counts and saved USD only.
+
+## Module 3.4b (2026-11-16)
+- Only the LAST user message is compared by meaning; everything else in the request (system prompt, earlier turns, parameters) must match exactly (context hash in the namespace). Otherwise a short follow-up ("yes", "and in Hindi?") could match an unrelated conversation.
+- The semantic cache is a separate setting from the exact cache (`cache_settings.semantic`), off by default, and runs only after an exact miss.
+- Any failure (embedder, database, time budget) is a plain miss; the semantic cache can never fail a request. The budget (SEMANTIC_CACHE_TIMEOUT_MS, 250 ms) is the price a miss may pay at most, so the database should be near the gateway in production.
+- Embedding cost of the platform's lookups is the platform's (internal counter from 3.1b), not charged to tenants; hits are free for tenants like exact hits.
+- Answers are stored as jsonb, so a hit returns semantically identical JSON (key order may differ from the original bytes).

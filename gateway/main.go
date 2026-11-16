@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/selva/ai-gateway/gateway/internal/embed"
 	"github.com/selva/ai-gateway/gateway/internal/feedback"
+	"github.com/selva/ai-gateway/gateway/internal/semcache"
 	"log"
 	"log/slog"
 	"net/http"
@@ -138,7 +139,10 @@ func main() {
 			// the last link of the "default" model chain (agent, project, org, platform); module 3.3c
 			PlatformDefaultModel: envOr("PLATFORM_DEFAULT_MODEL", "gpt-5-mini"),
 			Selections:           keySource,
-			Feedback:             &feedback.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey}, Owners: owners,
+			// semantic cache (module 3.4b): SEMANTIC_CACHE_TIMEOUT_MS caps embedding + lookup (default 250)
+			SemCache:       &semcache.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey},
+			SemanticBudget: time.Duration(envInt("SEMANTIC_CACHE_TIMEOUT_MS", 250)) * time.Millisecond,
+			Feedback:       &feedback.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey}, Owners: owners,
 			Admin:   admin,
 			KeyUsed: keyUsedRecorder(rdb, billStore),
 			Credits: credits, BillingSettings: server.SettingsCache(billStore, 30*time.Second), Billing: billSvc,
@@ -211,6 +215,13 @@ func keyUsedRecorder(rdb *redis.Client, s *billing.Supabase) func(string) {
 
 func envOr(k, def string) string {
 	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func envInt(k string, def int) int {
+	if v, err := strconv.Atoi(os.Getenv(k)); err == nil && v > 0 {
 		return v
 	}
 	return def
