@@ -95,6 +95,13 @@ check(subprocess.check_output(["redis-cli", "--raw", "keys", f"gw:spend:{kid4}:*
 
 # ---- disable again ----
 set_cache(jwt, proj, {})
-check(O.chat.completions.with_raw_response.create(**Q).headers.get("x-gateway-cache") is None, "owner turns the cache off: back to pass-through")
+def passthrough():  # the key cache may serve the old settings once while it refreshes in the background
+    end = time.time() + 10
+    while time.time() < end:
+        if O.chat.completions.with_raw_response.create(**Q).headers.get("x-gateway-cache") is None:
+            return True
+        time.sleep(0.5)
+    return False
+check(passthrough(), "owner turns the cache off: back to pass-through")
 subprocess.call(["redis-cli", "--raw", "--scan", "--pattern", f"gw:cache:{org}:{proj}:*"], stdout=subprocess.DEVNULL)
 sys.exit(1 if fails else 0)

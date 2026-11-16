@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -159,7 +160,8 @@ func TestAzureContentFilterBehavior(t *testing.T) {
 	if pe, ok := err.(*providers.Error); !ok || pe.Kind != providers.KindBadRequest || pe.Code != "content_filter" || pe.Retryable() {
 		t.Fatalf("got %+v", err)
 	}
-	// Azure streams start with a chunk that has EMPTY choices (prompt_filter_results): passed through untouched
+	// Azure streams start with a chunk that has EMPTY choices (prompt_filter_results): dropped, so callers get an
+	// OpenAI-shaped stream (clients reading choices[0] would crash on it)
 	azStream := "data: {\"id\":\"\",\"choices\":[],\"created\":0,\"model\":\"\",\"object\":\"\",\"prompt_filter_results\":[{\"prompt_index\":0}]}\n\n" +
 		"data: {\"id\":\"c\",\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\n" +
 		"data: {\"id\":\"c\",\"choices\":[{\"delta\":{\"content\":\"Hi\"},\"finish_reason\":null}]}\n\n" +
@@ -169,13 +171,13 @@ func TestAzureContentFilterBehavior(t *testing.T) {
 	defer srv2.Close()
 	st, _ := NewAzure("").ChatStream(context.Background(), qCall(t, "azure-openai", srv2.URL, qStream))
 	chunks, err := drain(st)
-	if err != nil || len(chunks) != 5 {
+	if err != nil || len(chunks) != 4 {
 		t.Fatalf("got %d chunks, err %v", len(chunks), err)
 	}
-	if chunks[0].UsageOnly || chunks[0].Usage != nil {
-		t.Error("the leading empty-choices prompt_filter chunk is not a usage chunk")
+	if bytes.Contains(chunks[0].Data, []byte("prompt_filter_results")) || chunks[0].UsageOnly || chunks[0].Usage != nil {
+		t.Error("the leading empty-choices prompt_filter chunk is dropped and the role chunk comes first")
 	}
-	if !chunks[4].UsageOnly || chunks[4].Usage.PromptTokens != 3 {
+	if !chunks[3].UsageOnly || chunks[3].Usage.PromptTokens != 3 {
 		t.Error("final usage chunk")
 	}
 }

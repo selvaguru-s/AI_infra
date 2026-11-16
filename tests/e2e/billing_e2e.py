@@ -29,6 +29,18 @@ def adjust(org, micro):
     assert st == 200, (st, rows)
     redis("del", f"gw:credit:{org}")  # the gateway re-reads the ledger balance on the next request
 
+def settled_balance(org, quiet=2.5, secs=20):
+    """The balance once the billing worker (1 s flush) has charged every earlier request: unchanged for `quiet` seconds."""
+    end, last, since = time.time() + secs, balance(org), time.time()
+    while time.time() < end:
+        time.sleep(0.5)
+        b = balance(org)
+        if b != last:
+            last, since = b, time.time()
+        elif time.time() - since >= quiet:
+            break
+    return last
+
 def wait(cond, secs=15):
     end = time.time() + secs
     while time.time() < end:
@@ -121,11 +133,11 @@ check(chat() == 200, "after the top-up requests work again immediately")
 
 # 4. a declined payment credits nothing and is final
 st, co2 = checkout(jwt, 10)
-b2 = balance(org)
+b2 = settled_balance(org)  # the chat above is charged asynchronously; read the balance after that
 st, r = webhook({"id": f"evt_{time.time_ns()}", "type": "payment.failed", "payment_ref": co2["ref"], "amount_cents": 1000, "failure_reason": "Declined (test)"})
-check(st == 200 and r.get("result") == "failed" and balance(org) == b2, "a failed payment is recorded and credits nothing")
+check(st == 200 and r.get("result") == "failed" and balance(org) == b2, f"a failed payment is recorded and credits nothing [{st} {r} {balance(org) - b2}]")
 st, _ = webhook({"id": f"evt_{time.time_ns()}", "type": "payment.succeeded", "payment_ref": co2["ref"], "amount_cents": 1000})
-check(st == 422 and balance(org) == b2, "a failed payment cannot be paid afterwards")
+check(st == 422 and balance(org) == b2, f"a failed payment cannot be paid afterwards [{st} {balance(org) - b2}]")
 
 # 5. the ledger is append-only and readable by the owner only
 st, rows = supa.as_user(jwt, "GET", f"/rest/v1/credit_ledger?org_id=eq.{org}&select=id&limit=1")

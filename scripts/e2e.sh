@@ -35,11 +35,11 @@ sleep 2
 GATEWAY_URL=http://localhost:8081 AZURE_MODE=v1 $VENV/bin/python tests/e2e/azure_e2e.py
 GATEWAY_URL=http://localhost:8082 AZURE_MODE=classic $VENV/bin/python tests/e2e/azure_e2e.py
 
-# Failover / circuit breaker: openai points at a DEAD mock (always 500), azure at the healthy one.
+# Failover / circuit breaker: azure-openai (tried first for GPT) points at a DEAD mock (always 500), openai at the healthy one.
 MOCK_ADDR=:9002 MOCK_FAIL=500 /tmp/mockllm-bin >/tmp/mockllm-dead.log 2>&1 &
 MOCK_ADDR=:9003 MOCK_FAIL=429 /tmp/mockllm-bin >/tmp/mockllm-429.log 2>&1 &
-GATEWAY_ADDR=:8083 BREAKER_OPEN_SECONDS=3 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9002 \
-  AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-failover.log 2>&1 &
+GATEWAY_ADDR=:8083 BREAKER_OPEN_SECONDS=3 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 \
+  AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9002 /tmp/gateway-bin >/tmp/gateway-failover.log 2>&1 &
 GATEWAY_ADDR=:8084 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9002 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9002 /tmp/gateway-bin >/tmp/gateway-alldown.log 2>&1 &
 GATEWAY_ADDR=:8085 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9003 \
@@ -78,7 +78,7 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/logging_e2e.py
 # ClickHouse pipeline (2.1): skipped automatically when ClickHouse is not running (make ch-up).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/clickhouse_e2e.py
 
-# Intelligence foundations (3.1a): eval system key through the normal path + new log columns (ClickHouse part skipped if not running).
+# Intelligence foundations (3.1a + 3.1b): eval system key, new log columns, mock embeddings similarity (ClickHouse part skipped if not running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/intel_foundations_e2e.py
 
 # Tag budgets + hourly rollups (2.2): real Supabase + Redis (+ ClickHouse if running).
@@ -99,5 +99,5 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/alerts_e2e.py
 # Tracing (2.6): spans in ClickHouse + OTLP export validated by a strict collector (skipped without ClickHouse).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/trace_e2e.py
 
-# Status page (2.7): failing a fake provider turns it red within a minute (gateway :8083 has a dead OpenAI mock; skipped without ClickHouse).
+# Status page (2.7): failing a fake provider turns it red within a minute (gateway :8083 has a dead Azure OpenAI mock, OpenAI healthy; skipped without ClickHouse).
 GATEWAY_URL=http://localhost:8086 FAILING_URL=http://localhost:8083 $VENV/bin/python tests/e2e/status_e2e.py

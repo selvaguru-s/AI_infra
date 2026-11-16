@@ -24,7 +24,7 @@ r = raw.parse()
 check(r.choices[0].message.content == "Mock reply to: hello gateway", "chat completion content comes back through the SDK")
 check(r.usage.prompt_tokens > 0 and r.usage.completion_tokens > 0, "usage is present")
 h = raw.headers
-check(h["x-model-used"] == "gpt-5-mini" and h["x-gateway-provider"] == "openai" and h["x-request-id"].startswith("req_"), "route/request-id headers present")
+check(h["x-model-used"] == "gpt-5-mini" and h["x-gateway-provider"] == "azure-openai" and h["x-request-id"].startswith("req_"), "route/request-id headers present (GPT goes to Azure first since 2026-11-16)")
 
 # 2. legacy max_tokens + extra provider params are accepted
 r = client.chat.completions.create(**msg("with params"), max_tokens=20, temperature=0.2, user="u1")

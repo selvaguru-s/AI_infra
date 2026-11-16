@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 
@@ -44,6 +45,18 @@ func (s *stream) Close() error { return s.body.Close() }
 
 // Next returns the next event payload, io.EOF at a normal end, or a *providers.Error.
 func (s *stream) Next() (*providers.StreamChunk, error) {
+	for {
+		c, err := s.next()
+		if err != errSkipChunk {
+			return c, err
+		}
+	}
+}
+
+// errSkipChunk: the event carried nothing for the caller (see isFilterOnlyChunk); read the next one.
+var errSkipChunk = errors.New("skip chunk")
+
+func (s *stream) next() (*providers.StreamChunk, error) {
 	if s.done {
 		return nil, io.EOF
 	}
@@ -82,6 +95,11 @@ func (s *stream) Next() (*providers.StreamChunk, error) {
 		return nil, &providers.Error{Provider: s.name, Kind: providers.KindServer, Message: "upstream ended the stream with finish_reason=error"}
 	}
 
+	if bytes.Contains(data, []byte(`"prompt_filter_results"`)) && isFilterOnlyChunk(data) {
+		// Azure opens every stream with a chunk that has EMPTY choices and only prompt_filter_results. OpenAI never sends
+		// one, and clients that read chunk.choices[0] crash on it, so it is dropped: callers see an OpenAI-shaped stream.
+		return nil, errSkipChunk
+	}
 	c := &providers.StreamChunk{Data: data}
 	if bytes.Contains(data, []byte(`"finish_reason":"`)) {
 		s.sawFinish = true
@@ -97,4 +115,16 @@ func (s *stream) Next() (*providers.StreamChunk, error) {
 		}
 	}
 	return c, nil
+}
+
+// isFilterOnlyChunk: no choices and no usage (Azure's leading prompt_filter_results chunk).
+func isFilterOnlyChunk(data []byte) bool {
+	var p struct {
+		Choices []json.RawMessage `json:"choices"`
+		Usage   json.RawMessage   `json:"usage"`
+	}
+	if json.Unmarshal(data, &p) != nil {
+		return false
+	}
+	return len(p.Choices) == 0 && (len(p.Usage) == 0 || string(p.Usage) == "null")
 }

@@ -1,6 +1,6 @@
 """Failover + circuit breaker with the official SDKs. Needs, running:
-   - a gateway (GATEWAY_URL) whose OpenAI provider points at a DEAD mock (always 500) and whose Azure OpenAI
-     provider points at a healthy mock: every OpenAI-family model must fail over from openai to azure-openai
+   - a gateway (GATEWAY_URL) whose Azure OpenAI provider (tried FIRST for GPT since 2026-11-16) points at a DEAD mock
+     (always 500) and whose OpenAI provider points at a healthy mock: every GPT model must fail over from azure-openai to openai
    - DEAD_STATS (stats URL of the dead mock) to count how many requests reached it
    - ALLDOWN_URL: a gateway whose providers are all down (500);  RATELIMIT_URL: all providers answer 429
 """
@@ -33,32 +33,32 @@ MSG = dict(model="gpt-5-mini", messages=[{"role": "user", "content": "hello"}])
 # the breaker starts closed: the first requests each hit the dead provider once, then fail over
 raw = O.chat.completions.with_raw_response.create(**MSG)
 r = raw.parse()
-check(r.choices[0].message.content.startswith("Mock reply to: hello") and raw.headers["x-gateway-provider"] == "azure-openai"
-      and trail(raw) == "openai=server_error,azure-openai=ok" and raw.headers["x-gateway-route-attempts"] == "2",
-      f"OpenAI SDK chat: dead openai -> served by azure-openai, trail '{trail(raw)}', attempts 2")
+check(r.choices[0].message.content.startswith("Mock reply to: hello") and raw.headers["x-gateway-provider"] == "openai"
+      and trail(raw) == "azure-openai=server_error,openai=ok" and raw.headers["x-gateway-route-attempts"] == "2",
+      f"OpenAI SDK chat: dead azure-openai -> served by openai, trail '{trail(raw)}', attempts 2")
 
 with O.chat.completions.with_streaming_response.create(**MSG, stream=True) as resp:
     text = "".join(c.choices[0].delta.content or "" for c in resp.parse() if c.choices)
     h = resp.headers
-check(text.startswith("Mock reply to: hello") and h["x-gateway-provider"] == "azure-openai" and h["x-gateway-route-trail"] == "openai=server_error,azure-openai=ok",
-      "streaming fails over BEFORE the first token: the client just sees a normal stream from azure-openai")
+check(text.startswith("Mock reply to: hello") and h["x-gateway-provider"] == "openai" and h["x-gateway-route-trail"] == "azure-openai=server_error,openai=ok",
+      "streaming fails over BEFORE the first token: the client just sees a normal stream from openai")
 
 raw = A.messages.with_raw_response.create(model="gpt-5-mini", max_tokens=50, messages=[{"role": "user", "content": "hello"}])
-check(raw.parse().content[0].text.startswith("Mock reply") and trail(raw) == "openai=server_error,azure-openai=ok", "Anthropic SDK (translated) fails over the same way")
+check(raw.parse().content[0].text.startswith("Mock reply") and trail(raw) == "azure-openai=server_error,openai=ok", "Anthropic SDK (translated) fails over the same way")
 
 raw = O.responses.with_raw_response.create(model="gpt-5-mini", input="hello")
-check(raw.parse().output_text.startswith("Mock reply") and trail(raw) == "openai=server_error,azure-openai=ok", "Responses API (native) fails over from openai to azure-openai")
+check(raw.parse().output_text.startswith("Mock reply") and trail(raw) == "azure-openai=server_error,openai=ok", "Responses API (native) fails over from azure-openai to openai")
 
 raw = O.embeddings.with_raw_response.create(model="text-embedding-3-small", input="hello")
-check(len(raw.parse().data) == 1 and trail(raw) == "openai=server_error,azure-openai=ok", "embeddings fail over too")
+check(len(raw.parse().data) == 1 and trail(raw) == "azure-openai=server_error,openai=ok", "embeddings fail over too")
 
-# The circuit is per ROUTE (provider + model): chat/stream/messages/responses above were 4 failures on openai/gpt-5-mini
+# The circuit is per ROUTE (provider + model): chat/stream/messages/responses above were 4 failures on azure-openai/gpt-5-mini
 # (embeddings is a different route). The 5th failure on that route opens its circuit.
 O.chat.completions.create(**MSG)
 n0 = dead_requests()
 raw = O.chat.completions.with_raw_response.create(**MSG)
-check(trail(raw) == "openai=circuit_open,azure-openai=ok" and raw.headers["x-gateway-route-attempts"] == "1" and dead_requests() == n0,
-      f"circuit open: openai is SKIPPED (trail '{trail(raw)}'); the dead provider received no request ({n0} -> {dead_requests()})")
+check(trail(raw) == "azure-openai=circuit_open,openai=ok" and raw.headers["x-gateway-route-attempts"] == "1" and dead_requests() == n0,
+      f"circuit open: azure-openai is SKIPPED (trail '{trail(raw)}'); the dead provider received no request ({n0} -> {dead_requests()})")
 for _ in range(5):
     O.chat.completions.create(**MSG)
 check(dead_requests() == n0, "5 more requests: still zero traffic to the dead provider")
@@ -66,9 +66,9 @@ check(dead_requests() == n0, "5 more requests: still zero traffic to the dead pr
 # after the open period exactly ONE probe goes through, fails, and the circuit re-opens
 time.sleep(OPEN_SECONDS + 1)
 raw = O.chat.completions.with_raw_response.create(**MSG)
-check(dead_requests() == n0 + 1 and trail(raw) == "openai=server_error,azure-openai=ok", f"after {OPEN_SECONDS:.0f}s one probe reaches the dead provider ({dead_requests() - n0} request), fails, and the request still succeeds via azure")
+check(dead_requests() == n0 + 1 and trail(raw) == "azure-openai=server_error,openai=ok", f"after {OPEN_SECONDS:.0f}s one probe reaches the dead provider ({dead_requests() - n0} request), fails, and the request still succeeds via openai")
 raw = O.chat.completions.with_raw_response.create(**MSG)
-check(trail(raw).startswith("openai=circuit_open") and dead_requests() == n0 + 1, "failed probe re-opens the circuit")
+check(trail(raw).startswith("azure-openai=circuit_open") and dead_requests() == n0 + 1, "failed probe re-opens the circuit")
 
 # a caller error from the fallback is returned, not retried further
 try:
@@ -82,7 +82,7 @@ OD, AD = mk(ALLDOWN)
 try:
     OD.chat.completions.create(**MSG); check(False, "all down should fail")
 except openai.APIStatusError as e:
-    check(e.status_code == 503 and e.code == "all_providers_failed" and e.response.headers.get("retry-after") and "openai=server_error,azure-openai=server_error" == e.response.headers["x-gateway-route-trail"],
+    check(e.status_code == 503 and e.code == "all_providers_failed" and e.response.headers.get("retry-after") and "azure-openai=server_error,openai=server_error" == e.response.headers["x-gateway-route-trail"],
           "all providers down: 503 all_providers_failed + Retry-After + full trail (OpenAI SDK)")
 try:
     AD.messages.create(model="gpt-5-mini", max_tokens=5, messages=[{"role": "user", "content": "x"}]); check(False, "all down should fail")
