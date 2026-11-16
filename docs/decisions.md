@@ -328,3 +328,8 @@
 - Org and project default models follow the existing permissions of org/project settings (owners/admins); agents and rules are developer-editable (they are routing config, like API keys).
 - The spec's per-agent budget is left out until something enforces it (an unenforced budget field would mislead).
 - Rules of a deleted agent or project are deleted with it; key-scope rules stay (keys are only ever revoked, and a revoked key cannot send requests).
+
+## Module 3.3b (2026-11-16)
+- Where the spec leaves room, the resolver: (1) treats an unknown X-Agent / "@name" as an error instead of ignoring it; (2) lets the key's agent win over the header, and refuses "@other-agent" on a key that already has an agent; (3) skips rules for "@name" (nothing was requested by name); (4) uses an UNLOCKED agent only for "default" (the code's explicit model wins); (5) treats a model chosen by a rule or a locked agent as explicit, so a policy failure is a 403 that names the rule/agent rather than a silent fallback; (6) applies only the first matching rule (no chaining).
+- Rule patterns match case-insensitively and `*` also matches `/` (org model names like acme/x); path.Match was not used because its `*` stops at `/`.
+- Every decision carries human-readable steps so the dashboard tester (3.3d) and logs can explain it without re-running logic.
