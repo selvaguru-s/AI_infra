@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/selva/ai-gateway/gateway/internal/embed"
 	"log"
 	"log/slog"
 	"net/http"
@@ -119,12 +120,17 @@ func main() {
 	defer stopBG()
 	go models.Run(bg)
 
+	registry := providers.NewRegistry(openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")), anthropicprov.New(), googleprov.New())
+	// platform-paid embeddings for the intelligence features (3.1b); used by the semantic cache, classifier and router
+	embedder := &embed.Embedder{Models: models, Providers: registry, Creds: creds, RDB: rdb, Log: logger}
+
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(server.Deps{
 			Keys: store, Log: logger, Models: models,
-			Providers: providers.NewRegistry(openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")), anthropicprov.New(), googleprov.New()),
+			Providers: registry,
 			Creds:     creds,
+			Embed:     embedder,
 			Admin:     admin,
 			KeyUsed:   keyUsedRecorder(rdb, billStore),
 			Credits:   credits, BillingSettings: server.SettingsCache(billStore, 30*time.Second), Billing: billSvc,

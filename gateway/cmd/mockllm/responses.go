@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"github.com/selva/ai-gateway/gateway/internal/mockembed"
 	"log"
 	"math"
 	"net/http"
@@ -238,15 +239,12 @@ func embeddingsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	dim := req.Dimensions
 	if dim == 0 {
-		dim = 8
+		dim = mockembed.DefaultDimensions
 	}
 	data, tokens := []any{}, 0
 	for i, s := range inputs {
 		tokens += words(s)
-		vec := make([]float32, dim)
-		for k := range vec { // deterministic, input-dependent vector
-			vec[k] = float32(math.Sin(float64(len(s)*(k+1)) + float64(i)))
-		}
+		vec := mockembed.Vector(s, dim) // hashed bag of words: similar wording -> similar vectors (module 3.1b)
 		var emb any = vec
 		if req.EncodingFormat == "base64" {
 			buf := make([]byte, 4*dim)

@@ -1,4 +1,4 @@
-"""Module 3.1a: system keys + intelligence log columns, against the real Supabase, gateway, Redis and ClickHouse.
+"""Modules 3.1a + 3.1b: system keys + intelligence log columns, against the real Supabase, gateway, Redis and ClickHouse.
 
 An eval system key is derived exactly like the eval worker (3.9) will do it (HMAC of the project id with the service key),
 registered with system_key_ensure, and used through the normal /v1 path. Its ClickHouse rows must carry source=eval,
@@ -34,6 +34,8 @@ def ensure(purpose, org, proj):
     return secret, kid
 
 
+import datetime
+T0 = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=2)).strftime("%Y-%m-%d %H:%M:%S")  # only this run's rows
 jwt, org, proj = supa.owner_setup(project="intel-e2e")
 eval_secret, eval_kid = ensure("eval", org, proj)
 check(ensure("eval", org, proj)[1] == eval_kid, "system_key_ensure is idempotent (same key id)")
@@ -70,6 +72,17 @@ try:
 except openai.APIStatusError as e:
     check(False, f"ensure re-activates it ({e.status_code})")
 
+# ---- 3.1b: the mock embedding model behaves like one (through the real gateway path) ----
+def cos(a, b):
+    import math
+    return sum(x * y for x, y in zip(a, b)) / math.sqrt(sum(x * x for x in a) * sum(y * y for y in b))
+er = A.embeddings.create(model="text-embedding-3-small", dimensions=512,
+                         input=["how do I reset my password", "I forgot my password, how to reset it", "weather in Chennai"])
+v = [d.embedding for d in er.data]
+check(len(v) == 3 and len(v[0]) == 512, "embeddings through the gateway: 3 x 512 dims")
+check(cos(v[0], v[1]) >= 0.8, f"a rephrased question is similar ({cos(v[0], v[1]):.2f} >= 0.8)")
+check(cos(v[0], v[2]) <= 0.3, f"an unrelated text is not ({cos(v[0], v[2]):.2f} <= 0.3)")
+
 # ---- ClickHouse columns ----
 try:
     urllib.request.urlopen(CH + "/ping", timeout=2)
@@ -85,7 +98,7 @@ def q(sql):
 def rows_for(kid, n, timeout=25):
     end = time.time() + timeout
     while True:
-        out = q(f"SELECT source, system_hash, prompt_hash, max_tokens_requested FROM gateway.requests WHERE key_id = '{kid}' AND created_at > now() - INTERVAL 10 MINUTE FORMAT JSONEachRow")
+        out = q(f"SELECT api, source, system_hash, prompt_hash, max_tokens_requested FROM gateway.requests WHERE key_id = '{kid}' AND created_at >= toDateTime64('{T0}', 3, 'UTC') FORMAT JSONEachRow")
         rows = [json.loads(l) for l in out.split("\n") if l]
         if len(rows) >= n or time.time() > end:
             return rows
@@ -95,7 +108,7 @@ def rows_for(kid, n, timeout=25):
 w = subprocess.Popen([BIN], env={**os.environ, "WORKER_ID": "intel", "CLICKHOUSE_URL": CH}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     ev = rows_for(eval_kid, 3)
-    ap = rows_for(app_kid, 1)
+    ap = [r for r in rows_for(app_kid, 2) if r["api"] == "chat"]  # the app key also made the embeddings call
 finally:
     w.terminate(); w.wait()
 check(len(ev) >= 3 and all(r["source"] == "eval" for r in ev), f"eval rows carry source=eval: {[r['source'] for r in ev]}")

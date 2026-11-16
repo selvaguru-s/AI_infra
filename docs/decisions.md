@@ -298,3 +298,12 @@
 - The request-log `source` comes from `api_keys.system_purpose`, a column members cannot write, not from `default_tags`: members can edit tags, so a tag could make customer traffic look like platform eval traffic.
 - System keys are one row per project and purpose (unique index). When the derivation changes (service key rotated) the existing row is moved to the new hash instead of creating a second key; the old secret stops working.
 - Prompt hashes are computed for every generative request at the cache-lookup step (hits included), over canonical JSON (sorted keys, no whitespace) and namespaced by API format; only hashes are stored, never text. The model is not part of the prompt hash, so the same prompt sent to two models groups together (savings insights can still group by model).
+
+## Azure stream shape fix (2026-11-16, after module 3.1a)
+- CHANGED an earlier decision (module 1.x Azure notes above said the chunk is "passed through"): Azure's leading stream chunk with EMPTY choices and only prompt_filter_results is now DROPPED by the OpenAI-compatible stream reader. Since Azure became the main route for GPT, every streaming GPT caller got it; OpenAI never sends one and clients that read `chunk.choices[0]` crash on it. Chunks with usage or real choices are untouched; finish_reason content_filter still passes through.
+- `make e2e` had been stopping at tests/e2e/openai_sdk.py since the Azure change (b589c37): it expected provider `openai` (now `azure-openai` first) and saw that empty chunk, so the scripts after it had not run. Both fixed; the test now expects azure-openai.
+
+## Module 3.1b (2026-11-16)
+- Internal embedding cost is tracked in a daily Redis counter, not as request-log rows: a log row must belong to an org, and it would then appear in that customer's Usage and Logs although they are not charged. (Changes plan D3's "logged with source=internal".) A platform cost report can read the counter later.
+- The embedder uses platform credentials only (tenant mode forced to "platform"), so a tenant's BYOK key is never spent on platform features.
+- Mock embedding model: hashed bag of words with order-free word pairs (weight 0.3) and a small stopword list; chosen so "how do I reset my password" vs "I forgot my password, how to reset it" scores >= 0.8 and unrelated text <= 0.3. It is a test double only.

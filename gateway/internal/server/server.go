@@ -4,6 +4,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"github.com/selva/ai-gateway/gateway/internal/embed"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -25,8 +26,10 @@ type Deps struct {
 	Models    ModelResolver
 	Providers *providers.Registry
 	Creds     providers.CredentialResolver
-	Log       *slog.Logger
-	Now       func() time.Time // injectable for tests; defaults to time.Now
+	// Embed: platform-paid text embeddings (module 3.1b). nil = intelligence features that need vectors are skipped.
+	Embed *embed.Embedder
+	Log   *slog.Logger
+	Now   func() time.Time // injectable for tests; defaults to time.Now
 
 	// Streaming limits (zero = defaults). Idle = max silence from the provider, which also bounds
 	// the wait for the first token; Max = hard cap on one stream's total duration.
