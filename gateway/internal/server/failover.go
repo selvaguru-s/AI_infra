@@ -26,7 +26,8 @@ type routeAttempt struct {
 	prov   providers.Provider
 	cred   providers.Credential
 	source providers.Source
-	credID string // BYOK credential id
+	credID string         // BYOK credential id
+	model  *catalog.Model // the model this attempt serves (the selected one, or an agent fallback model)
 }
 
 // breakerKey isolates circuits: platform traffic shares one circuit per route, but each tenant KEY
@@ -64,16 +65,31 @@ func (d Deps) candidates(ctx context.Context, key *keystore.KeyInfo, m *catalog.
 		}
 		sp.End("ok", "candidates", strings.Join(labels, ","), "count", strconv.Itoa(len(out)))
 	}()
-	for _, rt := range m.Routes {
-		p := d.Providers.Get(rt.Provider)
-		if p == nil || (ok != nil && !ok(p)) {
-			continue
+	models := []*catalog.Model{m}
+	if st, _ := ctx.Value(limitKey{}).(*limitState); st != nil && st.selection != nil {
+		for _, f := range st.selection.Fallbacks { // the agent's fallback models, after the selected model's own routes
+			if fm, found := d.Models.Resolve(key.OrgID, f); found && fm != m && sameKind(m, fm) {
+				models = append(models, fm)
+			}
 		}
-		for _, c := range d.Creds.Resolve(ctx, tenantOf(key), rt.Provider) {
-			out = append(out, routeAttempt{route: rt, prov: p, cred: c.Cred, source: c.Source, credID: c.ID})
+	}
+	for _, mm := range models {
+		for _, rt := range mm.Routes {
+			p := d.Providers.Get(rt.Provider)
+			if p == nil || (ok != nil && !ok(p)) {
+				continue
+			}
+			for _, c := range d.Creds.Resolve(ctx, tenantOf(key), rt.Provider) {
+				out = append(out, routeAttempt{route: rt, prov: p, cred: c.Cred, source: c.Source, credID: c.ID, model: mm})
+			}
 		}
 	}
 	return out
+}
+
+// sameKind: a fallback model must serve the same endpoint as the selected one (chat for chat, embeddings for embeddings).
+func sameKind(a, b *catalog.Model) bool {
+	return (!a.Capabilities.Chat || b.Capabilities.Chat) && (!a.Capabilities.Embeddings || b.Capabilities.Embeddings)
 }
 
 // ---- trail: what happened on each route, exposed to the caller in a response header ----

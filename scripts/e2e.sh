@@ -84,6 +84,9 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/intel_foundations_e
 # Feedback (3.2a): /v1/feedback with Redis + ClickHouse ownership checks, RLS (ClickHouse part skipped if not running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/feedback_e2e.py
 
+# Model selection (3.3c): agents, rules, defaults, lock over HTTP; log columns (ClickHouse part skipped if not running).
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/selection_e2e.py
+
 # Tag budgets + hourly rollups (2.2): real Supabase + Redis (+ ClickHouse if running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/tagbudget_e2e.py
 

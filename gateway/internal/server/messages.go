@@ -96,7 +96,7 @@ func (d Deps) messages(w http.ResponseWriter, r *http.Request) {
 		if e != nil {
 			return e.asRequestError()
 		}
-		res, err := a.prov.Chat(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(model)})
+		res, err := a.prov.Chat(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(servedModel(model, a))})
 		if err != nil {
 			return err
 		}
@@ -139,7 +139,7 @@ func (d Deps) streamMessages(w http.ResponseWriter, r *http.Request, mreq *ant.M
 			if e != nil {
 				return nil, nil, e.asRequestError()
 			}
-			st, err := a.prov.ChatStream(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(model)})
+			st, err := a.prov.ChatStream(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(servedModel(model, a))})
 			return st, anthropicTranslatedFront{tr: ant.NewChunksToEvents(mreq.Model)}, err
 		}})
 }

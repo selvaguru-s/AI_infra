@@ -333,3 +333,10 @@
 - Where the spec leaves room, the resolver: (1) treats an unknown X-Agent / "@name" as an error instead of ignoring it; (2) lets the key's agent win over the header, and refuses "@other-agent" on a key that already has an agent; (3) skips rules for "@name" (nothing was requested by name); (4) uses an UNLOCKED agent only for "default" (the code's explicit model wins); (5) treats a model chosen by a rule or a locked agent as explicit, so a policy failure is a 403 that names the rule/agent rather than a silent fallback; (6) applies only the first matching rule (no chaining).
 - Rule patterns match case-insensitively and `*` also matches `/` (org model names like acme/x); path.Match was not used because its `*` stops at `/`.
 - Every decision carries human-readable steps so the dashboard tester (3.3d) and logs can explain it without re-running logic.
+
+## Module 3.3c (2026-11-16)
+- Platform default model = `PLATFORM_DEFAULT_MODEL` (default gpt-5-mini): the end of the "default" chain, so `model: "default"` works for every tenant out of the box.
+- Agent fallback models run after the selected model's own routes and inside the existing 3-attempt limit (spec: at most 3 routes per request). Raising that limit for agents can be revisited if fallbacks are starved in practice.
+- Answers from a fallback model are not cached under the selected model's cache key (a later cache hit would otherwise silently return another model's answer).
+- The `routing_decisions` table is deferred to 3.13: until auto routing exists, the decision is fully described by four columns on the request row (agent, selection_mode, selection_reason, rule_id).
+- Selection headers are also set on selection errors, so callers can see which agent/rule caused a 403.

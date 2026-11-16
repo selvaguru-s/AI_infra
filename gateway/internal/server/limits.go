@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/selva/ai-gateway/gateway/internal/selection"
 	"github.com/selva/ai-gateway/gateway/internal/trace"
 	"io"
 	"log/slog"
@@ -96,6 +97,7 @@ type limitState struct {
 	credit      *creditRes // this request's hold on the org's prepaid credit (module 2.8)
 	cacheKey    string     // set when this request is eligible for the exact cache (miss path: stored after success)
 	cacheTTL    time.Duration
+	selection   *selection.Decision // the model selection outcome (module 3.3c): fallbacks, headers, log fields
 }
 
 func limitsOf(r *http.Request) *limitState {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/selva/ai-gateway/gateway/internal/selection"
 	"github.com/selva/ai-gateway/gateway/internal/trace"
 	"io"
 	"log/slog"
@@ -52,36 +53,103 @@ func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 // which models exist). A name matches the allowlist if the requested name OR the canonical model
 // name does (so aliases work). It writes the error response itself.
 func (d Deps) lookupModel(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, name string) (*catalog.Model, bool) {
+	return d.lookupModelFor(w, r, key, name, nil)
+}
+
+// lookupModelFor is lookupModel for an endpoint that needs something of the model (see lookupModelInner).
+func (d Deps) lookupModelFor(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, name string, need func(*catalog.Model) bool) (*catalog.Model, bool) {
 	sp := trace.From(r.Context()).Start("model.resolve", "", "model.requested", name)
-	m, ok := d.lookupModelInner(w, r, key, name)
+	m, ok := d.lookupModelInner(w, r, key, name, need)
+	attrs := []string{}
+	if st := limitsOf(r); st != nil && st.selection != nil {
+		attrs = append(attrs, "selection.mode", st.selection.Mode, "selection.reason", st.selection.Reason, "selection.agent", st.selection.Agent)
+	}
 	if ok {
-		sp.End("ok", "model.resolved", m.PublicName)
+		sp.End("ok", append(attrs, "model.resolved", m.PublicName)...)
 	} else {
-		sp.End("error", "result", "not_found_or_not_allowed")
+		sp.End("error", append(attrs, "result", "not_found_or_not_allowed")...)
 	}
 	return m, ok
 }
 
-func (d Deps) lookupModelInner(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, name string) (*catalog.Model, bool) {
-	model, ok := d.Models.Resolve(key.OrgID, name)
-	allowed := modelAllowed(key.AllowedModels, name) || (ok && modelAllowed(key.AllowedModels, model.PublicName))
-	switch {
-	case !allowed:
-		d.Log.Info("model not allowed for key", "request_id", gwctx.RequestID(r.Context()), "key_prefix", key.Prefix, "model", name)
-		writeErrorCode(w, r, http.StatusForbidden, kindForbidden, "model_not_allowed",
-			fmt.Sprintf("The model '%s' is not allowed for this API key.", name))
+// lookupModelInner runs model selection (module 3.3: agents, rules, lock, defaults) and returns the model to route to.
+// need, if set, is what the endpoint requires of a model (chat, embeddings): the default chain skips models without it.
+func (d Deps) lookupModelInner(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, name string, need func(*catalog.Model) bool) (*catalog.Model, bool) {
+	env := selection.Env{
+		Lookup: func(n string) (string, bool) {
+			if m, ok := d.Models.Resolve(key.OrgID, n); ok {
+				return m.PublicName, true
+			}
+			return "", false
+		},
+		Allowed: func(n, c string) bool {
+			return modelAllowed(key.AllowedModels, n) || modelAllowed(key.AllowedModels, c)
+		},
+	}
+	if need != nil {
+		env.Fits = func(c string) bool { m, ok := d.Models.Resolve(key.OrgID, c); return ok && need(m) }
+	}
+	dec, serr := selection.Resolve(name, strings.TrimSpace(r.Header.Get("X-Agent")), key.Selection,
+		selection.Config{KeyID: key.ID, ProjectID: key.ProjectID, PlatformDefault: d.PlatformDefaultModel}, env)
+	setSelection(w, r, &dec)
+	if serr != nil {
+		if serr.Code == "model_not_allowed" {
+			d.Log.Info("model not allowed for key", "request_id", gwctx.RequestID(r.Context()), "key_prefix", key.Prefix, "model", name, "reason", dec.Reason)
+		}
+		kind := map[int]errKind{400: kindBadRequest, 403: kindForbidden, 404: kindNotFound}[serr.Status]
+		writeErrorCode(w, r, serr.Status, kind, serr.Code, serr.Message)
 		return nil, false
-	case !ok:
-		writeErrorCode(w, r, http.StatusNotFound, kindNotFound, "model_not_found",
-			fmt.Sprintf("The model '%s' does not exist or you do not have access to it.", name))
+	}
+	model, ok := d.Models.Resolve(key.OrgID, dec.Model)
+	if !ok { // the catalog changed between the two lookups: extremely rare
+		writeErrorCode(w, r, http.StatusNotFound, kindNotFound, "model_not_found", fmt.Sprintf("The model '%s' does not exist or you do not have access to it.", dec.Model))
 		return nil, false
 	}
 	return model, true
 }
 
+// setSelection publishes the decision: response headers (also on errors), log fields, and fallbacks for candidates().
+func setSelection(w http.ResponseWriter, r *http.Request, dec *selection.Decision) {
+	h := w.Header()
+	if dec.Mode != "" {
+		h.Set("x-selection-mode", dec.Mode)
+	}
+	if dec.Reason != "" {
+		h.Set("x-selection-reason", headerSafe(dec.Reason))
+	}
+	if dec.Agent != "" {
+		h.Set("x-agent", dec.Agent)
+	}
+	if rec := recOf(r); rec != nil {
+		rec.Agent, rec.SelectionMode, rec.RuleID, rec.SelectionReason = dec.Agent, dec.Mode, dec.RuleID, headerSafe(dec.Reason)
+	}
+	if st := limitsOf(r); st != nil {
+		st.selection = dec
+	}
+}
+
+// headerSafe keeps a header value printable ASCII and short.
+func headerSafe(s string) string {
+	b := make([]byte, 0, len(s))
+	for i := 0; i < len(s) && len(b) < 200; i++ {
+		if c := s[i]; c >= 0x20 && c < 0x7f {
+			b = append(b, c)
+		}
+	}
+	return string(b)
+}
+
+// servedModel is the model an attempt belongs to: the selected one, or one of the agent's fallback models.
+func servedModel(selected *catalog.Model, a routeAttempt) *catalog.Model {
+	if a.model != nil {
+		return a.model
+	}
+	return selected
+}
+
 // resolveModel is lookupModel plus the requirement that the model can chat.
 func (d Deps) resolveModel(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, name string) (*catalog.Model, bool) {
-	model, ok := d.lookupModel(w, r, key, name)
+	model, ok := d.lookupModelFor(w, r, key, name, func(m *catalog.Model) bool { return m.Capabilities.Chat })
 	if !ok {
 		return nil, false
 	}
@@ -196,7 +264,7 @@ func (d Deps) chatCompletions(w http.ResponseWriter, r *http.Request) {
 	t, won, ok := d.exec(r, cands, func(ctx context.Context, a routeAttempt) error {
 		var err error
 		res, err = a.prov.Chat(ctx, providers.ChatCall{Req: req, Route: a.route, Cred: a.cred,
-			RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(model)})
+			RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(servedModel(model, a))})
 		return err
 	})
 	if !ok {
@@ -210,13 +278,17 @@ func (d Deps) chatCompletions(w http.ResponseWriter, r *http.Request) {
 func (d Deps) respondOK(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, api, requested string,
 	model *catalog.Model, won routeAttempt, tr trail, body []byte, usage chat.Usage, providerReqID string, start time.Time) {
 	route := won.route
+	fromFallback := won.model != nil && won.model != model
+	model = servedModel(model, won)
 
 	trace.From(r.Context()).Event("guardrails.output", "ok", "stub", "true")
 	trace.From(r.Context()).Event("post_checks", "ok", "stub", "true")
 	d.settleTokens(r, usage)           // replace the tokens-per-minute estimate with real usage
 	d.settleSpend(r, won.route, usage) // ...and the cost reservation with the real cost
 	d.settleCredits(r, won, usage)     // ...and the credit hold with the real charge
-	d.cacheStore(r, body, model, route, usage)
+	if !fromFallback {                 // an agent fallback's answer is not cached under the selected model's key
+		d.cacheStore(r, body, model, route, usage)
+	}
 	recServed(r, requested, model, won, &usage)
 	recResponseBody(r, key, body)
 	h := w.Header()

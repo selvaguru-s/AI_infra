@@ -30,10 +30,12 @@ type Deps struct {
 	// Embed: platform-paid text embeddings (module 3.1b). nil = intelligence features that need vectors are skipped.
 	Embed *embed.Embedder
 	// Feedback + Owners: POST/GET /v1/feedback (module 3.2a). nil = the endpoints answer 503 feedback_unavailable.
-	Feedback *feedback.Store
-	Owners   *feedback.Owners
-	Log      *slog.Logger
-	Now      func() time.Time // injectable for tests; defaults to time.Now
+	// PlatformDefaultModel ends the "default" chain (agent, project, org, platform); "" = none (module 3.3c)
+	PlatformDefaultModel string
+	Feedback             *feedback.Store
+	Owners               *feedback.Owners
+	Log                  *slog.Logger
+	Now                  func() time.Time // injectable for tests; defaults to time.Now
 
 	// Streaming limits (zero = defaults). Idle = max silence from the provider, which also bounds
 	// the wait for the first token; Max = hard cap on one stream's total duration.

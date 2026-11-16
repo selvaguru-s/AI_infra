@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS gateway.requests
     max_tokens_requested  UInt32 DEFAULT 0,
     agent                 LowCardinality(String) DEFAULT '',   -- 3.3
     selection_mode        LowCardinality(String) DEFAULT '',   -- 3.3
+    selection_reason      String DEFAULT '',                   -- 3.3c: e.g. "agent support-bot is locked", "rule 1a2b3c4d"
     rule_id               String DEFAULT '',                   -- 3.3
     use_case              LowCardinality(String) DEFAULT '',   -- 3.11
     prompt_id             String DEFAULT '',                   -- 3.7
@@ -61,6 +62,7 @@ ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS prompt_hash String DEFAULT
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS max_tokens_requested UInt32 DEFAULT 0;
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS agent LowCardinality(String) DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS selection_mode LowCardinality(String) DEFAULT '';
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS selection_reason String DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS rule_id String DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS use_case LowCardinality(String) DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS prompt_id String DEFAULT '';

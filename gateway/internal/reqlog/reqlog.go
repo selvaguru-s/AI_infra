@@ -72,6 +72,7 @@ type Record struct {
 	MaxTokensRequested int    `json:"max_tokens_requested,omitempty"`
 	Agent              string `json:"agent,omitempty"`
 	SelectionMode      string `json:"selection_mode,omitempty"`
+	SelectionReason    string `json:"selection_reason,omitempty"`
 	RuleID             string `json:"rule_id,omitempty"`
 	UseCase            string `json:"use_case,omitempty"`
 	PromptID           string `json:"prompt_id,omitempty"`

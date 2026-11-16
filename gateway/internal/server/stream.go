@@ -293,7 +293,8 @@ func (d Deps) runStream(w http.ResponseWriter, r *http.Request, p streamPlan) {
 	h.Set("Cache-Control", "no-cache")
 	h.Set("X-Accel-Buffering", "no") // tell nginx-style proxies not to buffer
 	h.Set("x-model-requested", p.requested)
-	h.Set("x-model-used", p.model.PublicName)
+	served := servedModel(p.model, won)
+	h.Set("x-model-used", served.PublicName)
 	setRouteHeaders(h, won, t.tr)
 	w.WriteHeader(http.StatusOK)
 	sse := &sseWriter{w: w, rc: http.NewResponseController(w)}
@@ -371,7 +372,7 @@ func (d Deps) runStream(w http.ResponseWriter, r *http.Request, p streamPlan) {
 	trace.From(r.Context()).Event("guardrails.output", "ok", "stub", "true")
 	trace.From(r.Context()).Event("post_checks", "ok", "stub", "true")
 	if rec := recOf(r); rec != nil {
-		recServed(r, p.requested, p.model, won, usage)
+		recServed(r, p.requested, served, won, usage)
 		rec.Stream, rec.Outcome = true, outcome
 		ms := ttft.Milliseconds()
 		rec.TTFTMS = &ms
@@ -380,7 +381,7 @@ func (d Deps) runStream(w http.ResponseWriter, r *http.Request, p streamPlan) {
 		}
 	}
 	attrs := []any{"request_id", rid, "api", front.api(), "org_id", key.OrgID, "key_prefix", key.Prefix, "stream", true, "outcome", outcome,
-		"model_requested", p.requested, "model", p.model.PublicName, "provider", route.Provider, "route_trail", t.tr.header(),
+		"model_requested", p.requested, "model", served.PublicName, "provider", route.Provider, "route_trail", t.tr.header(),
 		"credential_source", string(won.source), "billed_by", billedBy(won.source),
 		"chunks", chunks, "ttft_ms", ttft.Milliseconds(), "latency_ms", d.Now().Sub(p.start).Milliseconds(),
 		"usage_known", usage != nil}
@@ -401,7 +402,7 @@ func (d Deps) streamChat(w http.ResponseWriter, r *http.Request, req *chat.ChatR
 	d.runStream(w, r, streamPlan{requested: req.Model, model: model, cands: cands, start: start,
 		open: func(ctx context.Context, a routeAttempt) (providers.ChatStream, streamFront, error) {
 			st, err := a.prov.ChatStream(ctx, providers.ChatCall{Req: req, Route: a.route, Cred: a.cred,
-				RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(model)})
+				RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(servedModel(model, a))})
 			return st, openAIFront{wantUsage: req.WantsStreamUsage()}, err
 		}})
 }

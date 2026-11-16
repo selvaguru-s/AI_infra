@@ -95,7 +95,7 @@ func (d Deps) responses(w http.ResponseWriter, r *http.Request) {
 		if e != nil {
 			return e.asRequestError()
 		}
-		res, err := a.prov.Chat(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(model)})
+		res, err := a.prov.Chat(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(servedModel(model, a))})
 		if err != nil {
 			return err
 		}
@@ -121,13 +121,13 @@ func (d Deps) streamResponses(w http.ResponseWriter, r *http.Request, req *respo
 			if native, ok := nativeResponses(a.prov); ok {
 				n := 0
 				st, err := native.ResponsesStream(ctx, providers.ResponsesCall{Req: req, Route: a.route, Cred: a.cred, RequestID: rid})
-				return st, responsesNativeFront{req: req, model: model.PublicName, n: &n}, err
+				return st, responsesNativeFront{req: req, model: servedModel(model, a).PublicName, n: &n}, err
 			}
 			creq, e := tx.get()
 			if e != nil {
 				return nil, nil, e.asRequestError()
 			}
-			st, err := a.prov.ChatStream(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(model)})
-			return st, responsesTranslatedFront{tr: responses.NewChunksToEvents(req, model.PublicName, d.Now())}, err
+			st, err := a.prov.ChatStream(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(servedModel(model, a))})
+			return st, responsesTranslatedFront{tr: responses.NewChunksToEvents(req, servedModel(model, a).PublicName, d.Now())}, err
 		}})
 }

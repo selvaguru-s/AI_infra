@@ -134,7 +134,9 @@ func main() {
 			Providers: registry,
 			Creds:     creds,
 			Embed:     embedder,
-			Feedback:  &feedback.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey}, Owners: owners,
+			// the last link of the "default" model chain (agent, project, org, platform); module 3.3c
+			PlatformDefaultModel: envOr("PLATFORM_DEFAULT_MODEL", "gpt-5-mini"),
+			Feedback:             &feedback.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey}, Owners: owners,
 			Admin:   admin,
 			KeyUsed: keyUsedRecorder(rdb, billStore),
 			Credits: credits, BillingSettings: server.SettingsCache(billStore, 30*time.Second), Billing: billSvc,
@@ -203,4 +205,11 @@ func keyUsedRecorder(rdb *redis.Client, s *billing.Supabase) func(string) {
 			}
 		}()
 	}
+}
+
+func envOr(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
 }

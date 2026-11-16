@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/selva/ai-gateway/gateway/internal/catalog"
 	"net/http"
 
 	"github.com/selva/ai-gateway/gateway/internal/chat"
@@ -34,7 +35,7 @@ func (d Deps) embeddings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, kindBadRequest, re.Msg)
 		return
 	}
-	model, ok := d.lookupModel(w, r, key, req.Model)
+	model, ok := d.lookupModelFor(w, r, key, req.Model, func(m *catalog.Model) bool { return m.Capabilities.Embeddings })
 	if !ok {
 		return
 	}
