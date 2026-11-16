@@ -321,3 +321,10 @@
 - The model is stored on each feedback row (copied from the request log at write time) so Usage can group by model with a plain Postgres query instead of joining ClickHouse.
 - Thumbs-up rate = ups / (ups + downs); numeric-only scores are not thumbs and only count in the average score.
 - One rating per user per request; pressing the same choice again removes it.
+
+## Module 3.3a (2026-11-16)
+- Agent names are unique per org (not per project), so `X-Agent: support-bot` and `model: "@support-bot"` are unambiguous; an agent may still be limited to one project with project_id.
+- Selection config travels with the cached API key (one PostgREST call with embeds) instead of a separate per-org snapshot: no extra lookup per request, same 60 s refresh as other key settings. Only rows that can apply to the key are kept.
+- Org and project default models follow the existing permissions of org/project settings (owners/admins); agents and rules are developer-editable (they are routing config, like API keys).
+- The spec's per-agent budget is left out until something enforces it (an unenforced budget field would mislead).
+- Rules of a deleted agent or project are deleted with it; key-scope rules stay (keys are only ever revoked, and a revoked key cannot send requests).

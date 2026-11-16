@@ -13,7 +13,9 @@ import (
 )
 
 const selectCols = "id,org_id,project_id,name,environment,prefix,monthly_budget_usd,daily_budget_usd,rpm,tpm,allowed_models,ip_allowlist,default_tags,system_purpose,expires_at,revoked_at," +
-	"credential_mode,byok_fallback_to_platform,projects(credential_mode,byok_fallback_to_platform,cache_settings),orgs(credential_mode,byok_fallback_to_platform,store_bodies,org_billing(enforced,markup_pct,byok_fee_pct),tag_budgets(tag_key,tag_value,monthly_budget_usd))"
+	"credential_mode,byok_fallback_to_platform,profile_id,projects(credential_mode,byok_fallback_to_platform,cache_settings,routing_settings)," +
+	"orgs(credential_mode,byok_fallback_to_platform,store_bodies,default_model,org_billing(enforced,markup_pct,byok_fee_pct),tag_budgets(tag_key,tag_value,monthly_budget_usd)," +
+	"model_profiles(id,project_id,name,mode,fixed_model,goal,limits,fallbacks,locked),model_rules(id,scope,scope_id,pattern,action,target,goal,priority,enabled))"
 
 type modeFields struct {
 	Mode     *string `json:"credential_mode"`
@@ -23,7 +25,8 @@ type modeFields struct {
 // overrides carries the raw (nullable) settings of the key, its project and its org.
 type projectFields struct {
 	modeFields
-	CacheSettings json.RawMessage `json:"cache_settings"`
+	CacheSettings   json.RawMessage `json:"cache_settings"`
+	RoutingSettings json.RawMessage `json:"routing_settings"`
 }
 
 type orgFields struct {
@@ -31,12 +34,17 @@ type orgFields struct {
 	TagBudgets  []TagBudget   `json:"tag_budgets"`
 	StoreBodies bool          `json:"store_bodies"`
 	OrgBilling  *BillingState `json:"org_billing"`
+	// model selection (module 3.3a)
+	DefaultModel *string   `json:"default_model"`
+	Profiles     []Profile `json:"model_profiles"`
+	Rules        []Rule    `json:"model_rules"`
 }
 
 type overrides struct {
 	modeFields
-	Project projectFields `json:"projects"`
-	Org     orgFields     `json:"orgs"`
+	ProfileID *string       `json:"profile_id"`
+	Project   projectFields `json:"projects"`
+	Org       orgFields     `json:"orgs"`
 }
 
 // effective applies "most specific wins": key, then project, then org, then the platform default.
@@ -117,5 +125,6 @@ func (s *SupabaseSource) Fetch(ctx context.Context, hash string) (*KeyInfo, erro
 	if b := ov[0].Org.OrgBilling; b != nil {
 		rows[0].Billing = *b
 	}
+	rows[0].Selection = buildSelection(rows[0].ID, rows[0].ProjectID, ov[0].ProfileID, ov[0].Org.DefaultModel, ov[0].Project.RoutingSettings, ov[0].Org.Profiles, ov[0].Org.Rules)
 	return &rows[0], nil
 }

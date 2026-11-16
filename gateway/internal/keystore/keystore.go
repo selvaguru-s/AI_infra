@@ -45,9 +45,11 @@ type KeyInfo struct {
 	// org privacy switch (module 2.3): log prompt/response bodies too
 	StoreBodies bool `json:"store_bodies"`
 	// the org's billing state (module 2.8): credit enforcement and per-org price overrides (nil = platform default)
-	Billing   BillingState `json:"billing"`
-	ExpiresAt *time.Time   `json:"expires_at"`
-	RevokedAt *time.Time   `json:"revoked_at"`
+	Billing BillingState `json:"billing"`
+	// model selection (module 3.3a): agents, rules and default models that can apply to this key
+	Selection Selection  `json:"selection"`
+	ExpiresAt *time.Time `json:"expires_at"`
+	RevokedAt *time.Time `json:"revoked_at"`
 }
 
 // Validate is evaluated on EVERY request (expiry must never depend on cache age).
