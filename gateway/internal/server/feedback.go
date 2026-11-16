@@ -62,20 +62,24 @@ func (d Deps) feedbackReady(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // owner checks that the request belongs to the caller's org; it writes the error itself.
-func (d Deps) feedbackOwner(w http.ResponseWriter, r *http.Request, requestID string) (string, bool) {
+func (d Deps) feedbackOwner(w http.ResponseWriter, r *http.Request, requestID string) (feedback.Owner, bool) {
+	return d.feedbackOwnerIn(w, r, gwctx.Key(r.Context()).OrgID, requestID)
+}
+
+func (d Deps) feedbackOwnerIn(w http.ResponseWriter, r *http.Request, org, requestID string) (feedback.Owner, bool) {
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 	defer cancel()
-	proj, found, err := d.Owners.Lookup(ctx, gwctx.Key(r.Context()).OrgID, requestID)
+	owner, found, err := d.Owners.Lookup(ctx, org, requestID)
 	switch {
 	case errors.Is(err, feedback.ErrUnavailable) || err != nil:
 		writeErrorCode(w, r, http.StatusServiceUnavailable, kindUnavailable, "feedback_unavailable", "We could not check this request right now. Please retry.")
-		return "", false
+		return feedback.Owner{}, false
 	case !found: // also for another org's request: the caller must not learn that it exists
 		writeErrorCode(w, r, http.StatusNotFound, kindNotFound, "request_not_found",
 			"No successful request with this id was found for your organization. Use the x-request-id header of a response.")
-		return "", false
+		return feedback.Owner{}, false
 	}
-	return proj, true
+	return owner, true
 }
 
 func (d Deps) postFeedback(w http.ResponseWriter, r *http.Request) {
@@ -132,15 +136,15 @@ func (d Deps) postFeedback(w http.ResponseWriter, r *http.Request) {
 	} else {
 		labels = nil
 	}
-	proj, ok := d.feedbackOwner(w, r, in.RequestID)
+	owner, ok := d.feedbackOwner(w, r, in.RequestID)
 	if !ok {
 		return
 	}
 	key := gwctx.Key(r.Context())
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	row, err := d.Feedback.Upsert(ctx, feedback.Input{OrgID: key.OrgID, ProjectID: proj, RequestID: in.RequestID, KeyID: key.ID,
-		Rating: rating, Score: score, Comment: comment, Labels: labels})
+	row, err := d.Feedback.Upsert(ctx, feedback.Input{OrgID: key.OrgID, ProjectID: owner.Project, RequestID: in.RequestID, KeyID: key.ID,
+		Rating: rating, Score: score, Comment: comment, Labels: labels, Model: owner.Model})
 	if err != nil {
 		d.Log.Error("feedback not stored", "request_id", gwctx.RequestID(r.Context()), "err", err)
 		writeErrorCode(w, r, http.StatusServiceUnavailable, kindUnavailable, "feedback_unavailable", "Your feedback could not be saved right now. Please retry.")
@@ -186,7 +190,7 @@ func feedbackObject(row feedback.Row) map[string]any {
 		labels = json.RawMessage("{}")
 	}
 	return map[string]any{"object": "feedback", "id": row.ID, "request_id": row.RequestID, "rating": rating, "score": row.Score,
-		"comment": row.Comment, "labels": labels, "source": row.Source, "created_at": row.CreatedAt, "updated_at": row.UpdatedAt}
+		"comment": row.Comment, "labels": labels, "source": row.Source, "model": row.Model, "created_at": row.CreatedAt, "updated_at": row.UpdatedAt}
 }
 
 func writeFeedbackJSON(w http.ResponseWriter, status int, v any) {
@@ -194,4 +198,76 @@ func writeFeedbackJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// ---------------------------------------------------------------- dashboard (module 3.2b)
+
+type userFeedbackBody struct {
+	OrgID     string `json:"org_id"`
+	RequestID string `json:"request_id"`
+	Rating    string `json:"rating"` // "up" | "down" | "none" (take the thumb back)
+	Comment   string `json:"comment"`
+}
+
+// POST /admin/v1/feedback: a signed-in owner/admin/developer thumbs a request from the Logs page. Called by the dashboard
+// SERVER with the user's session token. The role is checked by Supabase with that token; the request must belong to the org.
+func (d Deps) userFeedback(w http.ResponseWriter, r *http.Request) {
+	if !d.feedbackReady(w, r) {
+		return
+	}
+	jwt := bearerOf(r)
+	if jwt == "" {
+		writeErrorCode(w, r, http.StatusUnauthorized, kindAuth, "invalid_session", "Sign in and send your session token as 'Authorization: Bearer <jwt>'.")
+		return
+	}
+	var in userFeedbackBody
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil || !uuidRE.MatchString(strings.ToLower(in.OrgID)) || !requestIDRE.MatchString(in.RequestID) ||
+		(in.Rating != "up" && in.Rating != "down" && in.Rating != "none") || utf8.RuneCountInString(in.Comment) > 2000 {
+		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "invalid_request", "Body must be {org_id, request_id, rating: up|down|none, comment?} (comment up to 2,000 characters).")
+		return
+	}
+	org := strings.ToLower(in.OrgID)
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	status, raw, err := d.Admin.rpc(ctx, "can_give_feedback", jwt, map[string]string{"p_org": org})
+	switch {
+	case err != nil || (status != http.StatusOK && status != http.StatusUnauthorized && status != http.StatusForbidden):
+		writeErrorCode(w, r, http.StatusBadGateway, kindUpstream, "auth_backend_unavailable", "Could not check your permissions right now.")
+		return
+	case status != http.StatusOK:
+		writeErrorCode(w, r, http.StatusUnauthorized, kindAuth, "invalid_session", "Your session is invalid or has expired.")
+		return
+	}
+	var allowed bool
+	user := jwtSubject(jwt) // safe: Supabase just accepted this token, and its signature covers `sub`
+	if json.Unmarshal(bytes.TrimSpace(raw), &allowed) != nil || !allowed || user == "" {
+		writeErrorCode(w, r, http.StatusForbidden, kindForbidden, "forbidden", "Only owners, admins and developers can rate requests.")
+		return
+	}
+	if in.Rating == "none" {
+		if _, err := d.Feedback.UserDelete(ctx, org, in.RequestID, user); err != nil {
+			d.Log.Error("feedback not removed", "err", err)
+			writeErrorCode(w, r, http.StatusServiceUnavailable, kindUnavailable, "feedback_unavailable", "Your rating could not be removed right now. Please retry.")
+			return
+		}
+		writeFeedbackJSON(w, http.StatusOK, map[string]any{"object": "feedback.deleted", "request_id": in.RequestID})
+		return
+	}
+	owner, ok := d.feedbackOwnerIn(w, r, org, in.RequestID)
+	if !ok {
+		return
+	}
+	rating := 1
+	if in.Rating == "down" {
+		rating = -1
+	}
+	row, err := d.Feedback.UserUpsert(ctx, org, owner, in.RequestID, user, rating, strings.TrimSpace(in.Comment))
+	if err != nil {
+		d.Log.Error("feedback not stored", "err", err)
+		writeErrorCode(w, r, http.StatusServiceUnavailable, kindUnavailable, "feedback_unavailable", "Your rating could not be saved right now. Please retry.")
+		return
+	}
+	writeFeedbackJSON(w, http.StatusOK, feedbackObject(row))
 }

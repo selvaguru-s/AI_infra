@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -171,5 +173,120 @@ func TestFeedbackNeedsAKeyAndIsNotLogged(t *testing.T) {
 	}
 	if rec := call(e.h, "POST", "/v1/feedback", `{"request_id":"`+rid+`","rating":"up"}`, map[string]string{"Authorization": ""}, ""); rec.Code != 401 {
 		t.Fatal("no key:", rec.Code)
+	}
+}
+
+// ---- dashboard thumbs (3.2b) ----
+
+const fbUser = "11111111-2222-3333-4444-555555555555"
+
+func fakeJWT(sub string) string {
+	enc := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+	return enc(`{"alg":"HS256"}`) + "." + enc(`{"sub":"`+sub+`","role":"authenticated"}`) + "." + enc("sig")
+}
+
+// adminSupa plays Supabase for the dashboard path: can_give_feedback (user JWT) and the service-role write RPCs.
+func adminSupa(t *testing.T, allowed string) (*httptest.Server, *[]string) {
+	var calls []string
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		b, _ := io.ReadAll(r.Body)
+		calls = append(calls, r.URL.Path+" "+string(b))
+		switch {
+		case r.URL.Path == "/rest/v1/rpc/can_give_feedback":
+			if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer expired") {
+				w.WriteHeader(401)
+				return
+			}
+			w.Write([]byte(allowed))
+		case strings.HasPrefix(r.URL.Path, "/rest/v1/rpc/feedback_user_upsert"):
+			if r.Header.Get("apikey") != "svc" {
+				t.Error("writes use the service key")
+			}
+			var in map[string]any
+			json.Unmarshal(b, &in)
+			json.NewEncoder(w).Encode(map[string]any{"id": "fb-u", "request_id": in["p_request"], "rating": in["p_rating"], "score": 1, "source": "dashboard", "model": in["p_model"], "created_at": "t", "updated_at": "t"})
+		case r.URL.Path == "/rest/v1/rpc/feedback_user_delete":
+			w.Write([]byte("true"))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &calls
+}
+
+func userFeedbackEnv(t *testing.T, allowed string) (bEnv, *feedback.Owners, *[]string) {
+	srv, calls := adminSupa(t, allowed)
+	var owners *feedback.Owners
+	e := newBudgetEnv(t, bkey(nil), func(d *Deps) {
+		owners = &feedback.Owners{}
+		d.Feedback = &feedback.Store{URL: srv.URL, ServiceKey: "svc"}
+		d.Owners = owners
+		d.Admin = &AdminConfig{SupabaseURL: srv.URL, PublishableKey: "pub", ServiceKey: "svc"}
+	})
+	owners.RDB = e.rdb
+	return e, owners, calls
+}
+
+const orgUUID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+
+func TestDashboardThumbStoresTheUserAndModel(t *testing.T) {
+	e, owners, calls := userFeedbackEnv(t, "true")
+	owners.Remember(context.Background(), "req_0123456789abcdef01234567", orgUUID, "proj-1", "gpt-5-mini")
+	body := `{"org_id":"` + orgUUID + `","request_id":"req_0123456789abcdef01234567","rating":"down","comment":" too slow "}`
+	rec := call(e.h, "POST", "/admin/v1/feedback", body, map[string]string{"Authorization": "Bearer " + fakeJWT(fbUser)}, "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"rating":"down"`) {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	last := (*calls)[len(*calls)-1]
+	for _, want := range []string{`"p_user":"` + fbUser + `"`, `"p_project":"proj-1"`, `"p_model":"gpt-5-mini"`, `"p_rating":-1`, `"p_comment":"too slow"`, `"p_org":"` + orgUUID + `"`} {
+		if !strings.Contains(last, want) {
+			t.Fatalf("missing %s in %s", want, last)
+		}
+	}
+	rec = call(e.h, "POST", "/admin/v1/feedback", `{"org_id":"`+orgUUID+`","request_id":"req_0123456789abcdef01234567","rating":"none"}`,
+		map[string]string{"Authorization": "Bearer " + fakeJWT(fbUser)}, "")
+	if rec.Code != 200 || !strings.HasPrefix((*calls)[len(*calls)-1], "/rest/v1/rpc/feedback_user_delete") {
+		t.Fatal("take the thumb back:", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDashboardThumbRefusals(t *testing.T) {
+	jwt := map[string]string{"Authorization": "Bearer " + fakeJWT(fbUser)}
+	ok := `{"org_id":"` + orgUUID + `","request_id":"req_0123456789abcdef01234567","rating":"up"}`
+
+	e, owners, calls := userFeedbackEnv(t, "false") // e.g. an analyst
+	owners.Remember(context.Background(), "req_0123456789abcdef01234567", orgUUID, "p", "m")
+	if rec := call(e.h, "POST", "/admin/v1/feedback", ok, jwt, ""); rec.Code != 403 {
+		t.Fatal("role not allowed:", rec.Code)
+	}
+	for _, c := range *calls {
+		if strings.Contains(c, "feedback_user_upsert") {
+			t.Fatal("nothing written for a refused role")
+		}
+	}
+
+	e, owners, _ = userFeedbackEnv(t, "true")
+	owners.Remember(context.Background(), "req_0123456789abcdef01234567", "ffffffff-ffff-ffff-ffff-ffffffffffff", "p", "m") // another org's request
+	if rec := call(e.h, "POST", "/admin/v1/feedback", ok, jwt, ""); rec.Code != 404 {
+		t.Fatal("another org's request:", rec.Code)
+	}
+	if rec := call(e.h, "POST", "/admin/v1/feedback", ok, map[string]string{"Authorization": "Bearer expired.x.y"}, ""); rec.Code != 401 {
+		t.Fatal("expired session:", rec.Code)
+	}
+	if rec := call(e.h, "POST", "/admin/v1/feedback", ok, map[string]string{"Authorization": ""}, ""); rec.Code != 401 {
+		t.Fatal("no session:", rec.Code)
+	}
+	for _, bad := range []string{
+		`{"org_id":"not-a-uuid","request_id":"req_0123456789abcdef01234567","rating":"up"}`,
+		`{"org_id":"` + orgUUID + `","request_id":"req_0123456789abcdef01234567","rating":"meh"}`,
+		`{"org_id":"` + orgUUID + `","request_id":"req_0123456789abcdef01234567","rating":"up","user_id":"` + fbUser + `"}`,
+	} {
+		if rec := call(e.h, "POST", "/admin/v1/feedback", bad, jwt, ""); rec.Code != 400 {
+			t.Fatalf("%s -> %d", bad, rec.Code)
+		}
 	}
 }

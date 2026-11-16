@@ -63,7 +63,7 @@ func (o *Owners) Emit(r reqlog.Record) {
 func (o *Owners) run() {
 	for r := range o.ch {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		if err := o.RDB.Set(ctx, ownerKey(r.RequestID), r.OrgID+"|"+r.ProjectID, OwnerTTL).Err(); err != nil {
+		if err := o.RDB.Set(ctx, ownerKey(r.RequestID), r.OrgID+"|"+r.ProjectID+"|"+r.Model, OwnerTTL).Err(); err != nil {
 			slog.Debug("request owner not recorded", "err", err)
 		}
 		cancel()
@@ -71,24 +71,32 @@ func (o *Owners) run() {
 }
 
 // Remember records the owner synchronously (tests and callers that need it immediately).
-func (o *Owners) Remember(ctx context.Context, requestID, org, project string) error {
-	return o.RDB.Set(ctx, ownerKey(requestID), org+"|"+project, OwnerTTL).Err()
+func (o *Owners) Remember(ctx context.Context, requestID, org, project, model string) error {
+	return o.RDB.Set(ctx, ownerKey(requestID), org+"|"+project+"|"+model, OwnerTTL).Err()
 }
 
-// Lookup returns the request's project if it belongs to org. found=false means "no such request in this org" (also
+// Owner is where a request belongs and which model answered it.
+type Owner struct{ Project, Model string }
+
+// Lookup returns the request's project and model if it belongs to org. found=false means "no such request in this org" (also
 // when it belongs to another org: callers must not be able to tell the difference). ErrUnavailable means nothing
 // could be checked.
-func (o *Owners) Lookup(ctx context.Context, org, requestID string) (project string, found bool, err error) {
+func (o *Owners) Lookup(ctx context.Context, org, requestID string) (owner Owner, found bool, err error) {
 	redisOK := false
 	if o.RDB != nil {
 		v, rerr := o.RDB.Get(ctx, ownerKey(requestID)).Result()
 		switch {
 		case rerr == nil:
 			redisOK = true
-			if owner, p, ok := strings.Cut(v, "|"); ok && owner == org {
-				return p, true, nil
-			} else if ok {
-				return "", false, nil // known request of another org
+			parts := strings.SplitN(v, "|", 3)
+			if len(parts) >= 2 && parts[0] == org {
+				w := Owner{Project: parts[1]}
+				if len(parts) == 3 {
+					w.Model = parts[2]
+				}
+				return w, true, nil
+			} else if len(parts) >= 2 {
+				return Owner{}, false, nil // known request of another org
 			}
 		case errors.Is(rerr, redis.Nil):
 			redisOK = true
@@ -96,24 +104,24 @@ func (o *Owners) Lookup(ctx context.Context, org, requestID string) (project str
 	}
 	if o.CHURL == "" {
 		if redisOK {
-			return "", false, nil
+			return Owner{}, false, nil
 		}
-		return "", false, ErrUnavailable
+		return Owner{}, false, ErrUnavailable
 	}
-	p, found, cerr := o.clickhouse(ctx, org, requestID)
+	w, found, cerr := o.clickhouse(ctx, org, requestID)
 	if cerr != nil {
-		return "", false, ErrUnavailable
+		return Owner{}, false, ErrUnavailable
 	}
-	return p, found, nil
+	return w, found, nil
 }
 
-func (o *Owners) clickhouse(ctx context.Context, org, requestID string) (string, bool, error) {
+func (o *Owners) clickhouse(ctx context.Context, org, requestID string) (Owner, bool, error) {
 	qs := url.Values{"readonly": {"2"}, "max_execution_time": {"5"}, "default_format": {"TSV"},
 		"param_org": {org}, "param_id": {requestID}}
-	sql := "SELECT toString(project_id) FROM gateway.requests WHERE org_id = {org:UUID} AND request_id = {id:String} AND status < 400 LIMIT 1"
+	sql := "SELECT toString(project_id), model FROM gateway.requests WHERE org_id = {org:UUID} AND request_id = {id:String} AND status < 400 LIMIT 1"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(o.CHURL, "/")+"/?"+qs.Encode(), strings.NewReader(sql))
 	if err != nil {
-		return "", false, err
+		return Owner{}, false, err
 	}
 	if o.CHUser != "" {
 		req.Header.Set("X-ClickHouse-User", o.CHUser)
@@ -125,15 +133,19 @@ func (o *Owners) clickhouse(ctx context.Context, org, requestID string) (string,
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return "", false, err
+		return Owner{}, false, err
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode/100 != 2 || bytes.HasPrefix(b, []byte("Code:")) { // ClickHouse can answer 200 with an error body
-		return "", false, fmt.Errorf("clickhouse: %.200s", b)
+		return Owner{}, false, fmt.Errorf("clickhouse: %.200s", b)
 	}
-	p := strings.TrimSpace(string(b))
-	return p, p != "", nil
+	line := strings.TrimSpace(string(b))
+	if line == "" {
+		return Owner{}, false, nil
+	}
+	p, m, _ := strings.Cut(line, "\t")
+	return Owner{Project: p, Model: m}, true, nil
 }
 
 // ---- storage (Supabase, service role) ----
@@ -149,6 +161,7 @@ type Row struct {
 	Labels    json.RawMessage `json:"labels"`
 	Source    string          `json:"source"`
 	KeyID     *string         `json:"key_id"`
+	Model     *string         `json:"model"`
 	CreatedAt string          `json:"created_at"`
 	UpdatedAt string          `json:"updated_at"`
 }
@@ -160,6 +173,7 @@ type Input struct {
 	Score                              float64
 	Comment                            string
 	Labels                             json.RawMessage // a JSON object or nil
+	Model                              string          // the model that answered (from the request log)
 }
 
 type Store struct {
@@ -199,7 +213,7 @@ func (s *Store) do(ctx context.Context, method, path string, body any, out any) 
 	return nil
 }
 
-const rowCols = "id,request_id,project_id,rating,score,comment,labels,source,key_id,created_at,updated_at"
+const rowCols = "id,request_id,project_id,rating,score,comment,labels,source,key_id,model,created_at,updated_at"
 
 // Upsert stores (or replaces) this key's feedback for the request.
 func (s *Store) Upsert(ctx context.Context, in Input) (Row, error) {
@@ -210,7 +224,7 @@ func (s *Store) Upsert(ctx context.Context, in Input) (Row, error) {
 	var row Row
 	err := s.do(ctx, http.MethodPost, "rpc/feedback_upsert?select="+rowCols, map[string]any{
 		"p_org": in.OrgID, "p_project": in.ProjectID, "p_request": in.RequestID, "p_key": in.KeyID,
-		"p_rating": in.Rating, "p_score": in.Score, "p_comment": in.Comment, "p_labels": labels,
+		"p_rating": in.Rating, "p_score": in.Score, "p_comment": in.Comment, "p_labels": labels, "p_model": in.Model,
 	}, &row)
 	return row, err
 }
@@ -221,4 +235,21 @@ func (s *Store) List(ctx context.Context, org, requestID string) ([]Row, error) 
 	var rows []Row
 	err := s.do(ctx, http.MethodGet, "feedback?"+q.Encode(), nil, &rows)
 	return rows, err
+}
+
+// UserUpsert stores a signed-in user's thumb from the dashboard (the caller already checked role and ownership).
+func (s *Store) UserUpsert(ctx context.Context, org string, owner Owner, requestID, userID string, rating int, comment string) (Row, error) {
+	var row Row
+	err := s.do(ctx, http.MethodPost, "rpc/feedback_user_upsert?select="+rowCols, map[string]any{
+		"p_org": org, "p_project": owner.Project, "p_request": requestID, "p_user": userID, "p_model": owner.Model,
+		"p_rating": rating, "p_comment": comment,
+	}, &row)
+	return row, err
+}
+
+// UserDelete removes a user's thumb; false when there was none.
+func (s *Store) UserDelete(ctx context.Context, org, requestID, userID string) (bool, error) {
+	var deleted bool
+	err := s.do(ctx, http.MethodPost, "rpc/feedback_user_delete", map[string]any{"p_org": org, "p_request": requestID, "p_user": userID}, &deleted)
+	return deleted, err
 }

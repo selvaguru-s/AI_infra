@@ -17,7 +17,7 @@ export const PAGE_HELP: Record<string, { title: string; text: string }> = {
 
 export type GlossaryKey =
   | "token" | "failover" | "latency" | "p95" | "ttft" | "tags" | "allowlist" | "ratelimit" | "budget" | "cache" | "credit" | "markup"
-  | "byok" | "hybrid" | "platform" | "retention" | "trace" | "project";
+  | "byok" | "hybrid" | "platform" | "retention" | "trace" | "project" | "feedback";
 
 export const GLOSSARY: Record<GlossaryKey, { term: string; meaning: string }> = {
   token: { term: "Token", meaning: "The unit AI models count and charge by. One token is about ¾ of an English word." },
@@ -25,6 +25,7 @@ export const GLOSSARY: Record<GlossaryKey, { term: string; meaning: string }> = 
   latency: { term: "Latency", meaning: "How long a request takes from sending it to receiving the full answer." },
   p95: { term: "p95", meaning: "The time that 95 out of 100 requests were faster than. It shows what slow requests feel like, better than the average." },
   ttft: { term: "Time to first word", meaning: "How long until the first piece of a streamed answer arrives. This is what makes a chat feel fast or slow." },
+  feedback: { term: "Feedback", meaning: "A thumbs up or down (or a score from 0 to 1) on one answer, sent by your app or given by your team in Logs. It shows which models answer well." },
   tags: { term: "Tags", meaning: "Labels you add to requests, like customer=acme, so you can see spending and logs per customer or feature." },
   allowlist: { term: "Allowlist", meaning: "A short list of the only things that are allowed. For IP addresses: requests from anywhere else are refused." },
   ratelimit: { term: "Rate limit", meaning: "A cap on how many requests (or tokens) a key can use per minute, to protect you from runaway code." },

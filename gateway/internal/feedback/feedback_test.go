@@ -24,10 +24,10 @@ func owners(t *testing.T) (*Owners, *miniredis.Miniredis) {
 func TestLookupFromRedis(t *testing.T) {
 	o, _ := owners(t)
 	ctx := context.Background()
-	if err := o.Remember(ctx, id, "org-a", "proj-a"); err != nil {
+	if err := o.Remember(ctx, id, "org-a", "proj-a", "gpt-5-mini"); err != nil {
 		t.Fatal(err)
 	}
-	if p, found, err := o.Lookup(ctx, "org-a", id); err != nil || !found || p != "proj-a" {
+	if p, found, err := o.Lookup(ctx, "org-a", id); err != nil || !found || p.Project != "proj-a" || p.Model != "gpt-5-mini" {
 		t.Fatal(p, found, err)
 	}
 	if _, found, err := o.Lookup(ctx, "org-b", id); err != nil || found {
@@ -40,13 +40,13 @@ func TestLookupFromRedis(t *testing.T) {
 
 func TestEmitRecordsOnlySuccessfulRequestsWithATTL(t *testing.T) {
 	o, mr := owners(t)
-	o.Emit(reqlog.Record{RequestID: id, OrgID: "org-a", ProjectID: "p", Status: 200})
+	o.Emit(reqlog.Record{RequestID: id, OrgID: "org-a", ProjectID: "p", Model: "gpt-5-mini", Status: 200})
 	o.Emit(reqlog.Record{RequestID: "req_eeeeeeeeeeeeeeeeeeeeeeee", OrgID: "org-a", ProjectID: "p", Status: 502})
 	deadline := time.Now().Add(2 * time.Second)
 	for !mr.Exists(ownerKey(id)) && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if v, _ := mr.Get(ownerKey(id)); v != "org-a|p" || mr.TTL(ownerKey(id)) != OwnerTTL {
+	if v, _ := mr.Get(ownerKey(id)); v != "org-a|p|gpt-5-mini" || mr.TTL(ownerKey(id)) != OwnerTTL {
 		t.Fatalf("owner entry %q ttl %v", v, mr.TTL(ownerKey(id)))
 	}
 	time.Sleep(50 * time.Millisecond)
@@ -65,14 +65,14 @@ func TestClickHouseFallbackIsOrgScopedAndParameterised(t *testing.T) {
 			t.Error("read-only")
 		}
 		if org == "11111111-1111-1111-1111-111111111111" {
-			w.Write([]byte("22222222-2222-2222-2222-222222222222\n"))
+			w.Write([]byte("22222222-2222-2222-2222-222222222222\tgpt-5-mini\n"))
 		}
 	}))
 	defer ch.Close()
 	o, _ := owners(t)
 	o.CHURL = ch.URL
 	p, found, err := o.Lookup(context.Background(), "11111111-1111-1111-1111-111111111111", id)
-	if err != nil || !found || p != "22222222-2222-2222-2222-222222222222" {
+	if err != nil || !found || p.Project != "22222222-2222-2222-2222-222222222222" || p.Model != "gpt-5-mini" {
 		t.Fatal(p, found, err)
 	}
 	if !strings.Contains(sql, "org_id = {org:UUID}") || !strings.Contains(sql, "request_id = {id:String}") || rid != id {

@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { ORG_COOKIE, PROJECT_COOKIE, requireCap } from "@/lib/data";
 import { logDetail, traceSpans, type LogDetail, type SpanRow } from "@/lib/logs";
-import { isRole } from "@/lib/roles";
+import { can, isRole } from "@/lib/roles";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -293,6 +293,61 @@ export async function getTrace(requestId: string): Promise<{ ok: true; spans: Sp
   } catch {
     return { ok: false, error: "The trace store is not reachable right now." };
   }
+}
+
+// ---------------------------------------------------------------- feedback on requests (module 3.2b)
+
+export type FeedbackItem = {
+  id: string; rating: 1 | -1 | null; score: number; comment: string | null; source: "api" | "dashboard";
+  who: string; mine: boolean; updated_at: string;
+};
+
+/** All feedback on one request (RLS: the user's own org only), with who gave it. */
+export async function getFeedback(requestId: string): Promise<{ ok: true; items: FeedbackItem[]; canRate: boolean } | { ok: false; error: string }> {
+  const ctx = await requireCap("logs.view");
+  if (!/^req_[0-9a-f]{24}$/.test(requestId)) return { ok: false, error: "Unknown request." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("feedback").select("id,rating,score,comment,source,user_id,key_id,updated_at")
+    .eq("org_id", ctx.org.id).eq("request_id", requestId).order("updated_at", { ascending: true });
+  if (error) return { ok: false, error: "Feedback could not be loaded." };
+  const keyIds = [...new Set((data ?? []).map((r) => r.key_id).filter(Boolean))] as string[];
+  const prefixes = new Map<string, string>();
+  if (keyIds.length) { // analysts cannot read api_keys: they just see "an API key"
+    const { data: keys } = await supabase.from("api_keys").select("id,prefix").in("id", keyIds);
+    for (const k of keys ?? []) prefixes.set(k.id, k.prefix);
+  }
+  const items: FeedbackItem[] = (data ?? []).map((r) => {
+    const mine = r.user_id === ctx.user.id;
+    const who = r.source === "api" ? `API key ${prefixes.get(r.key_id ?? "") ?? ""}`.trim() : mine ? "You" : "A teammate";
+    return { id: r.id, rating: r.rating, score: Number(r.score), comment: r.comment, source: r.source, who, mine, updated_at: r.updated_at };
+  });
+  return { ok: true, items, canRate: can(ctx.role, "feedback.give") };
+}
+
+/** Thumb a request up or down (or take the thumb back) from the Logs page. The gateway checks the role and that the request
+ *  belongs to the org; the org comes from the session, never from the caller. */
+export async function giveFeedback(requestId: string, rating: "up" | "down" | "none", comment = ""): Promise<ActionResult> {
+  const ctx = await requireCap("logs.view");
+  if (!can(ctx.role, "feedback.give")) return { ok: false, error: "Only owners, admins and developers can rate requests." };
+  if (!/^req_[0-9a-f]{24}$/.test(requestId) || !["up", "down", "none"].includes(rating) || comment.length > 2000) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { data: sess } = await supabase.auth.getSession();
+  const token = sess.session?.access_token;
+  if (!token) return { ok: false, error: "Your session expired. Sign in again." };
+  let res: Response;
+  try {
+    res = await fetch(`${GATEWAY_URL}/admin/v1/feedback`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ org_id: ctx.org.id, request_id: requestId, rating, comment: comment.trim() }),
+      cache: "no-store",
+    });
+  } catch {
+    return { ok: false, error: "The gateway is not reachable right now." };
+  }
+  const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+  if (!res.ok) return { ok: false, error: body?.error?.message ?? "Your rating was not saved." };
+  return { ok: true, message: rating === "none" ? "Rating removed." : "Thanks, rating saved." };
 }
 
 export async function updateLogSettings(orgId: string, storeBodies: boolean, retentionDays: number): Promise<ActionResult> {

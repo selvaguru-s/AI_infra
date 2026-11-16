@@ -1,8 +1,8 @@
-import { UsageView, type KeyName, type TagBudgetRow } from "@/components/usage-view";
+import { UsageView, type FeedbackRow, type KeyName, type TagBudgetRow } from "@/components/usage-view";
 import { requireCap } from "@/lib/data";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
-import { monthToDateSpend, parseUsageFilters, projectMonthEnd, tagSpendThisMonth, usageByKey, usageByModel, usageByProvider, usageByTag, usageDaily, usageDailyByModel, usageSummary } from "@/lib/usage";
+import { monthToDateSpend, parseUsageFilters, projectMonthEnd, tagSpendThisMonth, usageByKey, usageByModel, usageByProvider, usageByTag, usageDaily, usageDailyByModel, usageSummary, windowFor } from "@/lib/usage";
 
 export default async function UsagePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireCap("logs.view");
@@ -47,6 +47,13 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
     /* the rest of the page still renders */
   }
 
+  // feedback by model (module 3.2b), same period and scope as the rest of the page; RLS limits it to the user's org
+  const win = windowFor(f.range, now);
+  const { data: fb, error: fbErr } = await supabase.rpc("feedback_summary", {
+    p_org: ctx.org.id, p_from: win.from.toISOString(), p_to: win.to.toISOString(), p_project: f.scope === "project" ? pid : null,
+  });
+  const feedback: FeedbackRow[] | null = fbErr ? null : ((fb ?? []) as FeedbackRow[]);
+
   const projection = projectMonthEnd(Number(data?.mtd ?? 0), now);
   return (
     <UsageView
@@ -61,6 +68,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
       mtd={data?.mtd ?? "0"}
       projection={projection}
       generatedAt={now.toISOString()}
+      feedback={feedback}
     />
   );
 }

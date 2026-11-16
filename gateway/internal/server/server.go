@@ -115,6 +115,7 @@ func New(d Deps) http.Handler {
 	if d.Admin != nil {
 		root.HandleFunc("POST /admin/v1/provider-credentials", d.createCredential)
 		root.HandleFunc("POST /admin/v1/playground-key", d.playgroundKey)
+		root.HandleFunc("POST /admin/v1/feedback", d.userFeedback)
 		if d.Billing != nil {
 			root.HandleFunc("POST /admin/v1/billing/checkout", d.billingCheckout)
 		}

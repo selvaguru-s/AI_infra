@@ -27,13 +27,14 @@ export type Capability =
   | "members.manageOwners"
   | "keys.manage"
   | "logs.view"
+  | "feedback.give"
   | "billing.view"
   | "org.settings";
 
 const CAPS: Record<Role, readonly Capability[]> = {
-  owner: ["projects.view", "projects.manage", "members.view", "members.manage", "members.manageOwners", "keys.manage", "logs.view", "billing.view", "org.settings"],
-  admin: ["projects.view", "projects.manage", "members.view", "members.manage", "keys.manage", "logs.view", "billing.view", "org.settings"],
-  developer: ["projects.view", "members.view", "keys.manage", "logs.view"],
+  owner: ["projects.view", "projects.manage", "members.view", "members.manage", "members.manageOwners", "keys.manage", "logs.view", "feedback.give", "billing.view", "org.settings"],
+  admin: ["projects.view", "projects.manage", "members.view", "members.manage", "keys.manage", "logs.view", "feedback.give", "billing.view", "org.settings"],
+  developer: ["projects.view", "members.view", "keys.manage", "logs.view", "feedback.give"],
   analyst: ["projects.view", "members.view", "logs.view"],
   billing: ["members.view", "billing.view"],
 };

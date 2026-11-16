@@ -314,3 +314,10 @@
 - Another org's request id returns the same 404 as an unknown id (no existence oracle); when nothing can be checked the answer is 503, not a guess.
 - `score` is always stored (thumbs up = 1, down = 0) so later quality math (3.12) has one number; `rating` keeps whether it was a thumb.
 - One feedback row per request and creator (key or user): resending updates it, so client retries are safe.
+
+## Module 3.2b (2026-11-16)
+- Dashboard thumbs go through the gateway (`POST /admin/v1/feedback`, user JWT), not a user-callable SQL function: the gateway already owns the "does this request belong to the org" check (Redis + ClickHouse), and Postgres cannot see ClickHouse. Same pattern as the Playground key.
+- Analysts can see feedback but not give it: their role is documented as read-only. Owners, admins and developers can.
+- The model is stored on each feedback row (copied from the request log at write time) so Usage can group by model with a plain Postgres query instead of joining ClickHouse.
+- Thumbs-up rate = ups / (ups + downs); numeric-only scores are not thumbs and only count in the average score.
+- One rating per user per request; pressing the same choice again removes it.

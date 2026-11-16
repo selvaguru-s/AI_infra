@@ -16,6 +16,7 @@ import { createTagBudget, deleteTagBudget, updateTagBudget } from "@/app/(app)/a
 import { Dialog } from "@/components/dialog";
 import { FlashAlert, type Flash } from "@/components/notice";
 import type { DayRow, GroupRow, ModelDay, Summary, TagRow, UsageFilters } from "@/lib/usage";
+import { upRate, type FeedbackRow } from "@/lib/feedback";
 
 export type KeyName = { id: string; name: string; prefix: string };
 export type TagBudgetRow = { id: string; tag_key: string; tag_value: string; monthly_budget_usd: number; spent_usd: string };
@@ -110,9 +111,40 @@ function GroupTable({ label, firstCol, rows, nameOf, showFailover }: { label: st
   );
 }
 
-export function UsageView({ filters, data, error, projectName, keyNames, budgets, canManageBudgets, orgId, mtd, projection, generatedAt }: {
+export type { FeedbackRow } from "@/lib/feedback";
+
+
+function FeedbackTable({ rows }: { rows: FeedbackRow[] | null }) {
+  return (
+    <TableFrame>
+      <Table aria-label="Feedback by model">
+        <TableHeader><TableRow><TableHead>Model</TableHead><TableHead className="text-right">Ratings</TableHead><TableHead className="text-right">Good / Bad</TableHead><TableHead className="text-right">Thumbs-up rate</TableHead><TableHead className="text-right">Average score</TableHead></TableRow></TableHeader>
+        <TableBody>
+          {rows === null && <TableRow><TableCell colSpan={5} className="text-[color:var(--destructive-text)]">Feedback could not be loaded.</TableCell></TableRow>}
+          {rows !== null && rows.length === 0 && (
+            <TableRow><TableCell colSpan={5} className="text-muted-foreground">No feedback in this period. Rate requests in Logs, or send it from your app (see Help).</TableCell></TableRow>
+          )}
+          {(rows ?? []).map((r) => {
+            const rate = upRate(r);
+            return (
+              <TableRow key={r.model} data-testid="feedback-row" data-model={r.model} data-ratings={r.ratings} data-ups={r.ups} data-downs={r.downs}>
+                <TableCell className="font-medium">{r.model}</TableCell>
+                <TableCell className="text-right font-mono">{int(Number(r.ratings))}</TableCell>
+                <TableCell className="text-right font-mono">{int(Number(r.ups))} / {int(Number(r.downs))}</TableCell>
+                <TableCell className="text-right font-mono">{rate === null ? "—" : `${Math.round(rate * 100)}%`}</TableCell>
+                <TableCell className="text-right font-mono">{Number(r.avg_score).toFixed(2)}</TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </TableFrame>
+  );
+}
+
+export function UsageView({ filters, data, error, projectName, keyNames, budgets, canManageBudgets, orgId, mtd, projection, generatedAt, feedback = [] }: {
   filters: UsageFilters; data: Data | null; error: string | null; projectName: string | null; keyNames: KeyName[]; budgets: TagBudgetRow[];
-  canManageBudgets: boolean; orgId: string; mtd: string; projection: { projected: number; low: boolean; elapsedDays: number }; generatedAt: string;
+  canManageBudgets: boolean; orgId: string; mtd: string; projection: { projected: number; low: boolean; elapsedDays: number }; generatedAt: string; feedback?: FeedbackRow[] | null;
 }) {
   const router = useRouter();
   const [live, setLive] = useState(true);
@@ -259,6 +291,11 @@ export function UsageView({ filters, data, error, projectName, keyNames, budgets
           <section className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold tracking-tight">By model</h2>
             <GroupTable label="Usage by model" firstCol="Model" rows={data!.byModel} nameOf={(r) => r.name || "(none)"} />
+          </section>
+          <section className="flex flex-col gap-2">
+            <h2 className="text-lg font-semibold tracking-tight">Feedback by model</h2>
+            <p className="text-sm text-muted-foreground">Ratings from your app (<code>POST /v1/feedback</code>) and from your team in Logs, by when they were given.</p>
+            <FeedbackTable rows={feedback} />
           </section>
           <section className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold tracking-tight">By provider</h2>

@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { CircleAlert, ListFilter, ScrollText } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { CircleAlert, ListFilter, ScrollText, ThumbsDown, ThumbsUp } from "lucide-react";
+import { toast } from "sonner";
 import { SimpleSelect, TableFrame, TextInput, Tone } from "@/components/form";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getLogDetail, getTrace } from "@/app/(app)/actions";
+import { getFeedback, getLogDetail, getTrace, giveFeedback, type FeedbackItem } from "@/app/(app)/actions";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import type { LogDetail, LogFilters, LogRow, SpanRow } from "@/lib/logs";
@@ -154,6 +155,7 @@ export function LogsView({ rows, next, filters, options, error, projectName, can
             <SheetTitle className="pr-8 font-mono text-sm break-all">Request {detail?.row.request_id}</SheetTitle>
           </SheetHeader>
           <div className="flex flex-col gap-6 p-4 text-sm">
+            {detail && <FeedbackPanel key={detail.row.request_id} row={detail.row} />}
             {detail && <DetailBody row={detail.row} data={detail.data} error={detail.error} spans={detail.spans} loading={pending} canSettings={canSettings} />}
           </div>
         </SheetContent>
@@ -219,6 +221,66 @@ function DetailBody({ row: r, data, error, spans, loading, canSettings }: { row:
         )}
       </div>
     </>
+  );
+}
+
+/** Feedback on this request (module 3.2b): what the app (API) and teammates said, plus this user's own thumb. */
+function FeedbackPanel({ row }: { row: LogRow }) {
+  const [state, setState] = useState<{ items: FeedbackItem[]; canRate: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [saving, startSave] = useTransition();
+  const load = () => getFeedback(row.request_id).then((r) => {
+    if (r.ok) {
+      setState({ items: r.items, canRate: r.canRate });
+      setNote(r.items.find((i) => i.mine)?.comment ?? "");
+    } else setError(r.error);
+  });
+  useEffect(() => { void load(); }, [row.request_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mine = state?.items.find((i) => i.mine)?.rating ?? null;
+  function rate(r: "up" | "down") {
+    const next = (r === "up" && mine === 1) || (r === "down" && mine === -1) ? "none" : r; // pressing your current thumb again removes it
+    startSave(async () => {
+      const res = await giveFeedback(row.request_id, next, next === "none" ? "" : note);
+      if (!res.ok) { setError(res.error); return; }
+      setError(null);
+      toast.success(res.message ?? "Saved");
+      await load();
+    });
+  }
+  return (
+    <section aria-labelledby="fb-title" className="flex flex-col gap-2 rounded-lg border p-3" data-testid="feedback-panel">
+      <h3 id="fb-title" className="font-medium">Feedback</h3>
+      {state === null && !error && <p className="text-muted-foreground">Loading…</p>}
+      {state && state.items.length === 0 && <p className="text-muted-foreground">No feedback on this request yet.</p>}
+      {state && state.items.length > 0 && (
+        <ul className="flex flex-col gap-1" data-testid="feedback-list">
+          {state.items.map((i) => (
+            <li key={i.id} className="flex flex-wrap items-baseline gap-x-2">
+              {i.rating === 1 ? <Tone tone="good">Good</Tone> : i.rating === -1 ? <Tone tone="bad">Bad</Tone> : <Badge variant="secondary">Score {i.score}</Badge>}
+              <span className="text-muted-foreground">{i.who}</span>
+              {i.comment && <span className="break-words">“{i.comment}”</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {state?.canRate && row.status < 400 && (
+        <div className="flex flex-col gap-2 border-t pt-2">
+          <TextInput label="Note (optional)" value={note} onChange={setNote} maxLength={2000} placeholder="e.g. wrong category" />
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant={mine === 1 ? "default" : "outline"} size="sm" aria-pressed={mine === 1} disabled={saving} onClick={() => rate("up")}>
+              <ThumbsUp aria-hidden /> Good answer
+            </Button>
+            <Button type="button" variant={mine === -1 ? "default" : "outline"} size="sm" aria-pressed={mine === -1} disabled={saving} onClick={() => rate("down")}>
+              <ThumbsDown aria-hidden /> Bad answer
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Press your choice again to remove it. Ratings help compare models later.</p>
+        </div>
+      )}
+      {state?.canRate && row.status >= 400 && <p className="text-muted-foreground">Failed requests cannot be rated.</p>}
+      {error && <p role="alert" className="text-[color:var(--destructive-text)]">{error}</p>}
+    </section>
   );
 }
 
