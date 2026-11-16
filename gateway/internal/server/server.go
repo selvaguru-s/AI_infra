@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/selva/ai-gateway/gateway/internal/embed"
+	"github.com/selva/ai-gateway/gateway/internal/feedback"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -28,8 +29,11 @@ type Deps struct {
 	Creds     providers.CredentialResolver
 	// Embed: platform-paid text embeddings (module 3.1b). nil = intelligence features that need vectors are skipped.
 	Embed *embed.Embedder
-	Log   *slog.Logger
-	Now   func() time.Time // injectable for tests; defaults to time.Now
+	// Feedback + Owners: POST/GET /v1/feedback (module 3.2a). nil = the endpoints answer 503 feedback_unavailable.
+	Feedback *feedback.Store
+	Owners   *feedback.Owners
+	Log      *slog.Logger
+	Now      func() time.Time // injectable for tests; defaults to time.Now
 
 	// Streaming limits (zero = defaults). Idle = max silence from the provider, which also bounds
 	// the wait for the first token; Max = hard cap on one stream's total duration.
@@ -93,6 +97,8 @@ func New(d Deps) http.Handler {
 	v1.HandleFunc("POST /v1/messages/count_tokens", d.countTokens)
 	v1.HandleFunc("GET /v1/models", d.listModels)
 	v1.HandleFunc("GET /v1/models/{id...}", d.getModel)
+	v1.HandleFunc("POST /v1/feedback", d.postFeedback)
+	v1.HandleFunc("GET /v1/feedback/{request_id}", d.getFeedback)
 	v1.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusNotFound, kindNotFound, "Unknown endpoint: "+r.URL.Path)
 	})

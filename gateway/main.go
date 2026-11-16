@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/selva/ai-gateway/gateway/internal/embed"
+	"github.com/selva/ai-gateway/gateway/internal/feedback"
 	"log"
 	"log/slog"
 	"net/http"
@@ -88,7 +89,9 @@ func main() {
 	reqSink := reqlog.NewRedisSink(rdb)
 	breakerState := breaker.New(breaker.Config{Threshold: cfg.BreakerThreshold, Window: cfg.BreakerWindow, OpenFor: cfg.BreakerOpenFor})
 	go publishBreakers(rdb, breakerState) // lets the status page see this instance's circuit breakers
-	sinks := []reqlog.Sink{reqSink}
+	// request owners for /v1/feedback (module 3.2a): a 1 h Redis entry per successful request, then ClickHouse (read-only)
+	owners := &feedback.Owners{RDB: rdb, CHURL: os.Getenv("CLICKHOUSE_URL"), CHUser: os.Getenv("CLICKHOUSE_USER"), CHPassword: os.Getenv("CLICKHOUSE_PASSWORD")}
+	sinks := []reqlog.Sink{reqSink, owners}
 	// OpenTelemetry export (module 2.6): OTEL_EXPORTER_OTLP_TRACES_ENDPOINT (full URL) or OTEL_EXPORTER_OTLP_ENDPOINT (base URL),
 	// OTEL_EXPORTER_OTLP_HEADERS ("k=v,k2=v2"), OTEL_SERVICE_NAME. Unset = no export (spans are still stored in ClickHouse).
 	otelEndpoint := os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
@@ -131,9 +134,10 @@ func main() {
 			Providers: registry,
 			Creds:     creds,
 			Embed:     embedder,
-			Admin:     admin,
-			KeyUsed:   keyUsedRecorder(rdb, billStore),
-			Credits:   credits, BillingSettings: server.SettingsCache(billStore, 30*time.Second), Billing: billSvc,
+			Feedback:  &feedback.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey}, Owners: owners,
+			Admin:   admin,
+			KeyUsed: keyUsedRecorder(rdb, billStore),
+			Credits: credits, BillingSettings: server.SettingsCache(billStore, 30*time.Second), Billing: billSvc,
 			CreditFailClosed: os.Getenv("CREDIT_FAIL_CLOSED") == "1", DashboardURL: dashURL,
 			Limiter: ratelimit.NewRedis(rdb), TrustedProxies: cfg.TrustedProxies,
 			RequestLog: sinks, TraceRatio: traceRatio,

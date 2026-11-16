@@ -65,6 +65,9 @@ ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS rule_id String DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS use_case LowCardinality(String) DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS prompt_id String DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS prompt_version UInt32 DEFAULT 0;
+-- module 3.2a: /v1/feedback checks a request id inside one org; the bloom filter skips granules without it. Parts written
+-- before this index existed are simply scanned (run `ALTER TABLE gateway.requests MATERIALIZE INDEX idx_request_id` once to index them).
+ALTER TABLE gateway.requests ADD INDEX IF NOT EXISTS idx_request_id request_id TYPE bloom_filter(0.01) GRANULARITY 4;
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Module 2.2: hourly rollups, filled automatically by materialized views on every insert into gateway.requests.

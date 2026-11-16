@@ -307,3 +307,10 @@
 - Internal embedding cost is tracked in a daily Redis counter, not as request-log rows: a log row must belong to an org, and it would then appear in that customer's Usage and Logs although they are not charged. (Changes plan D3's "logged with source=internal".) A platform cost report can read the counter later.
 - The embedder uses platform credentials only (tenant mode forced to "platform"), so a tenant's BYOK key is never spent on platform features.
 - Mock embedding model: hashed bag of words with order-free word pairs (weight 0.3) and a small stopword list; chosen so "how do I reset my password" vs "I forgot my password, how to reset it" scores >= 0.8 and unrelated text <= 0.3. It is a test double only.
+
+## Module 3.2a (2026-11-16)
+- Feedback ownership is checked against the request log, never trusted from the caller: a 1 h Redis entry per successful request (covers the seconds before ClickHouse has the row) and then ClickHouse. The gateway therefore gets read access to ClickHouse (use a read-only user in production). A shorter Redis TTL keeps Redis memory small at high volume.
+- Only successful requests (status < 400) can be rated; errors are already visible as errors.
+- Another org's request id returns the same 404 as an unknown id (no existence oracle); when nothing can be checked the answer is 503, not a guess.
+- `score` is always stored (thumbs up = 1, down = 0) so later quality math (3.12) has one number; `rating` keeps whether it was a thumb.
+- One feedback row per request and creator (key or user): resending updates it, so client retries are safe.
