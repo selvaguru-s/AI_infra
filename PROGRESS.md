@@ -53,7 +53,7 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - [x] 3.1b Embedder + better mock embeddings (2026-11-16; `internal/embed` (platform creds, Redis cache, 300 ms budget, never an error), `internal/mockembed` hashed bag of words used by mockllm; unit tests + e2e similarity check)
 - [x] 3.2a /v1/feedback API (2026-11-16; migration 17 `feedback` + `feedback_upsert`, `internal/feedback` ownership lookup Redis 1 h -> ClickHouse, POST/GET /v1/feedback; SQL test feedback_3_2.sql, tests/e2e/feedback_e2e.py; make e2e 517 checks)
 - [x] 3.2b Feedback in the dashboard (2026-11-16; migration 18, gateway POST /admin/v1/feedback, Logs drawer thumbs + note, Usage 'Feedback by model', Help snippet; SQL feedback_3_2b.sql, Go tests, Playwright e2e/feedback.spec.ts)
-- [x] 3.3a Model selection tables (agents, rules, defaults) (2026-11-16; migrations 19-20, keystore loads `KeyInfo.Selection`; SQL model_selection_3_3.sql (36 checks), keystore unit tests; RLS generic suite 26 tables)
+- [x] 3.3a Model selection tables (agents, rules, defaults) (2026-11-16; migrations 19-20, keystore loads `KeyInfo.Selection`; SQL model_selection_3_3.sql (30 checks), keystore unit tests; RLS generic suite 26 tables)
 - [ ] 3.3b Selection resolver (pure Go)
 - [ ] 3.3c Wire selection into the gateway
 - [ ] 3.3d Agents & Rules UI + "Why this model?"
