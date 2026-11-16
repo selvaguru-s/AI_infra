@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CodeExamples } from "@/components/models/code-examples";
 import { CopyButton } from "@/components/models/copy-button";
-import { TableFrame } from "@/components/form";
-import { CAPABILITY_LABEL, fmtPrice, fmtTokens, idFromSegments, loadCatalog } from "@/lib/catalog";
+import { TableFrame, Tone } from "@/components/form";
+import { CAPABILITY_LABEL, fmtPrice, fmtTokens, idFromSegments, loadCatalog, providerName } from "@/lib/catalog";
 import { MIN_REQUESTS, orgModelUsage, routeStats } from "@/lib/model-stats";
 
 type Props = { params: Promise<{ id: string[] }> };
@@ -19,6 +19,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 const href = (id: string) => `/models/${id.split("/").map(encodeURIComponent).join("/")}`;
+const monthYear = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "short", timeZone: "UTC" }) : "—");
+const modalities = (xs: string[]) => xs.map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join(", ");
 const date = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : "—");
 
 function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
@@ -64,6 +66,8 @@ export default async function ModelPage({ params }: Props) {
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             {m.vendor && <Badge variant="outline">{m.vendor}</Badge>}
+            {m.lifecycle === "preview" ? <Tone tone="warn">Preview</Tone> : <Badge variant="outline">Generally available</Badge>}
+            {m.version && <Badge variant="outline" className="font-mono">Version {m.version}</Badge>}
             {m.status === "deprecated" && <Badge variant="outline">Deprecated</Badge>}
             {m.ownedByOrg && <Badge variant="secondary">Your organization&apos;s model</Badge>}
           </div>
@@ -80,14 +84,21 @@ export default async function ModelPage({ params }: Props) {
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-3 lg:grid-cols-6">
-        <Stat label="Context" value={fmtTokens(m.context)} hint="tokens" />
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4">
+        <Stat label="Context window" value={fmtTokens(m.context)} hint={m.maxInput ? `${fmtTokens(m.maxInput)} input · ${fmtTokens(m.maxOutput)} output` : "tokens"} />
         <Stat label="Max output" value={fmtTokens(m.maxOutput)} hint="tokens" />
-        <Stat label="Input from" value={fmtPrice(m.fromInput)} hint="per 1M tokens" />
-        <Stat label="Output from" value={fmtPrice(m.fromOutput)} hint="per 1M tokens" />
-        <Stat label="Providers" value={m.routes.length} hint="automatic failover" />
-        <Stat label="Released" value={date(m.released)} />
+        <Stat label="Input from" value={fmtPrice(m.fromInput)} hint={m.pricesVerified ? "per 1M tokens" : "per 1M tokens · not verified"} />
+        <Stat label="Output from" value={fmtPrice(m.fromOutput)} hint={m.pricesVerified ? "per 1M tokens" : "per 1M tokens · not verified"} />
+        <Stat label="Input types" value={<span className="font-sans text-base">{modalities(m.inputs)}</span>} />
+        <Stat label="Output types" value={<span className="font-sans text-base">{modalities(m.outputs)}</span>} />
+        <Stat label="Knowledge cutoff" value={monthYear(m.trainingCutoff)} />
+        <Stat label="Providers" value={m.routes.length} hint={m.routes.length > 1 ? "automatic failover" : m.released ? `released ${date(m.released)}` : undefined} />
       </dl>
+      {!m.pricesVerified && (
+        <p className="-mt-8 text-sm text-muted-foreground">
+          Prices marked <b className="text-foreground">not verified</b> are placeholders until they are checked against the provider&apos;s official price list. Final prices may differ.
+        </p>
+      )}
 
       <Section id="capabilities" title="Capabilities">
         <ul className="flex flex-wrap gap-2">
@@ -119,8 +130,9 @@ export default async function ModelPage({ params }: Props) {
                 return (
                   <TableRow key={r.provider}>
                     <TableCell>
-                      <div className="font-medium">{r.provider}</div>
+                      <div className="font-medium">{providerName(r.provider)}</div>
                       <div className="text-xs text-muted-foreground">{r.priority === 1 ? "tried first" : `fallback #${r.priority - 1}`} · {r.region}{r.trainsOnData ? " · may train on data" : ""}</div>
+                      {!r.priceVerified && <Tone tone="warn" className="mt-1">Price not verified</Tone>}
                     </TableCell>
                     <TableCell className="text-right font-mono">{fmtPrice(r.input)}</TableCell>
                     <TableCell className="text-right font-mono">{fmtPrice(r.output)}</TableCell>

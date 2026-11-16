@@ -50,7 +50,7 @@ test.describe.serial("models catalog", () => {
     await page.getByRole("radio", { name: "Embeddings" }).or(page.getByRole("button", { name: "Embeddings" })).first().click();
     await page.getByRole("combobox", { name: "Sort by" }).click();
     await page.getByRole("option", { name: "Context size" }).click();
-    await expect(page.getByRole("row").nth(1)).toContainText(/Gemini 2\.5/); // 1M context first
+    await expect(page.getByRole("row").nth(1)).toContainText("1.05M"); // the largest context window first
     await page.getByRole("radio", { name: "Grid view" }).click();
     await expect(page.getByRole("link", { name: /GPT-5 mini/ })).toBeVisible();
   });
@@ -62,8 +62,8 @@ test.describe.serial("models catalog", () => {
     await expect(page.getByRole("heading", { level: 1, name: "GPT-5" })).toBeVisible();
     await expect(page.getByTestId("model-id")).toHaveText("gpt-5");
     const providers = page.getByRole("region", { name: "Providers" });
-    await expect(providers.getByRole("row", { name: /openai tried first/ })).toBeVisible();
-    await expect(providers.getByRole("row", { name: /azure-openai fallback #1/ })).toBeVisible();
+    await expect(providers.getByRole("row", { name: /^Azure OpenAI tried first/ })).toBeVisible(); // Azure is the main provider
+    await expect(providers.getByRole("row", { name: /^OpenAI fallback #1/ })).toBeVisible();
     const code = page.getByRole("region", { name: "Use it in your code" });
     await expect(code.getByText(/"model": "gpt-5"/)).toBeVisible();
     await code.getByRole("tab", { name: "Python" }).click();
@@ -78,11 +78,31 @@ test.describe.serial("models catalog", () => {
     await signIn(page);
     await page.goto("/models/gpt-5");
     await expect(page.getByRole("link", { name: "Dashboard" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Providers" }).getByRole("row", { name: /openai tried first/ })).toContainText("$1.88"); // $1.25 + 50%
+    await expect(page.getByRole("region", { name: "Providers" }).getByRole("row", { name: /^Azure OpenAI tried first/ })).toContainText("$1.88"); // $1.25 + 50%
     await expect(page.getByRole("region", { name: "Your usage" })).toBeVisible();
     await page.getByRole("link", { name: "Try in Playground" }).click();
     await expect(page).toHaveURL(/\/playground\?model=gpt-5/);
     await expect(page.getByRole("heading", { name: "Playground" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Model/ }).or(page.getByRole("combobox", { name: /Model/ })).first()).toContainText("GPT-5");
+  });
+
+  test("Azure details: lifecycle, version, token split, modalities, knowledge cutoff and unverified prices", async ({ page }) => {
+    await page.goto("/models/gpt-5");
+    await expect(page.getByText("Generally available", { exact: true })).toBeVisible();
+    await expect(page.getByText("Version 2025-08-07")).toBeVisible();
+    await expect(page.getByText("272K input · 128K output")).toBeVisible();
+    await expect(page.getByText("Sep 2024")).toBeVisible(); // knowledge cutoff
+    await expect(page.getByText("Text, Image")).toBeVisible(); // input types
+    await expect(page.getByText(/Price not verified/)).toHaveCount(0); // list prices
+    await page.goto("/models/gpt-6-sol");
+    await expect(page.getByRole("heading", { level: 1, name: "GPT-6 Sol" })).toBeVisible();
+    await expect(page.getByText("Preview", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Providers" }).getByText("Price not verified")).toBeVisible();
+    await expect(page.getByText(/are placeholders until they are checked/)).toBeVisible();
+    await page.goto("/models");
+    await page.getByRole("combobox", { name: "Availability" }).click();
+    await page.getByRole("option", { name: "Preview", exact: true }).click();
+    await expect(page.getByRole("link", { name: "GPT-6 Sol" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "GPT-5", exact: true })).toHaveCount(0);
   });
 });

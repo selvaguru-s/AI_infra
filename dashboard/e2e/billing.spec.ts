@@ -36,6 +36,9 @@ test.describe.serial("billing pages", () => {
     await svc("DELETE", `platform_admins?user_id=eq.${ownerId}`);
   });
   test.afterAll(async () => {
+    // put the test price back to the unverified placeholder
+    const m = (await rows("models?public_name=eq.gpt-6-sol&owner_org_id=is.null&select=id"))[0] as { id: string } | undefined;
+    if (m) await svc("PATCH", `model_routes?model_id=eq.${m.id}&provider=eq.azure-openai`, { input_price: 1, output_price: 4, cached_input_price: null, verified_at: null, price_updated_by: null });
     await svc("DELETE", `platform_admins?user_id=eq.${ownerId}`);
     await deleteOrgsNamed(ORG);
   });
@@ -130,6 +133,18 @@ test.describe.serial("billing pages", () => {
     await expect.poll(() => balance(page)).toBeCloseTo(start + 3, 2);
     await expect(page.getByText(/provider cost \+ 7% when our provider keys/)).toBeVisible();
     await expect(page.getByRole("cell", { name: "goodwill" })).toBeVisible();
+    // model prices: an unverified placeholder becomes a verified price (and is put back afterwards)
+    await page.goto("/admin/billing");
+    await page.getByLabel("Search models").fill("gpt-6-sol");
+    const priceRow = page.getByRole("row", { name: /GPT-6 Sol/ });
+    await expect(priceRow).toContainText("Not verified");
+    await priceRow.getByRole("button", { name: "Edit price" }).click();
+    await page.getByRole("dialog").getByLabel("Input price", { exact: true }).fill("3");
+    await page.getByRole("dialog").getByLabel("Output price", { exact: true }).fill("12");
+    await page.getByRole("button", { name: "Save price" }).click();
+    await expect(page.getByText("Price saved and marked as verified.")).toBeVisible();
+    await page.goto("/models/gpt-6-sol");
+    await expect(page.getByText("Price not verified")).toHaveCount(0);
     const audit = (await rows(`audit_log?org_id=eq.${orgId}&action=in.(billing.pricing_changed,billing.credit_adjusted)&select=action`)) as { action: string }[];
     expect(audit.map((a) => a.action).sort()).toEqual(["billing.credit_adjusted", "billing.pricing_changed"]);
   });

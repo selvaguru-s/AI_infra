@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { PlatformBillingView, type OrgRow } from "@/components/platform-billing-view";
+import { PlatformBillingView, type OrgRow, type RouteRow } from "@/components/platform-billing-view";
 import { requireCap } from "@/lib/data";
 import type { PlatformSettings } from "@/app/(app)/actions";
 import { createClient } from "@/lib/supabase/server";
@@ -9,9 +9,9 @@ export default async function PlatformBillingPage() {
   const supabase = await createClient();
   const { data: isAdmin } = await supabase.rpc("is_platform_admin");
   if (isAdmin !== true) notFound(); // not a platform operator: the page does not exist for you
-  const [s, orgs] = await Promise.all([supabase.rpc("platform_get_settings"), supabase.rpc("platform_list_orgs")]);
+  const [s, orgs, routes] = await Promise.all([supabase.rpc("platform_get_settings"), supabase.rpc("platform_list_orgs"), supabase.rpc("platform_list_routes")]);
   const r = s.data as { default_markup_pct: number; default_byok_fee_pct: number; free_credit_usd: number; min_topup_usd: number; max_topup_usd: number; enforce_for_new_orgs: boolean } | null;
   if (!r) notFound();
   const settings: PlatformSettings = { markup: Number(r.default_markup_pct), byok: Number(r.default_byok_fee_pct), free: Number(r.free_credit_usd), min: Number(r.min_topup_usd), max: Number(r.max_topup_usd), enforce: r.enforce_for_new_orgs };
-  return <PlatformBillingView settings={settings} orgs={(orgs.data ?? []) as OrgRow[]} />;
+  return <PlatformBillingView settings={settings} orgs={(orgs.data ?? []) as OrgRow[]} routes={(routes.data ?? []) as RouteRow[]} />;
 }

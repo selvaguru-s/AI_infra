@@ -48,5 +48,38 @@ select pg_temp.check(not exists (select 1 from information_schema.routines r joi
 set local role anon;
 select pg_temp.check((select count(*) from information_schema.routines where routine_schema = 'private') = 0 or not has_schema_privilege('anon', 'private', 'USAGE'), 'anon still has no access to the private schema');
 reset role;
+
+-- Azure catalog (migration 15): Azure first, Azure-style details, price verification
+set local role anon;
+select pg_temp.check((select provider from public.model_catalog() where public_name = 'gpt-5' order by priority limit 1) = 'azure-openai', 'gpt-5 goes to Azure first');
+select pg_temp.check((select provider from public.model_catalog() where public_name = 'gpt-5' and priority = 2) = 'openai', 'OpenAI direct is the fallback');
+select pg_temp.check((select version = '2025-08-07' and max_input_tokens = 272000 and training_cutoff = date '2024-09-30' and lifecycle = 'ga' from public.model_catalog() where public_name = 'gpt-5' limit 1), 'gpt-5 carries Azure details');
+select pg_temp.check((select lifecycle = 'preview' and not price_verified and input_modalities = '{text,image}' from public.model_catalog() where public_name = 'gpt-6-sol' limit 1), 'a preview model with a placeholder price is marked unverified');
+select pg_temp.check((select price_verified from public.model_catalog() where public_name = 'gpt-5' order by priority limit 1), 'a list price is marked verified');
+select pg_temp.check((select count(distinct public_name) from public.model_catalog() where provider = 'azure-openai') >= 30, 'the Azure models are in the public catalog');
+reset role;
+
+-- the price editor is for platform admins only
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+do $$ begin
+  begin perform public.platform_set_route_price('gpt-6-sol', 'azure-openai', 2, 8, null);
+    raise exception 'FAIL: a normal user changed a price';
+  exception when insufficient_privilege then raise notice 'ok: a normal user cannot change prices'; end;
+  begin perform * from public.platform_list_routes();
+    raise exception 'FAIL: a normal user listed provider costs';
+  exception when insufficient_privilege then raise notice 'ok: a normal user cannot see provider costs'; end;
+end $$;
+reset role;
+insert into public.platform_admins (user_id) values ('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select public.platform_set_route_price('gpt-6-sol', 'azure-openai', 2.5, 10, 0.25);
+select pg_temp.check((select verified and input_price = 2.5 from public.platform_list_routes() where public_name = 'gpt-6-sol'), 'a platform admin sets a verified price');
+do $$ begin
+  begin perform public.platform_set_route_price('gpt-6-sol', 'azure-openai', -1, 10, null);
+    raise exception 'FAIL: a negative price was accepted';
+  exception when invalid_parameter_value then raise notice 'ok: negative prices are refused'; end;
+end $$;
+reset role;
+select pg_temp.check((select price_verified from public.model_catalog() where public_name = 'gpt-6-sol' limit 1), 'the catalog now shows it as verified');
 do $$ begin raise notice 'MODEL CATALOG TESTS PASSED'; end $$;
 rollback;

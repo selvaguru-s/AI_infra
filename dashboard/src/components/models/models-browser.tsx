@@ -22,10 +22,17 @@ const tokens = (n: number | null) => (n === null ? "—" : n >= 1_000_000 ? `${+
 export const modelHref = (id: string) => `/models/${id.split("/").map(encodeURIComponent).join("/")}`;
 const caps = (m: CatalogModel) => Object.keys(CAP).filter((k) => m.capabilities[k]);
 
+/** A small asterisk after a price that has not been checked against the provider's official price list. */
+function Unverified({ m }: { m: CatalogModel }) {
+  if (m.pricesVerified) return null;
+  return <span title="Price not verified yet" className="text-[color:var(--warning-text)]">*<span className="sr-only"> (price not verified)</span></span>;
+}
+
 export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; signedIn: boolean }) {
   const [q, setQ] = useState("");
   const [want, setWant] = useState<string[]>([]);
   const [vendor, setVendor] = useState("all");
+  const [stage, setStage] = useState<"all" | "ga" | "preview">("all");
   const [sort, setSort] = useState<Sort>("name");
   const [view, setView] = useState<"table" | "grid">("table");
 
@@ -36,7 +43,8 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
     const list = models.filter((m) =>
       (!needle || [m.id, m.name, m.vendor ?? "", m.family ?? ""].some((s) => s.toLowerCase().includes(needle))) &&
       want.every((c) => m.capabilities[c]) &&
-      (vendor === "all" || (m.vendor ?? "Other") === vendor));
+      (vendor === "all" || (m.vendor ?? "Other") === vendor) &&
+      (stage === "all" || m.lifecycle === stage));
     const by: Record<Sort, (a: CatalogModel, b: CatalogModel) => number> = {
       name: (a, b) => a.name.localeCompare(b.name),
       input: (a, b) => a.fromInput - b.fromInput,
@@ -45,7 +53,7 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
       newest: (a, b) => (b.released ?? "").localeCompare(a.released ?? ""),
     };
     return [...list].sort(by[sort]);
-  }, [models, q, want, vendor, sort]);
+  }, [models, q, want, vendor, stage, sort]);
 
   const stats: [string, number][] = [
     ["Models", models.length],
@@ -86,6 +94,14 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
               {vendors.map((v) => (<SelectItem key={v} value={v}>{v}</SelectItem>))}
             </SelectContent>
           </Select>
+          <Select value={stage} onValueChange={(v) => setStage(v as "all" | "ga" | "preview")}>
+            <SelectTrigger aria-label="Availability" className="w-40"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">GA and Preview</SelectItem>
+              <SelectItem value="ga">Generally available</SelectItem>
+              <SelectItem value="preview">Preview</SelectItem>
+            </SelectContent>
+          </Select>
           <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
             <SelectTrigger aria-label="Sort by" className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>{SORTS.map(([v, l]) => (<SelectItem key={v} value={v}>{l}</SelectItem>))}</SelectContent>
@@ -99,7 +115,7 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
           {Object.entries(CAP).map(([k, l]) => (<ToggleGroupItem key={k} value={k} className="px-3">{l}</ToggleGroupItem>))}
         </ToggleGroup>
         <p className="text-sm text-muted-foreground" aria-live="polite">
-          {shown.length} {shown.length === 1 ? "model" : "models"} · prices per 1M tokens{signedIn ? ", for your organization" : ""}
+          {shown.length} {shown.length === 1 ? "model" : "models"} · prices per 1M tokens{signedIn ? ", for your organization" : ""} · <span aria-hidden>*</span> price not verified yet
         </p>
       </div>
 
@@ -127,14 +143,15 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
                     <div className="font-mono text-xs text-muted-foreground">{m.id}{m.vendor ? ` · ${m.vendor}` : ""}</div>
                   </TableCell>
                   <TableCell className="text-right font-mono">{tokens(m.context)}</TableCell>
-                  <TableCell className="text-right font-mono">{price(m.fromInput)}</TableCell>
-                  <TableCell className="text-right font-mono">{price(m.fromOutput)}</TableCell>
+                  <TableCell className="text-right font-mono">{price(m.fromInput)}<Unverified m={m} /></TableCell>
+                  <TableCell className="text-right font-mono">{price(m.fromOutput)}<Unverified m={m} /></TableCell>
                   <TableCell className="text-right font-mono">{price(m.fromCached)}</TableCell>
                   <TableCell className="text-right font-mono">{m.routes.length}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       {caps(m).slice(0, 3).map((c) => (<Badge key={c} variant="secondary">{CAP[c]}</Badge>))}
                       {caps(m).length > 3 && <Badge variant="outline">+{caps(m).length - 3}</Badge>}
+                      {m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}
                       {m.status === "deprecated" && <Badge variant="outline">Deprecated</Badge>}
                     </div>
                   </TableCell>
@@ -149,14 +166,14 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
             <li key={m.id}>
               <Link href={modelHref(m.id)} className="flex h-full flex-col gap-3 rounded-xl border p-5 transition-colors hover:bg-secondary/60">
                 <div>
-                  <div className="font-medium">{m.name}</div>
+                  <div className="flex items-center gap-2 font-medium">{m.name}{m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}</div>
                   <div className="font-mono text-xs text-muted-foreground">{m.id}</div>
                 </div>
                 {m.description && <p className="line-clamp-2 text-sm text-muted-foreground">{m.description}</p>}
                 <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground">
                   <span>{tokens(m.context)} context</span>
-                  <span>{price(m.fromInput)} in</span>
-                  <span>{price(m.fromOutput)} out</span>
+                  <span>{price(m.fromInput)}<Unverified m={m} /> in</span>
+                  <span>{price(m.fromOutput)}<Unverified m={m} /> out</span>
                 </div>
               </Link>
             </li>
