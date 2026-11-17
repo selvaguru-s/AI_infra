@@ -379,3 +379,8 @@
 ## Module 3.6 (2026-11-17)
 - Compare sends each model as an independent real request through the gateway with the Playground key (billed and logged like any request), so cost shown = the log row, not an estimate. Cost appears a few seconds after the answer because logging is asynchronous.
 - "Copy as code" produces a Python OpenAI-SDK snippet with a placeholder gateway URL and key; the real key is never sent to the browser.
+
+## Module 3.7a (2026-11-17)
+- Versions are immutable and numbered by the database (a trigger locks the prompt row, so two people saving at once get 1 and 2, never two 2s). Editing means creating a new version; labels move between versions.
+- A prompt lives in one project (slug unique per project); the gateway will resolve it through the caller's key project in 3.7b.
+- Only a small set of default parameters is accepted (temperature, max_tokens, top_p, stop, seed) so a stored prompt cannot smuggle arbitrary request fields.

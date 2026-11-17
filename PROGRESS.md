@@ -1,6 +1,6 @@
 # Progress Tracker
 
-**NEXT: Phase 3 Intelligence, submodule 3.7a (3.1a-3.6 done; plan: `docs/plans/2026-11-16-phase3-intelligence.md`, one submodule per session, copy the session prompt from that file). Phase order changed 2026-11-16: 3 Intelligence -> 4 Security (guardrails last) -> 5 Own-model. Razorpay 2.9 ON HOLD. Bedrock/Vertex deferred. START THE APP: `make dev-up` (dashboard :3000, gateway :8086 with mock Azure). Commits so far: ecfebde baseline, b782fce HeroUI version, 2d963ed shadcn redesign + public Models, d033fba provider-key autofill fix, b589c37 Azure main provider.**
+**NEXT: Phase 3 Intelligence, submodule 3.7b (3.1a-3.7a done; plan: `docs/plans/2026-11-16-phase3-intelligence.md`, one submodule per session, copy the session prompt from that file). Phase order changed 2026-11-16: 3 Intelligence -> 4 Security (guardrails last) -> 5 Own-model. Razorpay 2.9 ON HOLD. Bedrock/Vertex deferred. START THE APP: `make dev-up` (dashboard :3000, gateway :8086 with mock Azure). Commits so far: ecfebde baseline, b782fce HeroUI version, 2d963ed shadcn redesign + public Models, d033fba provider-key autofill fix, b589c37 Azure main provider.**
 **State when last stopped (2026-11-16):** nothing in progress. Done: modules through 2.8, the shadcn black-and-white redesign (all pages, HeroUI removed), the public Models catalog, and Azure as the main provider (GPT routes Azure first with OpenAI fallback, 31 Azure chat models, Azure-style model details, "Price not verified" placeholders with an admin price editor). Every test suite is green (Go, RLS + catalog SQL, Azure e2e, 26 vitest, 61 Playwright on a production build). Details in the Notes log at the bottom.
 
 ## How to resume (any new session)
@@ -63,7 +63,7 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - [x] 3.5a Savings insights engine + page (2026-11-17; /savings in Intelligence group; lib/insights-math.ts (vitest) + lib/insights.ts (ClickHouse, org-scoped, 30 days); 6 cards; Playwright e2e/savings.spec.ts; uncommitted)
 - [x] 3.5b Provider prompt caching assist (2026-11-17; project setting cache_settings.prompt_cache.enabled, off by default; Anthropic adapter adds cache_control to a string system prompt of 4,096+ chars on chat, stream, messages and responses translated paths; native /v1/messages untouched; Settings > Caching switch; Go test + tests/e2e/prompt_cache_e2e.py)
 - [x] 3.6 Compare models side by side (2026-11-17; Playground "Compare models" mode, 2-4 models in parallel, answers/tokens/latency/cost, copy answer + copy as code; uncommitted)
-- [ ] 3.7a Prompt management tables
+- [x] 3.7a Prompt tables (2026-11-17; migration 25: prompts, prompt_versions (immutable, db-assigned numbers), prompt_labels; RLS + supabase/tests/prompts_3_7.sql + fixture 12; RLS suites 30 tables green; uncommitted)
 - [ ] 3.7b Prompt rendering in the gateway
 - [ ] 3.7c Prompt editor UI
 - [ ] 3.8a Datasets tables + sampling from logs
@@ -260,3 +260,9 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - NOT built: "save as dataset item" (arrives with 3.8b).
 - Verified: tsc, vitest 39, Playwright playground (4, incl. 3 models with costs equal to ClickHouse rows), a11y, responsive, help. Full Playwright / make e2e not rerun (no gateway or DB change in 3.6). Hosted-Supabase `fetch failed` flakes again on a first run; rerun fixed it.
 - NEXT: 3.7a (prompt tables).
+
+**2026-11-17, module 3.7a DONE (prompt tables). Uncommitted.**
+- Migration 20261114000025 (APPLIED to the hosted dev project): `prompts` (org, project, slug unique per project), `prompt_versions` (messages jsonb array of {role, content} with `{{var}}` placeholders, default_model, params limited to temperature/max_tokens/top_p/stop/seed, note; the DATABASE numbers versions 1,2,3 per prompt and ignores a supplied number; immutable: no UPDATE/DELETE grant + trigger, removed only with their prompt), `prompt_labels` (production/staging/... -> one version of the SAME prompt; promote/rollback = update version_id). Writers: owner/admin/developer; analysts read. Same-org guards, audit log on all three.
+- Moves of org/project/prompt raise 42501 (the generic RLS suite only tolerates privilege/unique/FK errors on cross-tenant moves); that edit was also applied by hand to the dev DB (functions prompts_immutable, prompts_org_fixed), so a fresh run of the migration file matches.
+- Tests: supabase/tests/prompts_3_7.sql (roles, immutability, numbering, validation, cross-org guards, audit, cascade), fixtures/12_prompts.sql; `make test-rls` 30 tables + selftest green.
+- NEXT: 3.7b (gateway renders `prompt: {id, label|version, variables}`; spec in the plan file).
