@@ -396,3 +396,9 @@
 - Promote and rollback are the same action (move a label); the button wording just says which it is. Anyone who can change keys (owner, admin, developer) can move labels, matching who can write prompts.
 - Test in Playground runs the real gateway path with a stored-prompt reference rather than rendering in the dashboard, so it tests exactly what an app gets, including caching of labels.
 - Deleting a prompt is allowed (cascades versions and labels) behind a confirmation; deleting a single version is not possible (immutable).
+
+## Module 3.8a (2026-11-17)
+- A dataset is frozen by the database, not by convention: after the first evaluation nothing about it can change, so scores from different runs stay comparable. "New version" is the only way to edit, and it copies everything.
+- Sampling needs stored bodies (the existing "Store prompt and response bodies" switch). Only requests with a stored, complete answer are sampled; streamed requests have no stored answer today, so they are left out rather than added with a blank original answer.
+- The sample is repeatable (filter + seed) so a dataset can be explained or rebuilt; the seed is saved inside the dataset's `source`.
+- Dataset rows are written with the caller's own Supabase client, so RLS and the guards apply to every row; ClickHouse (no RLS) is only ever queried with the org and project from the verified session.
