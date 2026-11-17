@@ -430,3 +430,10 @@
 - "Best score" is shown only when at least two models have scores, and a tie goes to the cheaper model per request; it is a hint, not a decision. Nothing is switched automatically: acting on an evaluation stays a user click.
 - Live updates poll a small progress action and redraw the full report at most every 5 seconds. Redrawing on every poll cancels itself when the server is slower than the poll.
 - The worst-cases list ranks by the lowest single score, not the average, so one badly failing model is visible even when another model did well on the same case.
+
+## Module 3.10a (2026-11-17)
+- The sample is chosen by hashing the request id with a per-monitor seed, not by random draws: it is stateless (no per-request bookkeeping), repeatable (the same monitor picks the same requests, so a restart or a repeated cycle cannot change which answers are judged) and its share is the configured rate. The e2e test checks a monitor judged EXACTLY the set its rule selects.
+- A monitor never looks at traffic from before it was created, and traffic from other projects, the playground, evaluations and other monitors is never sampled, so judging cannot judge itself or cross tenants.
+- The daily budget is checked before every judge call and counts failed judge attempts too. In-flight calls can overshoot it by up to the concurrency (4 calls); a hard cap would need a reservation step, which is not worth the complexity for a monitoring budget.
+- A monitor without stored bodies does not fail: it reports a status that names the setting to turn on, so the missing prerequisite is visible instead of silent.
+- Requests the judge cannot read as plain text (images, tool use, very long) are recorded as "not judged" rows so they are not re-read every cycle and the share judged stays honest.

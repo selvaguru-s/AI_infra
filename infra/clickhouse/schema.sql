@@ -269,3 +269,28 @@ SELECT toStartOfMinute(created_at) AS minute, model, count() AS requests, countI
 FROM gateway.requests
 WHERE model != '' AND cache != 'hit'
 GROUP BY minute, model;
+
+-- Module 3.10a: quality monitor scores. One row per judged request (score NULL = the judge failed; the row still records its cost, so
+-- the daily budget counts it). Kept 180 days. ReplacingMergeTree on (org, monitor, request) makes a repeated write harmless.
+CREATE TABLE IF NOT EXISTS gateway.quality_scores
+(
+    monitor_id     UUID,
+    org_id         UUID,
+    project_id     UUID,
+    request_id     String,
+    created_at     DateTime64(3, 'UTC'),                         -- when the judged request happened
+    scored_at      DateTime64(3, 'UTC') DEFAULT now64(3),
+    model          LowCardinality(String),
+    agent          LowCardinality(String) DEFAULT '',
+    use_case       LowCardinality(String) DEFAULT '',            -- 3.11
+    score          Nullable(Float32),
+    reason         String DEFAULT '',
+    judge_model    LowCardinality(String),
+    judge_cost_usd Decimal(18, 8) DEFAULT 0,
+    error          String DEFAULT ''
+)
+ENGINE = ReplacingMergeTree(scored_at)
+PARTITION BY toYYYYMM(created_at)
+ORDER BY (org_id, monitor_id, request_id)
+TTL toDateTime(created_at) + INTERVAL 180 DAY
+SETTINGS non_replicated_deduplication_window = 10000;

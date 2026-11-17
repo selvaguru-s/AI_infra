@@ -24,6 +24,11 @@ type PostgREST struct {
 
 const page = 1000
 
+// Do sends one request to PostgREST with the same retries (other workers reuse the client).
+func (p *PostgREST) Do(ctx context.Context, method, path string, body any, prefer string, out any) error {
+	return p.do(ctx, method, path, body, prefer, out)
+}
+
 // do sends one request. Network errors and 5xx answers are retried a few times with a short pause: every call here is safe to
 // repeat (reads, idempotent PATCHes, results with ignore-duplicates), and one blip of the hosted database must not end a run.
 func (p *PostgREST) do(ctx context.Context, method, path string, body any, prefer string, out any) error {

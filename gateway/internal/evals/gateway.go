@@ -24,6 +24,8 @@ type HTTPGateway struct {
 	Backoff time.Duration
 	// Temperature, when set, is sent with every request (the judge uses 0 so the same answer gets the same score).
 	Temperature *float64
+	// TagKey is the request-log tag that names the owner of the traffic (default "eval_run"; quality monitors use "monitor").
+	TagKey string
 }
 
 func (g *HTTPGateway) Chat(ctx context.Context, secret, runID, model string, messages json.RawMessage, maxTokens int) Reply {
@@ -65,7 +67,11 @@ func (g *HTTPGateway) once(ctx context.Context, secret, runID, model string, mes
 	req.Header.Set("Authorization", "Bearer "+secret)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Cache-Control", "no-store")
-	req.Header.Set("x-gateway-tags", "eval_run="+runID)
+	tag := g.TagKey
+	if tag == "" {
+		tag = "eval_run"
+	}
+	req.Header.Set("x-gateway-tags", tag+"="+runID)
 	hc := g.HC
 	if hc == nil {
 		hc = &http.Client{Timeout: 90 * time.Second}
@@ -136,6 +142,7 @@ func (g *HTTPGateway) once(ctx context.Context, secret, runID, model string, mes
 type KeyProvider struct {
 	URL, ServiceKey string
 	HC              *http.Client
+	Purpose         string // system key purpose (default "eval"; quality monitors use "monitor")
 }
 
 func (k *KeyProvider) Secret(ctx context.Context, orgID, projectID string) (string, error) {
@@ -160,5 +167,9 @@ func (k *KeyProvider) Secret(ctx context.Context, orgID, projectID string) (stri
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		return resp.StatusCode, raw, nil
 	}
-	return systemkey.Ensure(ctx, rpc, k.ServiceKey, systemkey.Eval, orgID, projectID)
+	purpose := k.Purpose
+	if purpose == "" {
+		purpose = systemkey.Eval
+	}
+	return systemkey.Ensure(ctx, rpc, k.ServiceKey, purpose, orgID, projectID)
 }

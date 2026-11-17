@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 VENV=tests/e2e/.venv
 [ -d $VENV ] || { python3 -m venv $VENV && $VENV/bin/pip install -q -r tests/e2e/requirements.txt; }
 redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
-(cd gateway && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker && go build -o /tmp/evalworker-bin ./cmd/evalworker)
+(cd gateway && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/monitorworker-bin ./cmd/monitorworker)
 pkill -x gateway-bin 2>/dev/null || true; pkill -x mockllm-bin 2>/dev/null || true
 rm -f /tmp/otlp-e2e.jsonl
 pkill -f otlp_collector.py 2>/dev/null || true
@@ -107,6 +107,9 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/prompts_e2e.py
 
 # Evaluation worker (3.9b): 20 items x 2 models, cancel, crash + resume, cost cap, costs equal the request log.
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/evals_e2e.py
+
+# Quality monitors (3.10a): sampled share judged, filters, no back-fill, isolation, daily budget, no stored bodies.
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/monitors_e2e.py
 
 # Logs (2.3): body-storage switch + retention job (skipped when ClickHouse is not running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/logs_e2e.py
