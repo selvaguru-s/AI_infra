@@ -11,7 +11,7 @@ export type DatasetFilter = {
   status: "ok" | "error" | "any"; feedback: "any" | "up" | "down"; size: number; seed: number;
 };
 export type ItemMessage = { role: string; content: unknown; [k: string]: unknown };
-export type SampledItem = { input_messages: ItemMessage[]; original_answer: string | null; source_request_id: string };
+export type SampledItem = { input_messages: ItemMessage[]; original_answer: string | null; source_request_id: string | null; expected_answer?: string | null; label?: string | null };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 

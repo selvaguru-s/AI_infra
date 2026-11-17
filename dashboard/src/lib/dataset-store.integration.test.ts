@@ -74,7 +74,7 @@ describe.skipIf(!ON)("datasets sampled from stored request bodies", () => {
     expect(items).toHaveLength(500);
     expect(skipped).toBe(0);
     expect(new Set(items.map((x) => x.source_request_id)).size).toBe(500);
-    for (const it of items) { expect(mine.has(it.source_request_id)).toBe(true); expect(it.original_answer).toMatch(/^answer \d+$/); }
+    for (const it of items) { expect(mine.has(it.source_request_id!)).toBe(true); expect(it.original_answer).toMatch(/^answer \d+$/); }
   });
 
   it("is repeatable for a seed and different for another", async () => {
@@ -86,7 +86,7 @@ describe.skipIf(!ON)("datasets sampled from stored request bodies", () => {
   it("filters by model, tag and status", async () => {
     const m = await sampleFromLogs(orgId, projectId, filter({ size: 1000, model: "gpt-5-mini" }), null);
     expect(m.items).toHaveLength(mini.size);
-    expect(m.items.every((x) => mini.has(x.source_request_id))).toBe(true);
+    expect(m.items.every((x) => mini.has(x.source_request_id!))).toBe(true);
     const t = await sampleFromLogs(orgId, projectId, filter({ size: 1000, tag: "customer=acme" }), null);
     expect(new Set(t.items.map((x) => x.source_request_id))).toEqual(acme);
     const e = await sampleFromLogs(orgId, projectId, filter({ size: 1000, status: "error" }), null);

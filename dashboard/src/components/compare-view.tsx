@@ -4,7 +4,9 @@ import { useEffect, useState, useTransition } from "react";
 import { Copy, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { compareCosts, runCompare, type PlaygroundResult } from "@/app/(app)/actions";
-import { TextAreaInput, TextInput } from "@/components/form";
+import { addItemToDataset } from "@/app/(app)/datasets-actions";
+import { Dialog } from "@/components/dialog";
+import { SimpleSelect, TextAreaInput, TextInput } from "@/components/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +17,7 @@ import { MAX_COMPARE, MIN_COMPARE, copyAsCode, costText } from "@/lib/compare";
 type Option = { public_name: string; display_name: string };
 type Costs = Record<string, { costUsd: number; billedUsd: number }>;
 
-export function CompareView({ orgId, projectId, models }: { orgId: string; projectId: string; models: Option[] }) {
+export function CompareView({ orgId, projectId, models, datasets }: { orgId: string; projectId: string; models: Option[]; datasets: { id: string; name: string; version: number }[] }) {
   const [picked, setPicked] = useState<string[]>(() => models.slice(0, 2).map((m) => m.public_name));
   const [system, setSystem] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -25,6 +27,9 @@ export function CompareView({ orgId, projectId, models }: { orgId: string; proje
   const [costs, setCosts] = useState<Costs>({});
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [saving, setSaving] = useState<{ model: string; answer: string } | null>(null);
+  const [target, setTarget] = useState("");
+  const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const setAt = (i: number, v: string) => setPicked(picked.map((p, j) => (j === i ? v : p)));
   const name = (id: string) => models.find((m) => m.public_name === id)?.display_name ?? id;
@@ -110,6 +115,7 @@ export function CompareView({ orgId, projectId, models }: { orgId: string; proje
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" variant="outline" onClick={() => copy(r.text, "Answer")}><Copy className="size-3.5" aria-hidden />Copy answer</Button>
                       <Button size="sm" variant="outline" onClick={() => copy(copyAsCode(model, asked.system, asked.prompt, asked.maxTokens), "Code")}>Copy as code</Button>
+                      <Button size="sm" variant="outline" onClick={() => { setSaveMsg(null); setTarget(datasets[0]?.id ?? ""); setSaving({ model, answer: r.text }); }}>Save as dataset item</Button>
                     </div>
                   </>
                 ) : <p className="text-sm text-destructive" role="alert" data-testid="compare-column-error">{r.error}</p>}
@@ -118,6 +124,23 @@ export function CompareView({ orgId, projectId, models }: { orgId: string; proje
           ))}
         </div>
       )}
+
+      <Dialog isOpen={saving !== null && asked !== null} onClose={() => setSaving(null)} title="Save as dataset item"
+        footer={<><Button variant="outline" onClick={() => setSaving(null)}>{saveMsg?.ok ? "Close" : "Cancel"}</Button>
+          {!saveMsg?.ok && datasets.length > 0 && <Button disabled={pending || !target} onClick={() => saving && asked && start(async () => {
+            const r = await addItemToDataset(target, asked.system, asked.prompt, saving.answer);
+            setSaveMsg({ ok: r.ok, text: r.ok ? r.message : r.error });
+          })}>Save</Button>}</>}>
+        {datasets.length === 0 ? (
+          <p className="text-sm">There is no editable dataset in this project yet. Create one on the <a className="link" href="/datasets">Datasets</a> page first.</p>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-muted-foreground">Saves your prompt and the answer from {saving ? name(saving.model) : "the model"} as a test case. A frozen dataset is not listed: make a new version of it first.</p>
+            <SimpleSelect label="Dataset" value={target} onChange={setTarget} items={datasets.map((d) => [d.id, `${d.name} v${d.version}`] as const)} showLabel />
+            {saveMsg && <p role={saveMsg.ok ? "status" : "alert"} data-testid="save-item-result" className={`text-sm ${saveMsg.ok ? "" : "text-[color:var(--destructive-text)]"}`}>{saveMsg.text}</p>}
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

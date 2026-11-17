@@ -26,5 +26,7 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
       if (msgs) stored = { slug: sp.prompt, ...ref, variables: variablesOf(msgs) };
     }
   }
-  return <PlaygroundView initialModel={typeof wanted === "string" ? wanted : undefined} orgId={ctx.org.id} project={ctx.project ? { id: ctx.project.id, name: ctx.project.name } : null} models={(data ?? []) as ModelOption[]} storedPrompt={stored} />;
+  // editable datasets of this project, for "Save as dataset item" in Compare (module 3.8b)
+  const datasets = ctx.project ? ((await supabase.from("datasets").select("id, name, version").eq("project_id", ctx.project.id).eq("frozen", false).order("name").order("version", { ascending: false })).data ?? []) : [];
+  return <PlaygroundView initialModel={typeof wanted === "string" ? wanted : undefined} orgId={ctx.org.id} project={ctx.project ? { id: ctx.project.id, name: ctx.project.name } : null} models={(data ?? []) as ModelOption[]} storedPrompt={stored} datasets={datasets as { id: string; name: string; version: number }[]} />;
 }

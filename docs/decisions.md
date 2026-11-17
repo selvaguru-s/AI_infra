@@ -402,3 +402,8 @@
 - Sampling needs stored bodies (the existing "Store prompt and response bodies" switch). Only requests with a stored, complete answer are sampled; streamed requests have no stored answer today, so they are left out rather than added with a blank original answer.
 - The sample is repeatable (filter + seed) so a dataset can be explained or rebuilt; the seed is saved inside the dataset's `source`.
 - Dataset rows are written with the caller's own Supabase client, so RLS and the guards apply to every row; ClickHouse (no RLS) is only ever queried with the org and project from the verified session.
+
+## Module 3.8b (2026-11-17)
+- Upload is all-or-nothing and shows every bad line (up to 50) so a file is fixed once, instead of silently dropping rows; the same parser runs in the browser (live preview) and on the server (authoritative).
+- "Use" (included) is a per-item switch rather than deletion, so an item can be switched off for one evaluation and back on later while the dataset is still editable; frozen datasets keep their exact set of used items.
+- Save from Compare stores the answer as the ORIGINAL answer (what a model produced), not the expected one; the expected answer is something a person writes or edits later.

@@ -34,7 +34,7 @@ export async function saveDataset(
   }
   for (let i = 0; i < p.items.length; i += CHUNK) {
     // PostgREST bulk inserts need the same keys in every object
-    const rows = p.items.slice(i, i + CHUNK).map((it) => ({ org_id: p.orgId, dataset_id: d.id, input_messages: it.input_messages, original_answer: it.original_answer, source_request_id: it.source_request_id }));
+    const rows = p.items.slice(i, i + CHUNK).map((it) => ({ org_id: p.orgId, dataset_id: d.id, input_messages: it.input_messages, original_answer: it.original_answer, expected_answer: it.expected_answer ?? null, label: it.label ?? null, source_request_id: it.source_request_id }));
     const { error: e2 } = await supabase.from("dataset_items").insert(rows);
     if (e2) {
       await supabase.from("datasets").delete().eq("id", d.id);

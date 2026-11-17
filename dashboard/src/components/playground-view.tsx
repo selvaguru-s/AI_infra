@@ -17,7 +17,7 @@ import { runPlayground, type PlaygroundResult } from "@/app/(app)/actions";
 
 export type ModelOption = { public_name: string; display_name: string; family: string };
 
-export function PlaygroundView({ orgId, project, models, initialModel, storedPrompt }: { orgId: string; project: { id: string; name: string } | null; models: ModelOption[]; initialModel?: string; storedPrompt?: StoredPrompt | null }) {
+export function PlaygroundView({ orgId, project, models, initialModel, storedPrompt, datasets }: { orgId: string; project: { id: string; name: string } | null; models: ModelOption[]; initialModel?: string; storedPrompt?: StoredPrompt | null; datasets?: { id: string; name: string; version: number }[] }) {
   const [model, setModel] = useState(models.some((m) => m.public_name === initialModel) ? initialModel! : models[0]?.public_name ?? "");
   const [system, setSystem] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -48,7 +48,7 @@ export function PlaygroundView({ orgId, project, models, initialModel, storedPro
         <Button size="sm" variant={mode === "compare" ? "default" : "outline"} aria-pressed={mode === "compare"} onClick={() => setMode("compare")}>Compare models</Button>
       </div>
 
-      {mode === "compare" && models.length >= 2 && <CompareView orgId={orgId} projectId={project.id} models={models} />}
+      {mode === "compare" && models.length >= 2 && <CompareView orgId={orgId} projectId={project.id} models={models} datasets={datasets ?? []} />}
       {mode === "compare" && models.length < 2 && <p className="text-sm text-muted-foreground">Comparing needs at least two chat models.</p>}
 
       {mode === "single" && <Card>
