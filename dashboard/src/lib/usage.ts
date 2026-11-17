@@ -126,6 +126,28 @@ export const usageByModel = (o: string, pr: string | null, f: UsageFilters, now 
 export const usageByProvider = (o: string, pr: string | null, f: UsageFilters, now = new Date()) => grouped("provider", o, pr, f, now, 50);
 export const usageByKey = (o: string, pr: string | null, f: UsageFilters, now = new Date()) => grouped("key_id", o, pr, f, now, 20);
 
+export type UseCaseRow = { useCase: string; requests: number; errors: number; costUsd: string; avgDifficulty: number | null; p50: number | null; languages: string[] };
+
+/**
+ * Requests by what they were for (module 3.11b). Read from the raw log (the hourly roll-ups have no use-case dimension), over the same
+ * window and scope as the rest of the page. "" = not labelled (failed, system-key traffic, too large, or classified before 3.11b).
+ */
+export async function usageByUseCase(orgId: string, projectId: string | null, f: UsageFilters, now = new Date()): Promise<UseCaseRow[]> {
+  const { from, to } = windowFor(f.range, now);
+  const p: Params = { org: orgId, from: from.toISOString(), to: to.toISOString() };
+  let w = "org_id = {org:UUID} AND created_at >= parseDateTime64BestEffort({from:String}, 3, 'UTC') AND created_at < parseDateTime64BestEffort({to:String}, 3, 'UTC') AND source IN ('', 'app')";
+  if (f.scope === "project" && projectId) { w += " AND project_id = {project:UUID}"; p.project = projectId; }
+  const rows = await chQuery<Record<string, unknown>>(
+    `SELECT use_case AS name, count() AS requests, countIf(status >= 400) AS errors, toString(sum(cost_usd)) AS cost_usd,
+            avgIf(difficulty, difficulty > 0) AS avg_difficulty, quantileExact(0.5)(latency_ms) AS p50,
+            topK(3)(language) AS langs
+     FROM gateway.requests WHERE ${w} GROUP BY use_case ORDER BY requests DESC, use_case LIMIT 50`, p);
+  return rows.map((r) => ({
+    useCase: String(r.name), requests: Number(r.requests), errors: Number(r.errors), costUsd: String(r.cost_usd), avgDifficulty: num(r.avg_difficulty), p50: num(r.p50),
+    languages: ((r.langs as unknown[]) ?? []).map(String).filter((l) => l !== ""),
+  }));
+}
+
 export type TagRow = { value: string; requests: number; errors: number; promptTokens: number; completionTokens: number; costUsd: string };
 
 export async function usageByTag(orgId: string, projectId: string | null, f: UsageFilters, now = new Date()): Promise<{ keys: string[]; rows: TagRow[] }> {

@@ -114,6 +114,9 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/monitors_e2e.py
 # Quality-drop alert (3.10b): a forced drop fires exactly one alert and resolves on recovery (real alertworker, Supabase, ClickHouse).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/quality_alerts_e2e.py
 
+# Use-case labels (3.11b): rules, embeddings, all three APIs, the system-prompt cache, language, difficulty, no label on failures.
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/usecase_e2e.py
+
 # Logs (2.3): body-storage switch + retention job (skipped when ClickHouse is not running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/logs_e2e.py
 

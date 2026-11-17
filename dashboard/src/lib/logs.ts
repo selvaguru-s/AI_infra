@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { chQuery, type Params } from "@/lib/clickhouse";
+import { isUseCaseFilter, NOT_LABELLED } from "@/lib/usecase";
 
 export type LogRow = {
   request_id: string;
@@ -29,6 +30,9 @@ export type LogRow = {
   project_id: string;
   trace_id: string;
   session_id: string;
+  use_case: string; // 3.11b: what the request is for ("" = not labelled)
+  difficulty: number; // 1-5, 0 = not labelled
+  language: string;
 };
 
 export type LogFilters = {
@@ -44,6 +48,7 @@ export type LogFilters = {
   minCost?: number; // USD
   scope: "project" | "org";
   session?: string; // X-Gateway-Session-Id
+  useCase?: string; // 3.11b: a label from lib/usecase.ts, or "none" for requests without one
   trace?: string; // a trace id, or the caller's own X-Gateway-Trace-Id (mapped like the gateway does)
 };
 
@@ -77,6 +82,8 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
   f.cache = (["hit", "miss", "bypass"] as const).find((s) => s === one(sp.cache)) ?? "";
   const tag = one(sp.tag);
   if (/^[A-Za-z0-9_.-]{1,40}=.{1,100}$/.test(tag)) f.tag = tag;
+  const uc = one(sp.useCase);
+  if (isUseCaseFilter(uc)) f.useCase = uc;
   const session = one(sp.session);
   if (/^[\x21-\x7e]{1,128}$/.test(session)) f.session = session;
   const trace = normalizeTraceId(one(sp.trace));
@@ -124,6 +131,7 @@ export function buildWhere(orgId: string, projectId: string | null, f: LogFilter
     params.tagk = f.tag.slice(0, i);
     params.tagv = f.tag.slice(i + 1);
   }
+  if (f.useCase) { if (f.useCase === NOT_LABELLED) w.push("use_case = ''"); else { w.push("use_case = {usecase:String}"); params.usecase = f.useCase; } }
   if (f.session) { w.push("session_id = {session:String}"); params.session = f.session; }
   if (f.trace) { w.push("trace_id = {trace:String}"); params.trace = f.trace; }
   if (f.minCost !== undefined) { w.push("cost_usd >= {mincost:Decimal(18,8)}"); params.mincost = f.minCost.toFixed(8); }
@@ -132,7 +140,7 @@ export function buildWhere(orgId: string, projectId: string | null, f: LogFilter
 
 const COLS = `request_id, toString(created_at) AS created_at, status, error_code, api, stream, model_requested, model, provider, credential_source,
   key_prefix, tags, prompt_tokens, completion_tokens, cached_tokens, toString(cost_usd) AS cost_usd, toString(saved_cost_usd) AS saved_cost_usd,
-  latency_ms, ttft_ms, attempts, cache, outcome, route_trail, toString(project_id) AS project_id, trace_id, session_id`;
+  latency_ms, ttft_ms, attempts, cache, outcome, route_trail, toString(project_id) AS project_id, trace_id, session_id, use_case, difficulty, language`;
 
 export const PAGE_SIZE = 50;
 
@@ -187,12 +195,12 @@ function cell(v: unknown): string {
 }
 
 export const CSV_HEADER = ["time_utc", "request_id", "status", "error_code", "api", "stream", "model_requested", "model", "provider", "credential_source", "key_prefix",
-  "tags", "prompt_tokens", "completion_tokens", "cached_tokens", "cost_usd", "saved_cost_usd", "latency_ms", "ttft_ms", "failover_attempts", "cache", "outcome", "route_trail", "trace_id", "session_id"];
+  "tags", "prompt_tokens", "completion_tokens", "cached_tokens", "cost_usd", "saved_cost_usd", "latency_ms", "ttft_ms", "failover_attempts", "cache", "outcome", "route_trail", "trace_id", "session_id", "use_case", "difficulty", "language"];
 
 export function csvLine(r: LogRow): string {
   const tags = Object.entries(r.tags ?? {}).map(([k, v]) => `${k}=${v}`).join(";");
   return [r.created_at, r.request_id, r.status, r.error_code, r.api, r.stream, r.model_requested, r.model, r.provider, r.credential_source, r.key_prefix, tags,
-    r.prompt_tokens, r.completion_tokens, r.cached_tokens, r.cost_usd, r.saved_cost_usd, r.latency_ms, r.ttft_ms, r.attempts, r.cache, r.outcome, r.route_trail, r.trace_id, r.session_id].map(cell).join(",");
+    r.prompt_tokens, r.completion_tokens, r.cached_tokens, r.cost_usd, r.saved_cost_usd, r.latency_ms, r.ttft_ms, r.attempts, r.cache, r.outcome, r.route_trail, r.trace_id, r.session_id, r.use_case, r.difficulty, r.language].map(cell).join(",");
 }
 
 export const EXPORT_LIMIT = 50_000;

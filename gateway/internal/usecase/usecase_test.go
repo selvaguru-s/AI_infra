@@ -342,3 +342,45 @@ func TestInputFromChat(t *testing.T) {
 		t.Fatal("the conversation text is bounded")
 	}
 }
+
+func TestInputFromOtherAPIs(t *testing.T) {
+	m := FromAPI("messages", []byte(`{"system":"S","max_tokens":99,"messages":[{"role":"user","content":[{"type":"text","text":"Translate this"},{"type":"image","source":{}}]},{"role":"assistant","content":"ok"},{"role":"user","content":[{"type":"tool_result","tool_use_id":"x","content":"42"}]}],"tools":[{"name":"t"}]}`))
+	if m.User != "Translate this" || !m.HasImages || !m.HasTools || m.Turns != 3 || m.MaxTokens != 99 {
+		t.Fatalf("anthropic messages: %+v", m)
+	}
+	r := FromAPI("responses", []byte(`{"input":"Summarize this article","text":{"format":{"type":"json_schema"}},"max_output_tokens":10}`))
+	if r.User != "Summarize this article" || r.ResponseFormat != "json_schema" || r.MaxTokens != 10 || r.Turns != 1 {
+		t.Fatalf("responses string input: %+v", r)
+	}
+	r2 := FromAPI("responses", []byte(`{"input":[{"role":"user","content":[{"type":"input_text","text":"What is in this?"},{"type":"input_image","image_url":"x"}]}],"tools":[{"type":"function"}]}`))
+	if r2.User != "What is in this?" || !r2.HasImages || !r2.HasTools || r2.Turns != 1 {
+		t.Fatalf("responses item input: %+v", r2)
+	}
+	if got := FromAPI("embeddings", []byte(`{}`)); got.User != "" || FromAPI("chat", []byte("nope")).Turns != 0 || FromAPI("messages", []byte("nope")).Turns != 0 || FromAPI("responses", []byte("nope")).Turns != 0 {
+		t.Fatal("unknown API / bad JSON give an empty input")
+	}
+	// the same rules apply to every API
+	c := &Classifier{Embedder: &mockEmb{}}
+	if got := c.Classify(context.Background(), m); got.UseCase != ToolUse {
+		t.Fatalf("%+v", got)
+	}
+	if got := c.Classify(context.Background(), r); got.UseCase != Extraction {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestWarmBuildsTheCentroidsAheadOfTheFirstRequest(t *testing.T) {
+	emb := &mockEmb{}
+	c := &Classifier{Embedder: emb}
+	if !c.Warm(context.Background()) || emb.calls < 9 {
+		t.Fatalf("warm: calls %d", emb.calls)
+	}
+	before := emb.calls
+	c.Classify(context.Background(), Input{User: "Write a poem about rain.", Turns: 1})
+	if emb.calls != before+1 {
+		t.Fatalf("the first request only embeds itself: %d -> %d", before, emb.calls)
+	}
+	if (&Classifier{}).Warm(context.Background()) || (&Classifier{Embedder: &mockEmb{down: true}}).Warm(context.Background()) {
+		t.Fatal("no embedder / embedder down: not ready, and no panic")
+	}
+}

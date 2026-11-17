@@ -43,11 +43,14 @@ type Deps struct {
 	// Selections backs the "Why this model?" tester (POST /admin/v1/explain-model, module 3.3d); nil = 503
 	Selections SelectionSource
 	// Prompts: stored prompts referenced by chat requests (module 3.7b); nil = such requests answer 503
-	Prompts  PromptResolver
-	Feedback *feedback.Store
-	Owners   *feedback.Owners
-	Log      *slog.Logger
-	Now      func() time.Time // injectable for tests; defaults to time.Now
+	Prompts PromptResolver
+	// UseCase labels finished requests in the background (module 3.11b); nil = no labels. UseCasePct: share of eligible requests labelled (1-100, default 100).
+	UseCase    UseCaseClassifier
+	UseCasePct int
+	Feedback   *feedback.Store
+	Owners     *feedback.Owners
+	Log        *slog.Logger
+	Now        func() time.Time // injectable for tests; defaults to time.Now
 
 	// Streaming limits (zero = defaults). Idle = max silence from the provider, which also bounds
 	// the wait for the first token; Max = hard cap on one stream's total duration.
@@ -139,7 +142,11 @@ func New(d Deps) http.Handler {
 		root.HandleFunc("POST /billing/webhooks/{provider}", d.billingWebhook)
 	}
 
-	return Chain(root, requestID, recoverer(d.Log), accessLogT(d.Log, d.Now, d.traceRatio(), d.RequestLog...))
+	sinks := d.RequestLog
+	if d.UseCase != nil && len(sinks) > 0 {
+		sinks = []reqlog.Sink{newClassifyingSink(d.UseCase, sinks, 4, 512, d.UseCasePct, d.Log)}
+	}
+	return Chain(root, requestID, recoverer(d.Log), accessLogT(d.Log, d.Now, d.traceRatio(), sinks...))
 }
 
 // whoami is a stub authenticated endpoint: it echoes what the API key resolved to.

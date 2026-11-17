@@ -103,5 +103,6 @@ func intField(raw map[string]json.RawMessage, names ...string) int {
 func recPromptInfo(r *http.Request, api string, body []byte) {
 	if rec := recOf(r); rec != nil {
 		rec.SystemHash, rec.PromptHash, rec.MaxTokensRequested = promptInfo(api, body)
+		recClassifyBody(r, body) // module 3.11b: labelled after the response by the background classifier
 	}
 }

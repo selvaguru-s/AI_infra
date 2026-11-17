@@ -1,5 +1,6 @@
 "use client";
 
+import { DIFFICULTY_WORDS, NOT_LABELLED, USE_CASES, useCaseLabel } from "@/lib/usecase";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -45,7 +46,7 @@ export function LogsView({ rows, next, filters, options, error, projectName, can
   const [f, setF] = useState({
     range: filters.range, from: filters.from ?? "", to: filters.to ?? "", model: filters.model ?? ANY, key: filters.key ?? ANY, provider: filters.provider ?? ANY,
     status: filters.status ?? ANY, cache: filters.cache ?? ANY, tag: filters.tag ?? "", minCost: filters.minCost?.toString() ?? "", scope: filters.scope,
-    session: filters.session ?? "", trace: filters.trace ?? "",
+    session: filters.session ?? "", trace: filters.trace ?? "", useCase: filters.useCase ?? ANY,
   });
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch });
   const [detail, setDetail] = useState<{ row: LogRow; data: LogDetail | null; error: string | null; spans: SpanRow[] | null } | null>(null);
@@ -96,6 +97,7 @@ export function LogsView({ rows, next, filters, options, error, projectName, can
         <Pick label="Provider" value={f.provider} onChange={(v) => set({ provider: v })} items={optionItems(options.providers, f.provider, "Any provider")} />
         <Pick label="Status" value={f.status} onChange={(v) => set({ status: v as typeof f.status })} items={STATUSES} width="w-52" />
         <Pick label="Cache" value={f.cache} onChange={(v) => set({ cache: v as typeof f.cache })} items={CACHES} width="w-40" />
+        <Pick label="Use case" value={f.useCase} onChange={(v) => set({ useCase: v })} items={[[ANY, "Any use case"], ...USE_CASES.map(([id, label]) => [id, label] as const), [NOT_LABELLED, "Not labelled"]]} width="w-52" />
         <TextInput label="Tag" value={f.tag} onChange={(v) => set({ tag: v })} placeholder="customer=acme" className="w-48" />
         <TextInput label="Session id" value={f.session} onChange={(v) => set({ session: v })} placeholder="agent-run-42" className="w-44" />
         <TextInput label="Trace id" value={f.trace} onChange={(v) => set({ trace: v })} placeholder="trace id" className="w-56" />
@@ -183,6 +185,9 @@ function DetailBody({ row: r, data, error, spans, loading, canSettings }: { row:
         <KV k="Tokens" v={`${r.prompt_tokens} in · ${r.completion_tokens} out · ${r.cached_tokens} cached`} />
         <KV k="Cost" v={`$${Number(r.cost_usd).toFixed(8)}${Number(r.saved_cost_usd) > 0 ? ` (cache saved $${Number(r.saved_cost_usd).toFixed(8)})` : ""}`} />
         <KV k="Latency" v={`${r.latency_ms} ms${r.ttft_ms !== null ? ` · first token ${r.ttft_ms} ms` : ""}`} />
+        <KV k="Use case" v={r.use_case ? <span data-testid="use-case">{useCaseLabel(r.use_case)}</span> : ""} />
+        <KV k="Difficulty" v={r.difficulty ? `${r.difficulty} of 5 (${DIFFICULTY_WORDS[r.difficulty] ?? ""})` : ""} />
+        <KV k="Language" v={r.language} />
         <KV k="Cache" v={r.cache} />
         <KV k="Stream outcome" v={r.outcome} />
         <KV k="Tags" v={Object.entries(r.tags ?? {}).map(([k, v]) => `${k}=${v}`).join(", ")} />

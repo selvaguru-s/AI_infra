@@ -113,6 +113,16 @@ func (c *Classifier) minSim() float64 {
 	return DefaultMinSim
 }
 
+// Warm builds the task centroids now (from Redis, or by embedding the seed set once), so the first request does not pay for it.
+// It reports whether they are ready; call it at start-up and retry until true.
+func (c *Classifier) Warm(ctx context.Context) bool {
+	if c.Embedder == nil {
+		return false
+	}
+	cents, _ := c.loadCentroids(ctx)
+	return len(cents) > 0
+}
+
 // Classify labels one request. It is safe for concurrent use.
 func (c *Classifier) Classify(ctx context.Context, in Input) Result {
 	res := Result{Difficulty: Difficulty(in), Language: Language(firstNonEmpty(in.User, in.Text)), Source: "none"}

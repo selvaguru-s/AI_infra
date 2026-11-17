@@ -86,3 +86,102 @@ func contentText(raw json.RawMessage) (text string, image bool) {
 	}
 	return strings.Join(out, "\n"), image
 }
+
+// InputFromMessages reads an Anthropic Messages request body (module 3.11b).
+func InputFromMessages(body []byte) Input {
+	var req struct {
+		System   json.RawMessage `json:"system"`
+		Messages []struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"messages"`
+		Tools     []json.RawMessage `json:"tools"`
+		MaxTokens int               `json:"max_tokens"`
+	}
+	if json.Unmarshal(body, &req) != nil {
+		return Input{}
+	}
+	in := Input{HasTools: len(req.Tools) > 0, Turns: len(req.Messages), MaxTokens: req.MaxTokens}
+	var all []string
+	for _, m := range req.Messages {
+		text, image := contentText(m.Content) // text blocks joined; "image" blocks flag vision
+		if image {
+			in.HasImages = true
+		}
+		if m.Role == "user" && strings.TrimSpace(text) != "" {
+			in.User = text // tool_result-only user turns carry no text: the last real user text stays
+		}
+		if m.Role == "user" || m.Role == "assistant" {
+			all = append(all, text)
+		}
+	}
+	in.Text = clipText(strings.Join(all, "\n"))
+	return in
+}
+
+// InputFromResponses reads an OpenAI Responses request body (module 3.11b).
+func InputFromResponses(body []byte) Input {
+	var req struct {
+		Input json.RawMessage `json:"input"`
+		Tools []json.RawMessage `json:"tools"`
+		Text  struct {
+			Format struct {
+				Type string `json:"type"`
+			} `json:"format"`
+		} `json:"text"`
+		MaxOutputTokens int `json:"max_output_tokens"`
+	}
+	if json.Unmarshal(body, &req) != nil {
+		return Input{}
+	}
+	in := Input{HasTools: len(req.Tools) > 0, MaxTokens: req.MaxOutputTokens, Turns: 1}
+	if t := req.Text.Format.Type; t == "json_object" || t == "json_schema" {
+		in.ResponseFormat = t
+	}
+	var s string
+	if json.Unmarshal(req.Input, &s) == nil {
+		in.User, in.Text = s, clipText(s)
+		return in
+	}
+	var items []struct {
+		Role    string          `json:"role"`
+		Content json.RawMessage `json:"content"`
+	}
+	if json.Unmarshal(req.Input, &items) != nil {
+		return in
+	}
+	in.Turns = len(items)
+	var all []string
+	for _, it := range items {
+		text, image := contentText(it.Content)
+		if image {
+			in.HasImages = true
+		}
+		if it.Role == "user" && strings.TrimSpace(text) != "" {
+			in.User = text
+		}
+		all = append(all, text)
+	}
+	in.Text = clipText(strings.Join(all, "\n"))
+	return in
+}
+
+func clipText(s string) string {
+	if len(s) > maxText {
+		return s[:maxText]
+	}
+	return s
+}
+
+// FromAPI reads a request body of the named API ("chat", "messages" or "responses"); anything else gives an empty Input.
+func FromAPI(api string, body []byte) Input {
+	switch api {
+	case "chat":
+		return InputFromChat(body)
+	case "messages":
+		return InputFromMessages(body)
+	case "responses":
+		return InputFromResponses(body)
+	}
+	return Input{}
+}

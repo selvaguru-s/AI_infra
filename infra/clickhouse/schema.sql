@@ -43,7 +43,9 @@ CREATE TABLE IF NOT EXISTS gateway.requests
     selection_mode        LowCardinality(String) DEFAULT '',   -- 3.3
     selection_reason      String DEFAULT '',                   -- 3.3c: e.g. "agent support-bot is locked", "rule 1a2b3c4d"
     rule_id               String DEFAULT '',                   -- 3.3
-    use_case              LowCardinality(String) DEFAULT '',   -- 3.11
+    use_case              LowCardinality(String) DEFAULT '',   -- 3.11b: what the request is for (internal/usecase)
+    difficulty            UInt8 DEFAULT 0,                     -- 3.11b: 1-5 heuristic, 0 = not classified
+    language              LowCardinality(String) DEFAULT '',   -- 3.11b: ISO code, "und" = undetermined
     prompt_id             String DEFAULT '',                   -- 3.7
     prompt_version        UInt32 DEFAULT 0                     -- 3.7
 )
@@ -67,6 +69,8 @@ ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS selection_reason String DE
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS saved_tokens UInt32 DEFAULT 0;
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS rule_id String DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS use_case LowCardinality(String) DEFAULT '';
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS difficulty UInt8 DEFAULT 0;
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS language LowCardinality(String) DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS prompt_id String DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS prompt_version UInt32 DEFAULT 0;
 -- module 3.2a: /v1/feedback checks a request id inside one org; the bloom filter skips granules without it. Parts written

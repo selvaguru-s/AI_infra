@@ -17,7 +17,8 @@ import { createTagBudget, deleteTagBudget, updateTagBudget } from "@/app/(app)/a
 import { Dialog } from "@/components/dialog";
 import { StatCard } from "@/components/stat-card";
 import { FlashAlert, type Flash } from "@/components/notice";
-import type { CacheRow, DayRow, GroupRow, ModelDay, Summary, TagRow, UsageFilters } from "@/lib/usage";
+import type { CacheRow, DayRow, GroupRow, ModelDay, Summary, TagRow, UsageFilters, UseCaseRow } from "@/lib/usage";
+import { useCaseLabel } from "@/lib/usecase";
 import { hitRate, pct as ratePct } from "@/lib/cache-math";
 import { upRate, type FeedbackRow } from "@/lib/feedback";
 
@@ -25,7 +26,7 @@ export type KeyName = { id: string; name: string; prefix: string };
 export type TagBudgetRow = { id: string; tag_key: string; tag_value: string; monthly_budget_usd: number; spent_usd: string };
 type Data = {
   summary: Summary; daily: DayRow[]; dailyByModel: ModelDay[]; byModel: GroupRow[]; byProvider: GroupRow[]; byKey: GroupRow[];
-  byTag: { keys: string[]; rows: TagRow[] }; mtd: string; cacheDaily: CacheRow[]; cacheByModel: CacheRow[];
+  byTag: { keys: string[]; rows: TagRow[] }; mtd: string; cacheDaily: CacheRow[]; cacheByModel: CacheRow[]; byUseCase: UseCaseRow[];
 };
 
 /** Caching (module 3.4c): one table, by day or by model. */
@@ -100,6 +101,39 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
       <CardHeader><CardTitle className="text-sm font-medium">{title}</CardTitle></CardHeader>
       <CardContent><div className="h-64 w-full text-xs text-muted-foreground">{children}</div></CardContent>
     </Card>
+  );
+}
+
+/** By use case (module 3.11b): what the requests were for, and what each kind costs. */
+function UseCaseTable({ rows, range, scope }: { rows: UseCaseRow[]; range: string; scope: string }) {
+  const total = rows.reduce((a, r) => a + r.requests, 0);
+  const logsRange = range === "mtd" ? "30d" : range;
+  return (
+    <TableFrame>
+      <Table aria-label="Usage by use case">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Use case</TableHead><TableHead className="text-right">Requests</TableHead><TableHead className="text-right">Share</TableHead><TableHead className="text-right">Errors</TableHead>
+            <TableHead className="text-right">Cost</TableHead><TableHead className="text-right">Avg difficulty</TableHead><TableHead className="text-right">Median speed</TableHead><TableHead>Languages</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.length === 0 && <TableRow><TableCell colSpan={8} className="text-muted-foreground">No requests in this period.</TableCell></TableRow>}
+          {rows.map((r) => (
+            <TableRow key={r.useCase || "none"} data-testid="usecase-row" data-usecase={r.useCase} data-requests={r.requests} data-errors={r.errors} data-cost={r.costUsd} data-difficulty={r.avgDifficulty ?? ""}>
+              <TableCell className="font-medium"><Link href={`/logs?range=${logsRange}&scope=${scope}&useCase=${r.useCase || "none"}`} className="link">{useCaseLabel(r.useCase)}</Link></TableCell>
+              <TableCell className="text-right font-mono">{int(r.requests)}</TableCell>
+              <TableCell className="text-right font-mono">{total > 0 ? `${((r.requests / total) * 100).toFixed(1)}%` : "—"}</TableCell>
+              <TableCell className="text-right font-mono">{int(r.errors)}</TableCell>
+              <TableCell className="text-right font-mono">{usd(r.costUsd)}</TableCell>
+              <TableCell className="text-right font-mono">{r.avgDifficulty === null ? "—" : r.avgDifficulty.toFixed(1)}</TableCell>
+              <TableCell className="text-right font-mono">{r.p50 === null ? "—" : `${Math.round(r.p50)} ms`}</TableCell>
+              <TableCell className="text-sm text-muted-foreground">{r.languages.join(", ") || "—"}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableFrame>
   );
 }
 
@@ -325,6 +359,11 @@ export function UsageView({ filters, data, error, projectName, keyNames, budgets
           <section className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold tracking-tight">By model</h2>
             <GroupTable label="Usage by model" firstCol="Model" rows={data!.byModel} nameOf={(r) => r.name || "(none)"} />
+          </section>
+          <section className="flex flex-col gap-2" aria-labelledby="usecase-h">
+            <h2 id="usecase-h" className="text-lg font-semibold tracking-tight">By use case</h2>
+            <p className="text-sm text-muted-foreground">What your requests are for, worked out after each answer by a small background classifier. Requests that were not labelled (failed, system keys, very large, or from before this feature) show as “Not labelled”. Click a row to see its requests.</p>
+            <UseCaseTable rows={data!.byUseCase} range={filters.range} scope={filters.scope} />
           </section>
           <section className="flex flex-col gap-3" aria-labelledby="caching-h">
             <h2 id="caching-h" className="text-lg font-semibold tracking-tight">Caching</h2>

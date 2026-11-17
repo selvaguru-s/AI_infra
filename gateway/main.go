@@ -7,6 +7,7 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/feedback"
 	"github.com/selva/ai-gateway/gateway/internal/prompts"
 	"github.com/selva/ai-gateway/gateway/internal/semcache"
+	"github.com/selva/ai-gateway/gateway/internal/usecase"
 	"log"
 	"log/slog"
 	"net/http"
@@ -130,6 +131,24 @@ func main() {
 	// platform-paid embeddings for the intelligence features (3.1b); used by the semantic cache, classifier and router
 	embedder := &embed.Embedder{Models: models, Providers: registry, Creds: creds, RDB: rdb, Log: logger}
 
+	// use-case labels (module 3.11b): finished requests are labelled in the background; USECASE_ENABLED=0 switches it off,
+	// USECASE_SAMPLE_PCT (1-100, default 100) labels only that share of eligible requests
+	var useCases server.UseCaseClassifier
+	if os.Getenv("USECASE_ENABLED") != "0" {
+		cl := &usecase.Classifier{Embedder: embedder, RDB: rdb, Log: logger}
+		useCases = cl
+		go func() { // build the task centroids ahead of the first request; retry until the embedder answers
+			for !cl.Warm(bg) {
+				select {
+				case <-bg.Done():
+					return
+				case <-time.After(30 * time.Second):
+				}
+			}
+			logger.Info("use-case classifier ready")
+		}()
+	}
+
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(server.Deps{
@@ -144,6 +163,7 @@ func main() {
 			SemCache:       &semcache.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey},
 			SemanticBudget: time.Duration(envInt("SEMANTIC_CACHE_TIMEOUT_MS", 250)) * time.Millisecond,
 			Feedback:       &feedback.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey}, Owners: owners,
+			UseCase: useCases, UseCasePct: envInt("USECASE_SAMPLE_PCT", 100),
 			Prompts: &prompts.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey, RDB: rdb,
 				LabelTTL: time.Duration(envInt("PROMPT_LABEL_TTL_SECONDS", 30)) * time.Second}, // a promoted label reaches requests within this long
 			Admin:   admin,

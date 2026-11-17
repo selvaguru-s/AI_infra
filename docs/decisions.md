@@ -448,3 +448,8 @@
 - A wrong label is worse than no label for routing, so the similarity threshold favours abstaining (`other`) over guessing; precision among labelled prompts, not just overall accuracy, is the number to watch.
 - The accuracy on the mock embedder is recorded in docs/usecase-classifier.md with the explicit statement that it is not the production number; it must be re-measured with a real embedder.
 - The classifier never fails or delays a request: no embedder or a provider error gives an empty label, and the module is built to run after the response (3.11b).
+
+## Module 3.11b (2026-11-17)
+- Labels are written into the SAME log row by classifying in the background and forwarding the record afterwards, rather than patching the row later: ClickHouse rows are not safely updatable by their sort key, and a request must never wait for the classifier. The price is that a record is emitted a few hundred milliseconds late and that overload falls back to an unlabelled record (counted), never to a lost or delayed one.
+- The breakdown reads the raw log, not the hourly roll-ups: adding a dimension to the roll-ups would need a rebuild of existing data, and labels only exist from now on. If very large organizations make this slow, add a use-case roll-up then.
+- Only customer traffic is labelled. Playground, evaluation and monitor requests are tests or our own calls, and failed requests say nothing reliable about what an app is for.

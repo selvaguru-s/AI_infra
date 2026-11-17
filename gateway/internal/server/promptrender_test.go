@@ -1,14 +1,14 @@
 package server
 
 import (
+	"context"
 	"math"
 	"strconv"
-	"context"
 	"strings"
 	"testing"
 
-	"github.com/selva/ai-gateway/gateway/internal/reqlog"
 	"github.com/selva/ai-gateway/gateway/internal/prompts"
+	"github.com/selva/ai-gateway/gateway/internal/reqlog"
 )
 
 type fakePrompts struct {

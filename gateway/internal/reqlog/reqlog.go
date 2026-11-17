@@ -76,8 +76,12 @@ type Record struct {
 	SelectionReason    string `json:"selection_reason,omitempty"`
 	RuleID             string `json:"rule_id,omitempty"`
 	UseCase            string `json:"use_case,omitempty"`
+	Difficulty         int    `json:"difficulty,omitempty"` // 3.11b: 1-5 heuristic
+	Language           string `json:"language,omitempty"`   // 3.11b: ISO code or "und"
 	PromptID           string `json:"prompt_id,omitempty"`
 	PromptVersion      int    `json:"prompt_version,omitempty"`
+	// ClassifyBody is the request body kept until the use-case classifier has run (module 3.11b); it never leaves the gateway.
+	ClassifyBody []byte `json:"-"`
 }
 
 // Span is one timed step of a request (auth, cache, a provider attempt, ...). Times are Unix microseconds.
