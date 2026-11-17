@@ -109,6 +109,7 @@ test.describe.serial("caching settings and analytics", () => {
     expect(p.cache_settings).toEqual({
       exact: { enabled: true, ttl_seconds: 3600, cache_nonzero_temperature: false },
       semantic: { enabled: true, threshold: 0.9, ttl_seconds: 1800 },
+      prompt_cache: { enabled: false },
     });
     await page.reload();
     await expect(page.getByRole("switch", { name: "Semantic cache" })).toBeChecked();

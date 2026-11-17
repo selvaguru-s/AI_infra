@@ -364,3 +364,14 @@
 - Hit rate = (exact + semantic hits) / all requests in the period, so it reads as "share of traffic that cost nothing".
 - Saved tokens are logged per request (the cached entry's original tokens) rather than estimated later, so Usage shows exact numbers.
 - The expired-entry purge runs inside Postgres with pg_cron (no extra worker to deploy).
+
+## Module 3.5a (2026-11-17)
+- Savings figures are ESTIMATES from fixed, documented assumptions (constants in insights-math.ts): cached input billed at 50%, output priced 4x input to split a request's cost, a small model costs 20% of a frontier one. Real model prices are not read, so the page works for every role that can view logs.
+- "Frontier" = a chat model whose name has no small-model marker (mini, nano, haiku, flash, lite, small...). Simple on purpose; revisit when 3.11 adds use-case data.
+- Only real traffic counts (source empty or app); playground, eval and monitor calls and all cache hits are excluded. A card needs a minimum count (3 repeats, 5 long prompts, 10 tiny answers, 5 oversized max_tokens) before it shows.
+- Repeats only count for projects whose exact cache is off; retries and max_tokens show no dollar figure because they are not billed.
+
+## Module 3.5b (2026-11-17)
+- The assist only marks a plain-string system prompt of 4,096+ characters (about Anthropic's 1,024-token minimum); it never rewrites array-form systems or native /v1/messages requests, where the caller already controls cache_control.
+- One breakpoint (the whole system prompt) keeps it predictable; the first request pays Anthropic's cache-write premium, later ones read at the cached price.
+- Provider-cache dollars saved are not shown yet: cached tokens are, because the real price split needs per-model prices.

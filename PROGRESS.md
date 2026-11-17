@@ -1,6 +1,6 @@
 # Progress Tracker
 
-**NEXT: Phase 3 Intelligence, submodule 3.5a (3.1a-3.4c done; plan: `docs/plans/2026-11-16-phase3-intelligence.md`, one submodule per session, copy the session prompt from that file). Phase order changed 2026-11-16: 3 Intelligence -> 4 Security (guardrails last) -> 5 Own-model. Razorpay 2.9 ON HOLD. Bedrock/Vertex deferred. START THE APP: `make dev-up` (dashboard :3000, gateway :8086 with mock Azure). Commits so far: ecfebde baseline, b782fce HeroUI version, 2d963ed shadcn redesign + public Models, d033fba provider-key autofill fix, b589c37 Azure main provider.**
+**NEXT: Phase 3 Intelligence, submodule 3.6 (3.1a-3.5b done; plan: `docs/plans/2026-11-16-phase3-intelligence.md`, one submodule per session, copy the session prompt from that file). Phase order changed 2026-11-16: 3 Intelligence -> 4 Security (guardrails last) -> 5 Own-model. Razorpay 2.9 ON HOLD. Bedrock/Vertex deferred. START THE APP: `make dev-up` (dashboard :3000, gateway :8086 with mock Azure). Commits so far: ecfebde baseline, b782fce HeroUI version, 2d963ed shadcn redesign + public Models, d033fba provider-key autofill fix, b589c37 Azure main provider.**
 **State when last stopped (2026-11-16):** nothing in progress. Done: modules through 2.8, the shadcn black-and-white redesign (all pages, HeroUI removed), the public Models catalog, and Azure as the main provider (GPT routes Azure first with OpenAI fallback, 31 Azure chat models, Azure-style model details, "Price not verified" placeholders with an admin price editor). Every test suite is green (Go, RLS + catalog SQL, Azure e2e, 26 vitest, 61 Playwright on a production build). Details in the Notes log at the bottom.
 
 ## How to resume (any new session)
@@ -60,8 +60,8 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - [x] 3.4a Semantic cache storage (pgvector) (2026-11-16; migration 22, SQL semantic_cache_3_4.sql (25 checks), RLS generic suite 27 tables)
 - [x] 3.4b Semantic cache lookup/store in the gateway (2026-11-16; `server/semantic.go`, `internal/semcache`, migration 23; Go tests + tests/e2e/semantic_e2e.py; make e2e 540 checks)
 - [x] 3.4c Cache settings + analytics (2026-11-16; Settings > Caching, Usage > Caching, rollups count semantic hits + saved tokens, pg_cron purge (migration 24); Playwright e2e/caching.spec.ts; Playwright 71 tests, make e2e 540 checks)
-- [ ] 3.5a Savings insights engine + page
-- [ ] 3.5b Provider prompt caching assist
+- [x] 3.5a Savings insights engine + page (2026-11-17; /savings in Intelligence group; lib/insights-math.ts (vitest) + lib/insights.ts (ClickHouse, org-scoped, 30 days); 6 cards; Playwright e2e/savings.spec.ts; uncommitted)
+- [x] 3.5b Provider prompt caching assist (2026-11-17; project setting cache_settings.prompt_cache.enabled, off by default; Anthropic adapter adds cache_control to a string system prompt of 4,096+ chars on chat, stream, messages and responses translated paths; native /v1/messages untouched; Settings > Caching switch; Go test + tests/e2e/prompt_cache_e2e.py)
 - [ ] 3.6 Compare models side by side
 - [ ] 3.7a Prompt management tables
 - [ ] 3.7b Prompt rendering in the gateway
@@ -240,3 +240,16 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - RESUME TOMORROW WITH: 3.5a Savings insights engine + page (section 3.5a of docs/plans/2026-11-16-phase3-intelligence.md). It can use the 3.1a log columns (`prompt_hash`, `system_hash`, `max_tokens_requested`, `source`), `saved_tokens` and the cache settings from 3.4c.
 - DB migrations applied to the hosted dev project: up to 20261114000024. ClickHouse schema re-applied and rollups rebuilt on this machine.
 - BEFORE TESTING: stop strays (`ps -eo pid,args | grep -E "/tmp/(gateway|mockllm|logworker|billingworker)-bin|/tmp/gw-dev/"`), never run `make test-rls` while Playwright runs, and expect occasional hosted-Supabase network errors (rerun).
+
+**2026-11-17, module 3.5a DONE (Savings insights). Not committed yet (waiting for the full suites + the user).**
+- New: `dashboard/src/lib/insights-math.ts` (pure math + assumptions as constants, vitest), `insights.ts` (server-only queries), `components/savings-view.tsx`, `/savings` page, nav item "Savings" (Intelligence), help text, e2e/savings.spec.ts (empty org, seeded cards with exact $, turning the exact cache on removes the repeats card). Added `patchRow` to e2e/helpers.ts.
+- Cards: repeated prompts (cache off), long system prompts without provider caching, frontier model + <50 output tokens, errors that were billed, max_tokens >=10x output, retries/failovers. The last two have no $ estimate (shown as a dash).
+- Verified: tsc clean, vitest 36, Playwright savings + shell + responsive + a11y + help green. Full `make e2e` / full Playwright NOT re-run this session.
+- 3.5b DONE the same day (see below). NEXT: 3.6.
+
+**2026-11-17, module 3.5b DONE (provider prompt caching assist). Uncommitted with 3.5a.**
+- Setting `projects.cache_settings.prompt_cache.enabled` (keystore `PromptCacheEnabled`, off by default) -> `ChatCall.PromptCache` (set via `promptCacheOn(r)` at all 6 ChatCall sites) -> `ant.MarkSystemCacheable` turns a string system prompt of >= 4,096 chars (~1,024 tokens) into one text block with `cache_control: ephemeral`. Native /v1/messages passthrough is NOT touched (callers there control cache_control themselves). OpenAI/Azure cache automatically.
+- UI: Settings > Caching "Provider prompt caching (Anthropic)" switch; the Savings card "Long system prompts without provider caching" now links to it. Usage already shows cached tokens (Input tokens KPI hint); a $ saved figure for provider caching is NOT built (needs per-model prices).
+- Tests: Go TestPromptCacheAssist + keystore parse case; tests/e2e/prompt_cache_e2e.py (in make e2e; mock reports cached=5 only when cache_control arrives); caching.spec.ts now expects prompt_cache in saved settings.
+- Verified 2026-11-17: go test -race ./... green, make e2e 545 checks 0 failures, vitest 36.
+- Full Playwright 2026-11-17 (after 3.5a+3.5b): 74 tests; first run 2 failures = hosted-Supabase `fetch failed` in caching.spec setup and a one-off billing.spec checkout timeout; both specs passed on rerun. NOTE for a production-build run: export NEXT_PUBLIC_SUPABASE_URL=$SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY (the .env has no NEXT_PUBLIC_ names) and BILLING_DUMMY_SECRET=dev-dummy-secret before `next build`. `make test-rls` not rerun (no DB change in 3.5a/3.5b).

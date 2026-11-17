@@ -43,6 +43,9 @@ func (a *Adapter) Chat(ctx context.Context, call providers.ChatCall) (*providers
 	if err != nil {
 		return nil, err // *chat.RequestError: the caller's request cannot be expressed for Anthropic
 	}
+	if call.PromptCache {
+		ant.MarkSystemCacheable(body)
+	}
 	body["model"] = call.Route.ProviderModelID
 	raw, _ := json.Marshal(body)
 

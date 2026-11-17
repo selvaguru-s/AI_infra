@@ -12,9 +12,10 @@ export default async function SettingsPage() {
     supabase.from("models").select("public_name, capabilities").order("public_name"),
   ]);
   const routing = ((proj.data as { routing_settings?: { default_model?: string; unknown_to_default?: boolean } } | null)?.routing_settings) ?? {};
-  type CacheJSON = { exact?: { enabled?: boolean; ttl_seconds?: number; cache_nonzero_temperature?: boolean }; semantic?: { enabled?: boolean; threshold?: number; ttl_seconds?: number } };
+  type CacheJSON = { exact?: { enabled?: boolean; ttl_seconds?: number; cache_nonzero_temperature?: boolean }; semantic?: { enabled?: boolean; threshold?: number; ttl_seconds?: number }; prompt_cache?: { enabled?: boolean } };
   const cs = ((proj.data as { cache_settings?: CacheJSON } | null)?.cache_settings) ?? {};
   const cache = {
+    promptCacheEnabled: !!cs.prompt_cache?.enabled,
     exactEnabled: !!cs.exact?.enabled, exactTtlMinutes: Math.max(1, Math.round((cs.exact?.ttl_seconds || 3600) / 60)), nonzeroTemperature: !!cs.exact?.cache_nonzero_temperature,
     semanticEnabled: !!cs.semantic?.enabled, threshold: cs.semantic?.threshold && cs.semantic.threshold >= 0.5 ? cs.semantic.threshold : 0.95,
     semanticTtlMinutes: Math.max(1, Math.round((cs.semantic?.ttl_seconds || cs.exact?.ttl_seconds || 3600) / 60)),

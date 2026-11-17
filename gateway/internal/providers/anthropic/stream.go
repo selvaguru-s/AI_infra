@@ -23,6 +23,9 @@ func (a *Adapter) ChatStream(ctx context.Context, call providers.ChatCall) (prov
 	if err != nil {
 		return nil, err
 	}
+	if call.PromptCache {
+		ant.MarkSystemCacheable(body)
+	}
 	body["model"] = call.Route.ProviderModelID
 	body["stream"] = true
 	raw, _ := json.Marshal(body)

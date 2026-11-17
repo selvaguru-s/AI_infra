@@ -41,6 +41,7 @@ type ChatCall struct {
 	Cred            Credential
 	RequestID       string
 	MaxOutputTokens int // the model's output limit from the catalog (0 = unknown); used when a provider requires max_tokens
+	PromptCache     bool // project opted in (3.5b): Anthropic adapter marks a long stable system prompt with cache_control
 }
 
 // MessagesCall is a request that arrived in Anthropic format. Adapters that implement

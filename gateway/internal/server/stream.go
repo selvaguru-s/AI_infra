@@ -402,7 +402,7 @@ func (d Deps) streamChat(w http.ResponseWriter, r *http.Request, req *chat.ChatR
 	d.runStream(w, r, streamPlan{requested: req.Model, model: model, cands: cands, start: start,
 		open: func(ctx context.Context, a routeAttempt) (providers.ChatStream, streamFront, error) {
 			st, err := a.prov.ChatStream(ctx, providers.ChatCall{Req: req, Route: a.route, Cred: a.cred,
-				RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(servedModel(model, a))})
+				RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(servedModel(model, a)), PromptCache: promptCacheOn(r)})
 			return st, openAIFront{wantUsage: req.WantsStreamUsage()}, err
 		}})
 }

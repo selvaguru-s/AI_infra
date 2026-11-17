@@ -145,3 +145,9 @@ func (d Deps) cacheStore(r *http.Request, body []byte, model *catalog.Model, rou
 		}
 	}()
 }
+
+// promptCacheOn reports whether the caller's project turned on the provider prompt-caching assist (module 3.5b).
+func promptCacheOn(r *http.Request) bool {
+	k := gwctx.Key(r.Context())
+	return k != nil && k.Cache.PromptCacheEnabled
+}

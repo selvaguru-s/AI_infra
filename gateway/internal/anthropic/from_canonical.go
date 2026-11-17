@@ -22,6 +22,20 @@ type canonToolCall struct {
 	} `json:"function"`
 }
 
+// PromptCacheMinChars is the system prompt length (about 1,024 tokens at 4 characters each) from which Anthropic can cache a prefix.
+const PromptCacheMinChars = 4096
+
+// MarkSystemCacheable (module 3.5b) turns a long string `system` into one text block carrying cache_control {type: ephemeral}, so the
+// provider caches that stable prefix. Short prompts, array-form systems and bodies without a system prompt are left unchanged.
+func MarkSystemCacheable(body map[string]any) bool {
+	sys, ok := body["system"].(string)
+	if !ok || len(sys) < PromptCacheMinChars {
+		return false
+	}
+	body["system"] = []map[string]any{{"type": "text", "text": sys, "cache_control": map[string]any{"type": "ephemeral"}}}
+	return true
+}
+
 // FromChatRequest converts the canonical OpenAI chat request into an Anthropic Messages body
 // (model left blank: the adapter fills in the provider model id). defaultMaxTokens is used when
 // the caller gave no limit, because Anthropic requires max_tokens.

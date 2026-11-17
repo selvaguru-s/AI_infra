@@ -87,6 +87,8 @@ type CacheSettings struct {
 	SemanticEnabled    bool    `json:"semantic_enabled"`
 	SemanticThreshold  float64 `json:"semantic_threshold"`   // 0 = default (0.95)
 	SemanticTTLSeconds int     `json:"semantic_ttl_seconds"` // 0 = default (the exact cache TTL, else 1 hour)
+	// provider prompt caching assist (module 3.5b): add cache_control to long stable system prompts sent to Anthropic. Off by default.
+	PromptCacheEnabled bool `json:"prompt_cache_enabled"`
 }
 
 // ParseCacheSettings reads projects.cache_settings:
@@ -103,12 +105,15 @@ func ParseCacheSettings(raw []byte) CacheSettings {
 			Threshold  float64 `json:"threshold"`
 			TTLSeconds int     `json:"ttl_seconds"`
 		} `json:"semantic"`
+		PromptCache struct {
+			Enabled bool `json:"enabled"`
+		} `json:"prompt_cache"`
 	}
 	if len(raw) == 0 || json.Unmarshal(raw, &p) != nil {
 		return CacheSettings{}
 	}
 	cs := CacheSettings{ExactEnabled: p.Exact.Enabled, TTLSeconds: p.Exact.TTLSeconds, NonzeroTemperature: p.Exact.NonzeroTemperature,
-		SemanticEnabled: p.Semantic.Enabled, SemanticTTLSeconds: p.Semantic.TTLSeconds}
+		SemanticEnabled: p.Semantic.Enabled, SemanticTTLSeconds: p.Semantic.TTLSeconds, PromptCacheEnabled: p.PromptCache.Enabled}
 	if t := p.Semantic.Threshold; t >= 0.5 && t <= 1 { // out-of-range values fall back to the default
 		cs.SemanticThreshold = t
 	}

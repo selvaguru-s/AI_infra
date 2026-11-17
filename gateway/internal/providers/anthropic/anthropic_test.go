@@ -243,3 +243,33 @@ func TestCountTokens(t *testing.T) {
 	}
 	var _ providers.TokenCounter = New()
 }
+
+// Module 3.5b: cache_control is added to a long system prompt only when the project opted in.
+func TestPromptCacheAssist(t *testing.T) {
+	long := strings.Repeat("You are a careful support agent. ", 200) // > 4096 chars
+	mk := func(sys string) string {
+		return `{"model":"claude-haiku-5-5","messages":[{"role":"system","content":` + string(mustJSON(sys)) + `},{"role":"user","content":"hi"}]}`
+	}
+	run := func(sys string, on bool) string {
+		var s seen
+		srv := upstream(t, 200, okMsg, nil, &s)
+		defer srv.Close()
+		c := chatCall(t, srv.URL, mk(sys), 0)
+		c.PromptCache = on
+		if _, err := New().Chat(context.Background(), c); err != nil {
+			t.Fatal(err)
+		}
+		return string(s.body["system"])
+	}
+	if got := run(long, false); strings.Contains(got, "cache_control") {
+		t.Fatalf("setting off must not add cache_control: %.80s", got)
+	}
+	if got := run(long, true); !strings.Contains(got, `"cache_control":{"type":"ephemeral"}`) {
+		t.Fatalf("long prompt with the setting on must be marked: %.120s", got)
+	}
+	if got := run("Be brief.", true); strings.Contains(got, "cache_control") {
+		t.Fatalf("a short prompt must not be marked: %s", got)
+	}
+}
+
+func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }

@@ -178,6 +178,7 @@ export async function explainModel(model: string, keyId: string, agent: string):
 export type CacheInput = {
   exactEnabled: boolean; exactTtlMinutes: number; nonzeroTemperature: boolean;
   semanticEnabled: boolean; threshold: number; semanticTtlMinutes: number;
+  promptCacheEnabled: boolean;
 };
 
 /** The current project's cache settings (projects.cache_settings), read by the gateway with the API key (within a minute). */
@@ -191,6 +192,7 @@ export async function saveCacheSettings(input: CacheInput): Promise<ActionResult
   const settings = {
     exact: { enabled: input.exactEnabled, ttl_seconds: input.exactTtlMinutes * 60, cache_nonzero_temperature: input.nonzeroTemperature },
     semantic: { enabled: input.semanticEnabled, threshold: Math.round(input.threshold * 1000) / 1000, ttl_seconds: input.semanticTtlMinutes * 60 },
+    prompt_cache: { enabled: input.promptCacheEnabled },
   };
   const supabase = await createClient();
   const { data, error } = await supabase.from("projects").update({ cache_settings: settings }).eq("id", ctx.project.id).eq("org_id", ctx.org.id).select("id");

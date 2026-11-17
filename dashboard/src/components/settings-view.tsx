@@ -98,7 +98,7 @@ export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defau
               e.preventDefault();
               start(async () => {
                 const r = await saveCacheSettings({ exactEnabled: c.exactEnabled, exactTtlMinutes: Number(c.exactTtl), nonzeroTemperature: c.nonzeroTemperature,
-                  semanticEnabled: c.semanticEnabled, threshold: Number(c.thresholdText), semanticTtlMinutes: Number(c.semanticTtl) });
+                  semanticEnabled: c.semanticEnabled, threshold: Number(c.thresholdText), semanticTtlMinutes: Number(c.semanticTtl), promptCacheEnabled: c.promptCacheEnabled });
                 setFlash(r.ok ? { kind: "success", text: r.message ?? "Saved." } : { kind: "danger", text: r.error });
               });
             }}>
@@ -112,6 +112,8 @@ export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defau
               <TextInput label="Similarity needed (0.50 to 1.00)" value={c.thresholdText} onChange={(v) => setCache({ thresholdText: v })} inputMode="decimal" className="max-w-xs"
                 hint="0.95 (default) answers only very close rephrasings. Lower values answer more questions but risk wrong answers. A request can override it with the x-gateway-semantic-threshold header." />
               <TextInput label="Keep semantic answers for (minutes)" value={c.semanticTtl} onChange={(v) => setCache({ semanticTtl: v.replace(/\D/g, "") })} inputMode="numeric" className="max-w-xs" hint="1 minute to 30 days (43200)." />
+              <SwitchField label="Provider prompt caching (Anthropic)" checked={c.promptCacheEnabled} onChange={(v) => setCache({ promptCacheEnabled: v })}
+                description="Marks a long, unchanging system prompt (about 1,000 tokens or more) so Anthropic bills it at a lower price when it is re-sent. OpenAI and Azure do this on their own. Cached tokens show in Usage." />
               <div><Button type="submit" disabled={pending}>Save cache settings</Button></div>
             </form>
           </CardContent>

@@ -90,6 +90,9 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/selection_e2e.py
 # Semantic cache (3.4b): rephrased questions over real pgvector; isolation; miss latency (log check skipped without ClickHouse).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/semantic_e2e.py
 
+# Provider prompt-caching assist (3.5b): cache_control added only when the project opts in and the system prompt is long.
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/prompt_cache_e2e.py
+
 # Tag budgets + hourly rollups (2.2): real Supabase + Redis (+ ClickHouse if running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/tagbudget_e2e.py
 
