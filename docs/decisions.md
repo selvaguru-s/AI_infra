@@ -407,3 +407,9 @@
 - Upload is all-or-nothing and shows every bad line (up to 50) so a file is fixed once, instead of silently dropping rows; the same parser runs in the browser (live preview) and on the server (authoritative).
 - "Use" (included) is a per-item switch rather than deletion, so an item can be switched off for one evaluation and back on later while the dataset is still editable; frozen datasets keep their exact set of used items.
 - Save from Compare stores the answer as the ORIGINAL answer (what a model produced), not the expected one; the expected answer is something a person writes or edits later.
+
+## Module 3.9a (2026-11-17)
+- Creating a run freezes the dataset in the same database step, so there is no window where a dataset is being scored while still editable.
+- Tenants can only ask for cancellation; the worker owns every other change to a run. A run's setup is immutable, and it stores its own copy of the rubric text, so results are always explainable by what was actually asked.
+- The estimate is computed on the server from the dataset's real sizes and the tenant's own prices (provider price plus markup), and shown as a range (0.7x to 1.6x), because real answers differ from logged ones. Every run gets a cost cap (default 1.5x the high end of its estimate) that the worker enforces, so a surprise cannot run away.
+- One result per (run, item, model) is a database rule, which is what makes a crashed worker safe to resume.
