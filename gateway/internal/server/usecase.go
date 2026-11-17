@@ -63,7 +63,7 @@ func (s *classifyingSink) forward(rec reqlog.Record) {
 // eligible: customer traffic that succeeded and still has its body. System-key traffic (playground, evaluations, monitors) is not
 // customer demand, and failed requests would not tell us what the app is for.
 func (s *classifyingSink) eligible(rec reqlog.Record) bool {
-	if len(rec.ClassifyBody) == 0 || rec.Status >= 400 || (rec.Source != "" && rec.Source != "app") {
+	if len(rec.ClassifyBody) == 0 || rec.UseCase != "" || rec.Status >= 400 || (rec.Source != "" && rec.Source != "app") {
 		return false
 	}
 	if s.pct < 100 {

@@ -39,6 +39,7 @@ func (d Deps) responses(w http.ResponseWriter, r *http.Request) {
 		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "invalid_request", re.Msg)
 		return
 	}
+	setAuto(r, "responses", body)
 	model, ok := d.resolveModel(w, r, key, req.Model)
 	if !ok {
 		return

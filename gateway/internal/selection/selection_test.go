@@ -233,3 +233,63 @@ func BenchmarkResolve(b *testing.B) {
 		}
 	}
 }
+
+// module 3.13b: how the goal of an auto request is chosen (header, rule, agent) and what the explanation says
+func TestAutoGoalPrecedence(t *testing.T) {
+	rule := keystore.Rule{ID: "r-auto-1234", Scope: "org", Pattern: "gpt-4o", Action: "auto", Goal: "cost", Enabled: true}
+	reviewer := codeReviewer
+	reviewer.Limits = []byte(`{"max_output_price": 15}`)
+	lockedFast := keystore.Profile{ID: "a-fast", Name: "fast-bot", Mode: "auto", Goal: "speed", Locked: true}
+	for _, tc := range []struct {
+		name      string
+		requested string
+		header    string
+		agentHdr  string
+		mut       func(*keystore.Selection)
+		wantGoal  string
+		wantStep  string // a fragment of an explanation step
+	}{
+		{"plain auto is balanced", "auto", "", "", nil, "balanced", ""},
+		{"the header sets the goal", "auto", "speed", "", nil, "speed", "x-gateway-goal header"},
+		{"the header beats a rule's goal", "gpt-4o", "quality", "", func(s *keystore.Selection) { s.Rules = []keystore.Rule{rule} }, "quality", "x-gateway-goal header"},
+		{"a rule's goal without a header", "gpt-4o", "", "", func(s *keystore.Selection) { s.Rules = []keystore.Rule{rule} }, "cost", ""},
+		{"an unlocked auto agent supplies its goal to an auto request", "auto", "", "code-reviewer", nil, "quality", ""},
+		{"a locked agent's goal wins over the header", "auto", "cost", "", func(s *keystore.Selection) { s.Profiles = []keystore.Profile{lockedFast}; s.ProfileID = "a-fast" }, "speed", "ignored: agent fast-bot decides the goal"},
+		{"an agent asked for by name keeps its goal", "@code-reviewer", "cost", "", nil, "quality", "ignored: agent code-reviewer decides the goal"},
+		{"an invalid header is ignored and said so", "auto", "fastest", "", nil, "balanced", "ignored: use cost, balanced, quality or speed"},
+		{"the header is case sensitive here: the gateway lower-cases it before asking", "auto", "SPEED", "", nil, "balanced", "ignored"},
+	} {
+		s := sel(tc.mut)
+		d, err := Resolve(tc.requested, tc.agentHdr, s, Config{AutoAvailable: true, GoalHeader: tc.header}, env())
+		if err != nil || d.Mode != ModeAuto || d.Goal != tc.wantGoal || d.Model != "" {
+			t.Errorf("%s: %+v %v", tc.name, d, err)
+			continue
+		}
+		steps := ""
+		for _, st := range d.Steps {
+			steps += st.Step + ": " + st.Result + "\n"
+		}
+		if tc.wantStep != "" && !strings.Contains(steps, tc.wantStep) {
+			t.Errorf("%s: steps do not say %q:\n%s", tc.name, tc.wantStep, steps)
+		}
+		if !strings.Contains(steps, "auto: the model is chosen for each request") {
+			t.Errorf("%s: the explanation should say the model is chosen per request:\n%s", tc.name, steps)
+		}
+	}
+	// the agent's limits travel with the decision; a request without an agent has none
+	s := sel(func(s *keystore.Selection) { s.Profiles = []keystore.Profile{reviewer} })
+	d, _ := Resolve("@code-reviewer", "", s, Config{AutoAvailable: true}, env())
+	if string(d.Limits) != `{"max_output_price": 15}` {
+		t.Fatalf("limits: %s", d.Limits)
+	}
+	if d, _ := Resolve("auto", "", sel(nil), Config{AutoAvailable: true}, env()); len(d.Limits) != 0 {
+		t.Fatalf("no agent, no limits: %s", d.Limits)
+	}
+	// not configured on this gateway: a clear error, and the goal is still explained
+	if d, err := Resolve("auto", "", sel(nil), Config{GoalHeader: "cost"}, env()); err == nil || err.Code != "auto_not_available" || d.Goal != "cost" {
+		t.Fatalf("%+v %v", d, err)
+	}
+	if !ValidGoal("cost") || !ValidGoal("balanced") || !ValidGoal("quality") || !ValidGoal("speed") || ValidGoal("") || ValidGoal("Cost") {
+		t.Fatal("ValidGoal")
+	}
+}

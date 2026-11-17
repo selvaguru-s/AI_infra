@@ -77,8 +77,8 @@ check(st == 200 and h["x-model-used"] == "claude-haiku-5-5" and h["x-agent"] == 
 # errors
 st, _, body = chat(plain_secret, "gpt-5-mini", agent="nobody")
 check(st == 400 and body.get("code") == "agent_not_found", f"unknown X-Agent -> 400 agent_not_found [{st}]")
-st, _, body = chat(plain_secret, "auto")
-check(st == 400 and body.get("code") == "auto_not_available", f"auto -> 400 auto_not_available until the auto router exists [{st}]")
+st, h, _ = chat(plain_secret, "auto")
+check(st == 200 and h["x-selection-mode"] == "auto", f"auto -> the auto router answers (details in auto_e2e.py) [{st} {h.get('x-selection-mode')}]")
 st, _, body = chat(plain_secret, "gpt-9000")
 check(st == 404 and body.get("code") == "model_not_found", "unknown model -> 404")
 

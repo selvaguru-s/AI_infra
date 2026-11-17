@@ -11,6 +11,7 @@
 //	[[mock:delay=100ms]]                                  -> pause between streamed chunks (default 30ms)
 //	[[mock:streamerr=N]]                                  -> stream: after N content chunks send an error event
 //	[[mock:drop=N]]                                       -> stream: after N content chunks cut the connection
+//	[[mock:failmodel=NAME]]                               -> HTTP 500, but only when the request is for exactly the model NAME (lets a test fail one model of several)
 //
 // Judge requests (module 3.9c): a user message that STARTS with "### EVALUATION REQUEST" and contains a judge directive is answered
 // with the JSON an evaluation judge returns, so evaluations are testable without a real judge. The directive normally sits in the
@@ -26,8 +27,8 @@ package main
 
 import (
 	"encoding/json"
-	"hash/fnv"
 	"fmt"
+	"hash/fnv"
 	"log"
 	"net/http"
 	"os"
@@ -214,6 +215,11 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 		case d == "500":
 			apiError(w, 500, "server_error", "server_error", "mock: internal failure")
 			return
+		case strings.HasPrefix(d, "failmodel="):
+			if strings.TrimPrefix(d, "failmodel=") == strings.ToLower(req.Model) {
+				apiError(w, 500, "server_error", "server_error", "mock: this model is failing")
+				return
+			}
 		case strings.HasPrefix(d, "slow="):
 			if dur, err := time.ParseDuration(strings.TrimPrefix(d, "slow=")); err == nil {
 				time.Sleep(dur)

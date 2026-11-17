@@ -75,6 +75,7 @@ type Record struct {
 	SelectionMode      string `json:"selection_mode,omitempty"`
 	SelectionReason    string `json:"selection_reason,omitempty"`
 	RuleID             string `json:"rule_id,omitempty"`
+	Routing            string `json:"routing,omitempty"` // auto router decision as JSON (module 3.13b): task, goal, floor, ranked candidates, dropped models
 	UseCase            string `json:"use_case,omitempty"`
 	Difficulty         int    `json:"difficulty,omitempty"` // 3.11b: 1-5 heuristic
 	Language           string `json:"language,omitempty"`   // 3.11b: ISO code or "und"

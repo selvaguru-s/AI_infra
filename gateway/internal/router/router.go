@@ -3,7 +3,7 @@
 // decision can be explained and replayed. Gathering the inputs (catalog, breaker state, scores, latency) is the caller's job (3.13b).
 //
 // Steps, in order (spec "Auto router logic"):
-//  1. Filter: drop candidates that are not allowed by policy, whose breaker is open, that lack a needed capability, whose context window
+//  1. Filter: drop candidates that are not allowed by policy, have no usable route, whose breaker is open, that lack a needed capability, whose context window
 //     is too small, that are outside the agent's allowed list, above its price caps, or slower than its latency cap.
 //  2. Quality floor: drop candidates whose Q is below FloorFraction x the best remaining Q (a higher fraction for difficulty 4-5).
 //  3. Score what is left:  score = wq*Q - wc*C - wl*L  with the goal's weights. Q is the model's quality on the task, C the estimated
@@ -63,6 +63,7 @@ type Candidate struct {
 	ContextTokens int  // 0 = unknown (not checked)
 	Vision, Tools bool // capabilities
 	Allowed       bool // the policy check of module 3.3 (key allowlist, org policy, data region)
+	Routable      bool // a usable provider route and credential exists for this tenant (an unconfigured BYOK provider is not routable)
 	Healthy       bool // the circuit breaker is closed
 	Quality       float64
 	QualityKnown  bool    // false = no score for this model, so it cannot be compared
@@ -184,6 +185,8 @@ func Choose(req Request, cands []Candidate) (Result, error) {
 		switch {
 		case !c.Allowed:
 			drop(c, "not allowed by policy")
+		case !c.Routable:
+			drop(c, "no usable provider route or credential")
 		case !c.Healthy:
 			drop(c, "circuit breaker open")
 		case req.NeedsVision && !c.Vision:

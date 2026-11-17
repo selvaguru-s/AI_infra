@@ -93,7 +93,7 @@ func (d Deps) explainModel(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	decision, serr := d.selectModel(org, keyID, proj, allow, sel, in.Model, in.Agent, func(m *catalog.Model) bool { return m.Capabilities.Chat })
+	decision, serr := d.selectModel(org, keyID, proj, allow, sel, in.Model, in.Agent, "", func(m *catalog.Model) bool { return m.Capabilities.Chat })
 	out := map[string]any{"object": "selection.explanation", "decision": decision, "error": nil}
 	if serr != nil {
 		out["error"] = map[string]any{"status": serr.Status, "code": serr.Code, "message": serr.Message}

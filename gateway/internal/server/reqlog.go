@@ -77,6 +77,7 @@ func recServed(r *http.Request, requested string, model *catalog.Model, won rout
 		return
 	}
 	rec.ModelRequested, rec.Model, rec.Provider, rec.CredentialSource = requested, model.PublicName, won.route.Provider, string(won.source)
+	autoServed(r, model.PublicName) // a failover answer moves an auto session to the model that worked
 	if usage != nil {
 		rec.PromptTokens, rec.CompletionTokens = usage.PromptTokens, usage.CompletionTokens
 		rec.CachedTokens, rec.CacheCreationTokens = usage.CachedTokens, usage.CacheCreationTokens

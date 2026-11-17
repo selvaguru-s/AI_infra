@@ -10,7 +10,7 @@ import (
 )
 
 func cand(model string, q, in, out, p95 float64) Candidate {
-	return Candidate{Model: model, InputPrice: in, OutputPrice: out, Quality: q, QualityKnown: true, P95Ms: p95, Allowed: true, Healthy: true, Vision: true, Tools: true}
+	return Candidate{Model: model, InputPrice: in, OutputPrice: out, Quality: q, QualityKnown: true, P95Ms: p95, Allowed: true, Routable: true, Healthy: true, Vision: true, Tools: true}
 }
 
 func near(a, b float64) bool { return math.Abs(a-b) < 5e-5 }
@@ -143,6 +143,7 @@ func TestFilters(t *testing.T) {
 		ok,
 		mutate("blocked", func(c *Candidate) { c.Allowed = false }),
 		mutate("down", func(c *Candidate) { c.Healthy = false }),
+		mutate("noroute", func(c *Candidate) { c.Routable = false }),
 		mutate("blind", func(c *Candidate) { c.Vision = false }),
 		mutate("notools", func(c *Candidate) { c.Tools = false }),
 		mutate("tiny-context", func(c *Candidate) { c.ContextTokens = 1000 }),
@@ -153,12 +154,12 @@ func TestFilters(t *testing.T) {
 		mutate("unknown-context", func(c *Candidate) { c.ContextTokens = 0 }),
 	}
 	req := Request{Goal: GoalBalanced, PromptTokens: 900, ExpectedOutputTokens: 200, NeedsVision: true, NeedsTools: true,
-		Limits: Limits{MaxInputPrice: 10, MaxLatencyMs: 5000, AllowedModels: []string{"ok", "blocked", "down", "blind", "notools", "tiny-context", "slow", "unscored", "pricey-in", "unknown-latency", "unknown-context", "nope"}}}
+		Limits: Limits{MaxInputPrice: 10, MaxLatencyMs: 5000, AllowedModels: []string{"ok", "blocked", "down", "noroute", "blind", "notools", "tiny-context", "slow", "unscored", "pricey-in", "unknown-latency", "unknown-context", "nope"}}}
 	r, err := Choose(req, cands)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for model, want := range map[string]string{"blocked": "policy", "down": "breaker", "blind": "vision", "notools": "tool", "tiny-context": "context window (1000", "slow": "latency 9000 ms is above the cap of 5000",
+	for model, want := range map[string]string{"blocked": "policy", "down": "breaker", "noroute": "no usable provider route", "blind": "vision", "notools": "tool", "tiny-context": "context window (1000", "slow": "latency 9000 ms is above the cap of 5000",
 		"unscored": "no quality score", "pricey-in": "input price $50"} {
 		if !strings.Contains(strings.ToLower(dropReason(r, model)), strings.ToLower(want)) {
 			t.Errorf("%s: dropped for %q, want it to mention %q", model, dropReason(r, model), want)

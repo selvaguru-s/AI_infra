@@ -15,6 +15,7 @@
 package selection
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -42,7 +43,8 @@ type Env struct {
 type Config struct {
 	KeyID, ProjectID string
 	PlatformDefault  string // the last link of the default chain ("" = none)
-	AutoAvailable    bool   // false until the auto router exists (module 3.13)
+	AutoAvailable    bool   // false when the gateway has no auto router configured
+	GoalHeader       string // the x-gateway-goal header (module 3.13b); applies unless the agent is locked or was named with "@"
 }
 
 // Step is one line of the explanation ("Why this model?").
@@ -53,15 +55,16 @@ type Step struct {
 
 // Decision is the outcome. Model is the canonical catalog name to route to.
 type Decision struct {
-	Requested string   `json:"requested"`
-	Model     string   `json:"model"`
-	Mode      string   `json:"mode"`
-	Goal      string   `json:"goal,omitempty"`
-	Agent     string   `json:"agent,omitempty"`
-	RuleID    string   `json:"rule_id,omitempty"`
-	Reason    string   `json:"reason"`
-	Fallbacks []string `json:"fallbacks,omitempty"` // the agent's fallback models that are usable (canonical names)
-	Steps     []Step   `json:"steps"`
+	Requested string          `json:"requested"`
+	Model     string          `json:"model"`
+	Mode      string          `json:"mode"`
+	Goal      string          `json:"goal,omitempty"`
+	Agent     string          `json:"agent,omitempty"`
+	Limits    json.RawMessage `json:"limits,omitempty"` // the agent's auto-mode limits (price caps, max latency, allowed models) when the mode is auto
+	RuleID    string          `json:"rule_id,omitempty"`
+	Reason    string          `json:"reason"`
+	Fallbacks []string        `json:"fallbacks,omitempty"` // the agent's fallback models that are usable (canonical names)
+	Steps     []Step          `json:"steps"`
 }
 
 // Error is a refusal with the HTTP status and code the gateway returns.
@@ -162,12 +165,31 @@ func Resolve(requested, agentHeader string, sel keystore.Selection, cfg Config, 
 	// 5-7. mode and policy
 	switch want {
 	case ModeAuto:
+		agentOwnsGoal := agent != nil && (agent.Locked || viaName)
+		switch {
+		case agentOwnsGoal:
+			// the agent's goal stands: a locked or named agent replaces what the request says
+			if cfg.GoalHeader != "" {
+				add("goal", "x-gateway-goal: %s ignored: agent %s decides the goal", cfg.GoalHeader, agent.Name)
+			}
+		case ValidGoal(cfg.GoalHeader):
+			goal = cfg.GoalHeader
+			add("goal", "%s (x-gateway-goal header)", goal)
+		case cfg.GoalHeader != "":
+			add("goal", "x-gateway-goal: %q ignored: use cost, balanced, quality or speed", cfg.GoalHeader)
+		case goal == "" && agent != nil && agent.Mode == ModeAuto:
+			goal = agent.Goal
+		}
 		d.Mode, d.Goal = ModeAuto, orDefault(goal, "balanced")
+		if agent != nil {
+			d.Limits = agent.Limits
+		}
 		add("mode", "auto, goal %s", d.Goal)
 		if !cfg.AutoAvailable {
-			return d, fail(400, "auto_not_available", "Automatic model choice (\"auto\") is not available yet. Use a model name or \"default\".")
+			return d, fail(400, "auto_not_available", "Automatic model choice (\"auto\") is not available on this gateway. Use a model name or \"default\".")
 		}
-		return d, nil // module 3.13 picks the model
+		add("auto", "the model is chosen for each request from its task, quality, cost and speed")
+		return d, nil // the gateway's auto router picks the model (module 3.13b)
 	case ModeDefault:
 		return resolveDefault(&d, agent, sel, cfg, env, add)
 	}
@@ -190,6 +212,11 @@ func Resolve(requested, agentHeader string, sel keystore.Selection, cfg Config, 
 	add("mode", "specific: %s", canonical)
 	d.Fallbacks = usableFallbacks(agent, env, canonical)
 	return d, nil
+}
+
+// ValidGoal reports whether g is one of the four goals.
+func ValidGoal(g string) bool {
+	return g == "cost" || g == "balanced" || g == "quality" || g == "speed"
 }
 
 // resolveDefault walks the default chain: agent, project, org, platform. Unusable links are skipped and explained.

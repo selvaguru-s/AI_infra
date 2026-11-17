@@ -45,7 +45,9 @@ type Deps struct {
 	// Prompts: stored prompts referenced by chat requests (module 3.7b); nil = such requests answer 503
 	Prompts PromptResolver
 	// UseCase labels finished requests in the background (module 3.11b); nil = no labels. UseCasePct: share of eligible requests labelled (1-100, default 100).
-	UseCase    UseCaseClassifier
+	UseCase UseCaseClassifier
+	// Auto enables `model: "auto"` (module 3.13b); nil = it answers auto_not_available.
+	Auto       *AutoRouter
 	UseCasePct int
 	Feedback   *feedback.Store
 	Owners     *feedback.Owners

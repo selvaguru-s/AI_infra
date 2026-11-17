@@ -472,3 +472,12 @@
 - A model without a quality score is dropped with a reason instead of being guessed at; unknown latency and unknown context size are not penalised by the filters (unknown latency counts as the median in scoring).
 - The engine is pure and returns every drop reason and score so the same result serves the router, the "Why this model?" tester and `routing_decisions`.
 
+## Module 3.13b (2026-11-18)
+- Task detection is synchronous for auto requests only, a deliberate exception to D5 (no classification on the hot path): the choice depends on the label. It is bounded: free rules and the per-system-prompt cache first, an embedding only under `AUTO_CLASSIFY_BUDGET_MS`, then "general". The label is stored on the row so the background classifier does not embed the same request again.
+- D8 for routing: the tenant's blended score is used only with >= 30 of the tenant's own samples; otherwise the baseline. The blend alone (which already includes the baseline) is not enough, because a tenant with 3 samples would then silently drive routing.
+- Goal precedence: a locked agent or an agent named with `@` owns the goal (the header is ignored and the explanation says so); otherwise the `x-gateway-goal` header, then the rule's goal, then the agent's goal, then balanced. An invalid header value is ignored with a visible note, not rejected, so a typo cannot take an app down.
+- The decision lives on the request row (`routing` JSON column) instead of a `routing_decisions` table: one record per request, written by the existing log pipeline, no extra write on the hot path, and the dashboard can read it with the queries it already uses. A separate table can be added later if aggregates over decisions are needed.
+- Stickiness: the session id is the existing `X-Gateway-Session-Id` header (tracing already defines it), else a hash of the system prompt and first user message. The sticky model is honoured only while it is still a valid candidate for the request in hand, so a policy change, a price cap, an open breaker or a missing capability always wins over stickiness. The session follows a failover to the model that actually answered.
+- Latency comes from a periodic p95 query on the request log (`model_requests_minutely` has no latency), refreshed in the background so no request waits for ClickHouse. Per-instance and approximate by design.
+- Failover reuses the existing mechanism: ranked #2 and #3 are added as the decision's fallbacks (before the agent's own), within the existing limit of three attempts.
+

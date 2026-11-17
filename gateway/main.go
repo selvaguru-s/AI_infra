@@ -6,6 +6,7 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/embed"
 	"github.com/selva/ai-gateway/gateway/internal/feedback"
 	"github.com/selva/ai-gateway/gateway/internal/prompts"
+	"github.com/selva/ai-gateway/gateway/internal/routing"
 	"github.com/selva/ai-gateway/gateway/internal/semcache"
 	"github.com/selva/ai-gateway/gateway/internal/usecase"
 	"log"
@@ -149,6 +150,25 @@ func main() {
 		}()
 	}
 
+	// auto router (module 3.13b): `model: "auto"`. AUTO_ROUTER=0 switches it off. AUTO_SCORE_TTL_SECONDS (default 300) is how long quality
+	// scores are cached, AUTO_LATENCY_REFRESH_SECONDS (default 300) how often recent p95 latency is read from ClickHouse (needs CLICKHOUSE_URL),
+	// AUTO_CLASSIFY_BUDGET_MS (default 250) caps the embedding call that detects the task.
+	var auto *server.AutoRouter
+	if os.Getenv("AUTO_ROUTER") != "0" {
+		lat := &routing.Latency{CHURL: os.Getenv("CLICKHOUSE_URL"), User: os.Getenv("CLICKHOUSE_USER"), Password: os.Getenv("CLICKHOUSE_PASSWORD"), Log: logger,
+			Window: time.Duration(envInt("AUTO_LATENCY_WINDOW_SECONDS", 3600)) * time.Second}
+		if lat.CHURL != "" {
+			go lat.Run(bg, time.Duration(envInt("AUTO_LATENCY_REFRESH_SECONDS", 300))*time.Second)
+		}
+		auto = &server.AutoRouter{
+			Scores:   &routing.Scores{URL: cfg.SupabaseURL, Key: cfg.SupabaseSecretKey, TTL: time.Duration(envInt("AUTO_SCORE_TTL_SECONDS", 300)) * time.Second},
+			Latency:  lat,
+			Sessions: &routing.RedisSessions{RDB: rdb},
+			Classify: useCases,
+			Budget:   time.Duration(envInt("AUTO_CLASSIFY_BUDGET_MS", 250)) * time.Millisecond,
+		}
+	}
+
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(server.Deps{
@@ -163,7 +183,7 @@ func main() {
 			SemCache:       &semcache.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey},
 			SemanticBudget: time.Duration(envInt("SEMANTIC_CACHE_TIMEOUT_MS", 250)) * time.Millisecond,
 			Feedback:       &feedback.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey}, Owners: owners,
-			UseCase: useCases, UseCasePct: envInt("USECASE_SAMPLE_PCT", 100),
+			Auto: auto, UseCase: useCases, UseCasePct: envInt("USECASE_SAMPLE_PCT", 100),
 			Prompts: &prompts.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey, RDB: rdb,
 				LabelTTL: time.Duration(envInt("PROMPT_LABEL_TTL_SECONDS", 30)) * time.Second}, // a promoted label reaches requests within this long
 			Admin:   admin,

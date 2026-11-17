@@ -127,6 +127,15 @@ type State struct {
 	RecentFail int
 }
 
+// Open reports whether the circuit of key is open right now WITHOUT changing anything (Allow would use up a half-open probe).
+// A half-open circuit counts as open here: it is not a healthy place to send optional traffic.
+func (b *Breaker) Open(key string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s, ok := b.routes[key]
+	return ok && !s.openUntil.IsZero()
+}
+
 func (b *Breaker) Snapshot() []State {
 	b.mu.Lock()
 	defer b.mu.Unlock()

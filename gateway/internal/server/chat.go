@@ -75,7 +75,10 @@ func (d Deps) lookupModelFor(w http.ResponseWriter, r *http.Request, key *keysto
 // lookupModelInner runs model selection (module 3.3: agents, rules, lock, defaults) and returns the model to route to.
 // need, if set, is what the endpoint requires of a model (chat, embeddings): the default chain skips models without it.
 func (d Deps) lookupModelInner(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, name string, need func(*catalog.Model) bool) (*catalog.Model, bool) {
-	dec, serr := d.selectModel(key.OrgID, key.ID, key.ProjectID, key.AllowedModels, key.Selection, name, strings.TrimSpace(r.Header.Get("X-Agent")), need)
+	dec, serr := d.selectModel(key.OrgID, key.ID, key.ProjectID, key.AllowedModels, key.Selection, name, strings.TrimSpace(r.Header.Get("X-Agent")), strings.ToLower(strings.TrimSpace(r.Header.Get("x-gateway-goal"))), need)
+	if serr == nil && dec.Mode == selection.ModeAuto && dec.Model == "" {
+		serr = d.routeAuto(w, r, key, &dec) // module 3.13b: the router picks the model for this request
+	}
 	setSelection(w, r, &dec)
 	if serr != nil {
 		if serr.Code == "model_not_allowed" {
@@ -95,7 +98,7 @@ func (d Deps) lookupModelInner(w http.ResponseWriter, r *http.Request, key *keys
 
 // selectModel runs the resolver with the catalog and allowlist of one org/key. Shared by live requests and the
 // "Why this model?" dry run, so both always give the same answer.
-func (d Deps) selectModel(orgID, keyID, projectID string, allowed []string, sel keystore.Selection, name, agent string, need func(*catalog.Model) bool) (selection.Decision, *selection.Error) {
+func (d Deps) selectModel(orgID, keyID, projectID string, allowed []string, sel keystore.Selection, name, agent, goalHeader string, need func(*catalog.Model) bool) (selection.Decision, *selection.Error) {
 	env := selection.Env{
 		Lookup: func(n string) (string, bool) {
 			if m, ok := d.Models.Resolve(orgID, n); ok {
@@ -108,7 +111,7 @@ func (d Deps) selectModel(orgID, keyID, projectID string, allowed []string, sel 
 	if need != nil {
 		env.Fits = func(c string) bool { m, ok := d.Models.Resolve(orgID, c); return ok && need(m) }
 	}
-	return selection.Resolve(name, agent, sel, selection.Config{KeyID: keyID, ProjectID: projectID, PlatformDefault: d.PlatformDefaultModel}, env)
+	return selection.Resolve(name, agent, sel, selection.Config{KeyID: keyID, ProjectID: projectID, PlatformDefault: d.PlatformDefaultModel, AutoAvailable: d.autoAvailable(), GoalHeader: goalHeader}, env)
 }
 
 // setSelection publishes the decision: response headers (also on errors), log fields, and fallbacks for candidates().
@@ -246,6 +249,7 @@ func (d Deps) chatCompletions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, kindBadRequest, re.Msg)
 		return
 	}
+	setAuto(r, "chat", body)
 	model, ok := d.resolveModel(w, r, key, req.Model)
 	if !ok || !checkFeatures(w, r, model, req) {
 		return
