@@ -96,3 +96,16 @@ export async function deleteRubric(id: string): Promise<EvalResult> {
   if (error || !data?.length) return { ok: false, error: "Could not delete the rubric." };
   return { ok: true, message: "Rubric deleted. Runs already made keep the text they used." };
 }
+
+export type RunProgress = { id: string; status: string; progress_done: number; progress_total: number; costUsd: number; error: string | null };
+
+/** Live progress for the runs on screen (the list and a run page poll this every couple of seconds). Only the caller's runs come back (RLS). */
+export async function evalProgress(runIds: string[]): Promise<RunProgress[]> {
+  await requireCap("logs.view");
+  const ids = runIds.filter((i) => UUID.test(i)).slice(0, 50);
+  if (ids.length === 0) return [];
+  const supabase = await createClient();
+  const { data } = await supabase.from("eval_runs").select("id, status, progress_done, progress_total, totals, error").in("id", ids);
+  return ((data ?? []) as { id: string; status: string; progress_done: number; progress_total: number; totals: { cost_usd?: number; judge_cost_usd?: number } | null; error: string | null }[])
+    .map((r) => ({ id: r.id, status: r.status, progress_done: r.progress_done, progress_total: r.progress_total, costUsd: Number(r.totals?.cost_usd ?? 0) + Number(r.totals?.judge_cost_usd ?? 0), error: r.error }));
+}

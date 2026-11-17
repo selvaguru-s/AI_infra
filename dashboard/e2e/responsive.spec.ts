@@ -7,12 +7,12 @@ test.beforeAll(async () => { await ensureUser(OWNER); });
 // Every page must fit the screen: no sideways page scroll (wide tables scroll inside their own box), and a visible title.
 const PAGES: [string, RegExp][] = [
   ["/", /organization/], ["/projects", /^Projects$/], ["/keys", /^API keys$/], ["/playground", /^Playground$/], ["/credentials", /^Provider keys$/],
-  ["/models", /^Models$/], ["/agents", /^Agents$/], ["/prompts", /^Prompts$/], ["/datasets", /^Datasets$/], ["/rules", /^Model rules$/], ["/savings", /^Savings$/], ["/billing", /^Billing$/], ["/members", /^Members$/], ["/settings", /^Settings$/], ["/help", /^Help$/],
+  ["/models", /^Models$/], ["/agents", /^Agents$/], ["/prompts", /^Prompts$/], ["/datasets", /^Datasets$/], ["/evals", /^Evaluations$/], ["/rules", /^Model rules$/], ["/savings", /^Savings$/], ["/billing", /^Billing$/], ["/members", /^Members$/], ["/settings", /^Settings$/], ["/help", /^Help$/],
 ];
 
 for (const [w, h, label] of [[390, 844, "phone"], [820, 1180, "tablet"]] as const) {
   test(`${label}: every page fits the screen in light and dark`, async ({ page }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(600_000); // one page load per entry x 2 themes: the list grows with every module and the hosted database can be slow
     await page.setViewportSize({ width: w, height: h });
     await page.goto("/login");
     await page.getByLabel("Email").fill(OWNER);

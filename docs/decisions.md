@@ -424,3 +424,9 @@
 - The judge reuses the normal gateway path (as the eval key, billed and logged like any traffic), so its cost is visible in the request log and counts toward a run's cost cap; temperature 0 keeps scores repeatable.
 - Quoted conversation and answers are fenced as data and the system prompt tells the judge to ignore instructions inside them, so a candidate answer cannot talk its way to a high score. This reduces, not eliminates, judge manipulation; the rubric and the logged-answer comparison remain the ground truth for reviewers.
 - A judge that cannot produce usable JSON after one retry never fails the run or the item: the answer is kept with a clearly recorded judge error, so the report can show how many items are unscored instead of silently treating them as zero.
+
+## Module 3.9d (2026-11-17)
+- Report numbers are computed by database functions, not in the browser, so the page, the CSV and the tests read one definition: averages count only scored answers, speeds only successful calls, percentiles are nearest-rank. A model with judge errors shows how many answers were scored, so an unscored answer is never silently counted as zero.
+- "Best score" is shown only when at least two models have scores, and a tie goes to the cheaper model per request; it is a hint, not a decision. Nothing is switched automatically: acting on an evaluation stays a user click.
+- Live updates poll a small progress action and redraw the full report at most every 5 seconds. Redrawing on every poll cancels itself when the server is slower than the poll.
+- The worst-cases list ranks by the lowest single score, not the average, so one badly failing model is visible even when another model did well on the same case.

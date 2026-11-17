@@ -52,3 +52,17 @@ export async function chUp(): Promise<boolean> {
 export async function patchRow(path: string, body: unknown) {
   return (await admin(`/rest/v1/${path}`, { method: "PATCH", body: JSON.stringify(body) })).status;
 }
+
+/** POST rows through PostgREST with the service key (tests only). Returns the created rows. */
+export async function insertRows(table: string, body: unknown) {
+  const r = await admin(`/rest/v1/${table}`, { method: "POST", body: JSON.stringify(body), headers: { Prefer: "return=representation" } });
+  if (r.status >= 300) throw new Error(`insert into ${table}: ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body as Record<string, unknown>[];
+}
+
+/** Calls a database function with the service key (tests only). */
+export async function rpc(name: string, args: unknown) {
+  const r = await admin(`/rest/v1/rpc/${name}`, { method: "POST", body: JSON.stringify(args) });
+  if (r.status >= 300) throw new Error(`rpc ${name}: ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body as Record<string, unknown>[];
+}
