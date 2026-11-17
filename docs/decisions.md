@@ -461,3 +461,8 @@
 - The scoring job replaces an organization's rows as a whole, so rows whose data aged out disappear; it is a polling worker like the monitors, not a database cron, because the inputs live in ClickHouse.
 - A failing source aborts the run (a blend from two of three sources would silently shift every score); a deleted or failing organization never blocks the others.
 
+## Module 3.12b (2026-11-17)
+- Apply creates a plain project-scope model rule instead of a new mechanism, so it shows on /rules and can be undone there. The cost is that a rule matches the model name, not the use case: applying "gpt-5 -> small" for classification also moves the project's other gpt-5 traffic. The dialog says so and lists those use cases; a use-case-aware rule would need classification before routing, which D5 keeps off the hot path.
+- The saving in dollars scales what was actually spent by the list-price ratio, rather than comparing actual spend with a list-price projection, because cache and prompt-cache discounts already lower the real bill.
+- Options need no tenant data on the candidate (the baseline stands in) but are labelled as estimates; only the current model needs the 30 samples (D8), since that is the claim "your current quality is X".
+

@@ -7,7 +7,7 @@ test.beforeAll(async () => { await ensureUser(OWNER); });
 
 // Automated accessibility scan (axe, WCAG 2 A + AA) of every page, light and dark. Serious and critical findings fail the test,
 // which covers color contrast, names for buttons and links, form labels, landmark structure and ARIA misuse.
-const PAGES = ["/", "/projects", "/keys", "/playground", "/credentials", "/models", "/agents", "/prompts", "/datasets", "/evals", "/quality", "/rules", "/savings", "/usage", "/logs", "/alerts", "/billing", "/members", "/settings", "/help"];
+const PAGES = ["/", "/projects", "/keys", "/playground", "/credentials", "/models", "/agents", "/prompts", "/datasets", "/evals", "/quality", "/rules", "/savings", "/advisor", "/usage", "/logs", "/alerts", "/billing", "/members", "/settings", "/help"];
 
 test("signed-out pages: login and status are accessible in light and dark", async ({ page }) => {
   test.setTimeout(180_000);

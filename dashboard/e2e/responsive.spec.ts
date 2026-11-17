@@ -7,7 +7,7 @@ test.beforeAll(async () => { await ensureUser(OWNER); });
 // Every page must fit the screen: no sideways page scroll (wide tables scroll inside their own box), and a visible title.
 const PAGES: [string, RegExp][] = [
   ["/", /organization/], ["/projects", /^Projects$/], ["/keys", /^API keys$/], ["/playground", /^Playground$/], ["/credentials", /^Provider keys$/],
-  ["/models", /^Models$/], ["/agents", /^Agents$/], ["/prompts", /^Prompts$/], ["/datasets", /^Datasets$/], ["/evals", /^Evaluations$/], ["/quality", /^Quality$/], ["/rules", /^Model rules$/], ["/savings", /^Savings$/], ["/billing", /^Billing$/], ["/members", /^Members$/], ["/settings", /^Settings$/], ["/help", /^Help$/],
+  ["/models", /^Models$/], ["/agents", /^Agents$/], ["/prompts", /^Prompts$/], ["/datasets", /^Datasets$/], ["/evals", /^Evaluations$/], ["/quality", /^Quality$/], ["/rules", /^Model rules$/], ["/savings", /^Savings$/], ["/advisor", /^Recommendations$/], ["/billing", /^Billing$/], ["/members", /^Members$/], ["/settings", /^Settings$/], ["/help", /^Help$/],
 ];
 
 for (const [w, h, label] of [[390, 844, "phone"], [820, 1180, "tablet"]] as const) {

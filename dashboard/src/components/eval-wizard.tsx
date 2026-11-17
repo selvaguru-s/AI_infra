@@ -20,13 +20,13 @@ export type RubricOption = { id: string; name: string; instructions: string };
 const STEPS = ["Dataset", "Models", "Judge", "Cost", "Confirm"] as const;
 const DEFAULT_JUDGE = "gpt-5-mini";
 
-export function EvalWizard({ project, datasets, models, rubrics: savedRubrics, initialDataset }: {
-  project: { id: string; name: string } | null; datasets: DatasetOption[]; models: string[]; rubrics: RubricOption[]; initialDataset?: string;
+export function EvalWizard({ project, datasets, models, rubrics: savedRubrics, initialDataset, initialCandidates }: {
+  project: { id: string; name: string } | null; datasets: DatasetOption[]; models: string[]; rubrics: RubricOption[]; initialDataset?: string; initialCandidates?: string[];
 }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [datasetId, setDatasetId] = useState(datasets.some((d) => d.id === initialDataset) ? initialDataset! : datasets[0]?.id ?? "");
-  const [candidates, setCandidates] = useState<string[]>([]);
+  const [candidates, setCandidates] = useState<string[]>((initialCandidates ?? []).filter((m) => models.includes(m)).slice(0, 6));
   const [judge, setJudge] = useState(models.includes(DEFAULT_JUDGE) ? DEFAULT_JUDGE : models[0] ?? "");
   const [rubric, setRubric] = useState("correctness"); // correctness | helpfulness | format_match | custom | saved:<id>
   const [custom, setCustom] = useState("");
