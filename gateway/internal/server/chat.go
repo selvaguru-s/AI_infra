@@ -236,6 +236,9 @@ func (d Deps) chatCompletions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if body, ok = d.renderPrompt(w, r, body); !ok { // module 3.7b: a stored prompt becomes an ordinary chat body
+		return
+	}
 	req, err := chat.ParseChatRequest(body)
 	if err != nil {
 		var re *chat.RequestError

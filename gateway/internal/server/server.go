@@ -42,10 +42,12 @@ type Deps struct {
 	SemanticBudget time.Duration
 	// Selections backs the "Why this model?" tester (POST /admin/v1/explain-model, module 3.3d); nil = 503
 	Selections SelectionSource
-	Feedback   *feedback.Store
-	Owners     *feedback.Owners
-	Log        *slog.Logger
-	Now        func() time.Time // injectable for tests; defaults to time.Now
+	// Prompts: stored prompts referenced by chat requests (module 3.7b); nil = such requests answer 503
+	Prompts  PromptResolver
+	Feedback *feedback.Store
+	Owners   *feedback.Owners
+	Log      *slog.Logger
+	Now      func() time.Time // injectable for tests; defaults to time.Now
 
 	// Streaming limits (zero = defaults). Idle = max silence from the provider, which also bounds
 	// the wait for the first token; Max = hard cap on one stream's total duration.

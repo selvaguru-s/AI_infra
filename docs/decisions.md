@@ -384,3 +384,9 @@
 - Versions are immutable and numbered by the database (a trigger locks the prompt row, so two people saving at once get 1 and 2, never two 2s). Editing means creating a new version; labels move between versions.
 - A prompt lives in one project (slug unique per project); the gateway will resolve it through the caller's key project in 3.7b.
 - Only a small set of default parameters is accepted (temperature, max_tokens, top_p, stop, seed) so a stored prompt cannot smuggle arbitrary request fields.
+
+## Module 3.7b (2026-11-17)
+- Stored prompts are chat-only for now; the body wins over the header; the header form takes variables from `prompt_variables` so zero-code agents can still fill them.
+- Template messages come before the caller's messages, so a stored system prompt cannot be pushed out by conversation history, and callers can still add turns.
+- The log stores the prompt's UUID rather than the slug: slugs are unique per project, ids are unique everywhere and survive any future rename feature.
+- Label lookups are cached for a short time (30 s default) rather than invalidated on change: simpler, no pub/sub, and "within one refresh" is the promised behaviour. Immutable versions are cached longer.

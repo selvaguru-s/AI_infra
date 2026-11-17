@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/selva/ai-gateway/gateway/internal/embed"
 	"github.com/selva/ai-gateway/gateway/internal/feedback"
+	"github.com/selva/ai-gateway/gateway/internal/prompts"
 	"github.com/selva/ai-gateway/gateway/internal/semcache"
 	"log"
 	"log/slog"
@@ -143,6 +144,8 @@ func main() {
 			SemCache:       &semcache.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey},
 			SemanticBudget: time.Duration(envInt("SEMANTIC_CACHE_TIMEOUT_MS", 250)) * time.Millisecond,
 			Feedback:       &feedback.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey}, Owners: owners,
+			Prompts: &prompts.Store{URL: cfg.SupabaseURL, ServiceKey: cfg.SupabaseSecretKey, RDB: rdb,
+				LabelTTL: time.Duration(envInt("PROMPT_LABEL_TTL_SECONDS", 30)) * time.Second}, // a promoted label reaches requests within this long
 			Admin:   admin,
 			KeyUsed: keyUsedRecorder(rdb, billStore),
 			Credits: credits, BillingSettings: server.SettingsCache(billStore, 30*time.Second), Billing: billSvc,
