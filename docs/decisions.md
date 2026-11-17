@@ -453,3 +453,11 @@
 - Labels are written into the SAME log row by classifying in the background and forwarding the record afterwards, rather than patching the row later: ClickHouse rows are not safely updatable by their sort key, and a request must never wait for the classifier. The price is that a record is emitted a few hundred milliseconds late and that overload falls back to an unlabelled record (counted), never to a lost or delayed one.
 - The breakdown reads the raw log, not the hourly roll-ups: adding a dimension to the roll-ups would need a rebuild of existing data, and labels only exist from now on. If very large organizations make this slow, add a use-case roll-up then.
 - Only customer traffic is labelled. Playground, evaluation and monitor requests are tests or our own calls, and failed requests say nothing reliable about what an app is for.
+
+## Module 3.12a (2026-11-17)
+- The baseline ships as placeholders estimated from the model tier, every row `verified=false` and labelled so in the admin editor. Inventing measured-looking numbers would make 3.12b recommend models on fiction; the 30-sample rule (D8) and the blend mean a tenant's own data overrides the guess as it accumulates.
+- One table for baseline and tenant rows (null `org_id` = baseline), and the stored `quality` is already the blend, so readers (recommendations, router) need no formula of their own. The tenant's raw average and sample count are kept beside it, because the 30-sample rule needs the real n, not the blended number.
+- Every sample counts toward its task and toward `general`. A task with no baseline of its own uses the model's `general` baseline rather than being dropped.
+- The scoring job replaces an organization's rows as a whole, so rows whose data aged out disappear; it is a polling worker like the monitors, not a database cron, because the inputs live in ClickHouse.
+- A failing source aborts the run (a blend from two of three sources would silently shift every score); a deleted or failing organization never blocks the others.
+

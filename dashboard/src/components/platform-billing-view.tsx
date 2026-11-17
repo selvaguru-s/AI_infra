@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { grantCredit, saveOrgPricing, savePlatformSettings, saveRoutePrice, type PlatformSettings } from "@/app/(app)/actions";
+import { grantCredit, saveOrgPricing, savePlatformSettings, saveModelScore, saveRoutePrice, type PlatformSettings } from "@/app/(app)/actions";
 import { money } from "@/components/billing-view";
 import { Dialog } from "@/components/dialog";
 import { FlashAlert, type Flash } from "@/components/notice";
@@ -19,7 +19,7 @@ function Num({ label, value, onChange, hint }: { label: string; value: string; o
   return <TextInput label={label} value={value} onChange={onChange} inputMode="decimal" hint={hint} className="w-44" />;
 }
 
-export function PlatformBillingView({ settings, orgs, routes }: { settings: PlatformSettings; orgs: OrgRow[]; routes: RouteRow[] }) {
+export function PlatformBillingView({ settings, orgs, routes, scores }: { settings: PlatformSettings; orgs: OrgRow[]; routes: RouteRow[]; scores: ScoreRow[] }) {
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
   const [s, setS] = useState({ markup: String(settings.markup), byok: String(settings.byok), free: String(settings.free), min: String(settings.min), max: String(settings.max), enforce: settings.enforce });
@@ -78,6 +78,7 @@ export function PlatformBillingView({ settings, orgs, routes }: { settings: Plat
       </section>
 
       <ModelPrices routes={routes} />
+      <ModelScores scores={scores} />
 
       <Dialog isOpen={!!edit} onClose={() => setEdit(null)} title={`Pricing for ${edit?.org.org_name ?? ""}`}>
         {edit && (
@@ -172,6 +173,73 @@ function ModelPrices({ routes }: { routes: RouteRow[] }) {
                 setFlash(r.ok ? { kind: "success", text: r.message ?? "Saved." } : { kind: "danger", text: r.error });
                 if (r.ok) setEdit(null);
               })}>Save price</Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+    </section>
+  );
+}
+
+export type ScoreRow = { model: string; display_name: string; task: string; quality: number | string; verified: boolean; note: string | null; updated_at: string };
+
+/** Our baseline quality (0..1) of each model for each task. Placeholders are listed first; each organization's own score blends with this one. */
+function ModelScores({ scores }: { scores: ScoreRow[] }) {
+  const [flash, setFlash] = useState<Flash>(null);
+  const [pending, start] = useTransition();
+  const [show, setShow] = useState<"unverified" | "all">("unverified");
+  const [q, setQ] = useState("");
+  const [edit, setEdit] = useState<{ r: ScoreRow; quality: string; note: string } | null>(null);
+  const unverified = scores.filter((r) => !r.verified).length;
+  const needle = q.trim().toLowerCase();
+  const list = scores.filter((r) => (show === "all" || !r.verified) && (!needle || `${r.display_name} ${r.model} ${r.task}`.toLowerCase().includes(needle))).slice(0, 200);
+
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="scores-h" data-testid="model-scores">
+      <div>
+        <h2 id="scores-h" className="text-lg font-semibold tracking-tight">Model quality scores</h2>
+        <p className="text-sm text-muted-foreground">
+          Our baseline quality (0 to 1) of each model for each task. An organization&apos;s own results blend with it: Q = (n·Qtenant + 50·Qbaseline) / (n + 50).{" "}
+          {unverified > 0 ? `${unverified} of ${scores.length} scores are placeholders estimated from the model's tier, not measurements: replace them with measured values.` : "Every score has been checked."}
+        </p>
+      </div>
+      <FlashAlert flash={flash} />
+      <div className="flex flex-wrap items-end gap-2">
+        <TextInput label="Search scores" value={q} onChange={setQ} placeholder="gpt-6, code, qa…" className="w-64" />
+        <SimpleSelect label="Show scores" value={show} onChange={(v) => setShow(v as "unverified" | "all")} items={[["unverified", `Not verified (${unverified})`], ["all", `All scores (${scores.length})`]]} className="w-52" />
+      </div>
+      <TableFrame>
+        <Table aria-label="Model quality scores">
+          <TableHeader>
+            <TableRow><TableHead>Model</TableHead><TableHead>Task</TableHead><TableHead className="text-right">Quality</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.length === 0 && <TableRow><TableCell colSpan={5} className="text-muted-foreground">{show === "unverified" ? "Every score is verified." : "No scores match."}</TableCell></TableRow>}
+            {list.map((r) => (
+              <TableRow key={`${r.model}|${r.task}`} data-testid="score-row" data-model={r.model} data-task={r.task} data-quality={Number(r.quality)}>
+                <TableCell><div className="font-medium">{r.display_name}</div><div className="font-mono text-xs text-muted-foreground">{r.model}</div></TableCell>
+                <TableCell>{r.task}</TableCell>
+                <TableCell className="text-right font-mono">{Number(r.quality).toFixed(2)}</TableCell>
+                <TableCell>{r.verified ? <Tone tone="good">Verified</Tone> : <Tone tone="warn">Not verified</Tone>}</TableCell>
+                <TableCell className="text-right"><Button size="sm" variant="outline" onClick={() => setEdit({ r, quality: String(Number(r.quality)), note: r.verified ? r.note ?? "" : "" })}>Edit score</Button></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableFrame>
+      <Dialog isOpen={!!edit} onClose={() => setEdit(null)} title={`Score for ${edit?.r.display_name ?? ""}: ${edit?.r.task ?? ""}`}>
+        {edit && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-muted-foreground">A number between 0 and 1 (the average judge score on a task of this kind). Saving marks it as verified.</p>
+            <TextInput label="Quality" value={edit.quality} onChange={(v) => setEdit({ ...edit, quality: v })} inputMode="decimal" />
+            <TextInput label="Note (where the number comes from)" value={edit.note} onChange={(v) => setEdit({ ...edit, note: v })} />
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
+              <Button disabled={pending} onClick={() => start(async () => {
+                const r = await saveModelScore(edit.r.model, edit.r.task, Number(edit.quality), edit.note);
+                setFlash(r.ok ? { kind: "success", text: r.message ?? "Saved." } : { kind: "danger", text: r.error });
+                if (r.ok) setEdit(null);
+              })}>Save score</Button>
             </div>
           </div>
         )}

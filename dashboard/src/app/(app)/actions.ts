@@ -758,6 +758,19 @@ export async function listModelsForSearch(): Promise<{ id: string; name: string;
 // ---------------------------------------------------------------- platform admin: provider prices per model route
 
 /** Sets a route's provider price (USD per 1M tokens, before markup) and marks it verified. The database allows platform admins only. */
+const SCORE_TASKS = ["general", "tool_use", "vision", "extraction", "classification", "code", "creative", "qa", "reasoning", "rewriting", "summarization", "translation", "other"];
+/** Platform admin: set our baseline quality (0..1) of a model for a task. Saving marks it verified and moves every organization's blend. */
+export async function saveModelScore(model: string, task: string, quality: number, note: string): Promise<ActionResult> {
+  if (!/^[a-z0-9][a-z0-9._/-]{0,99}$/.test(model) || !SCORE_TASKS.includes(task)) return { ok: false, error: "Invalid request." };
+  if (!Number.isFinite(quality) || quality < 0 || quality > 1) return { ok: false, error: "Quality is a number between 0 and 1." };
+  if (note.length > 300) return { ok: false, error: "The note is at most 300 characters." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_set_score", { p_model: model, p_task: task, p_quality: quality, p_verified: true, p_note: note });
+  if (error) return fail(error, "Could not save the score.");
+  revalidatePath("/admin/billing");
+  return { ok: true, message: "Score saved and marked as verified." };
+}
+
 export async function saveRoutePrice(model: string, provider: string, input: number, output: number, cached: number | null): Promise<ActionResult> {
   if (!/^[a-z0-9][a-z0-9._/-]{0,99}$/.test(model) || !/^[a-z0-9_-]+$/.test(provider)) return { ok: false, error: "Invalid request." };
   const bad = (n: number | null) => n !== null && (!Number.isFinite(n) || n < 0 || n > 10000);

@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 VENV=tests/e2e/.venv
 [ -d $VENV ] || { python3 -m venv $VENV && $VENV/bin/pip install -q -r tests/e2e/requirements.txt; }
 redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
-(cd gateway && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/monitorworker-bin ./cmd/monitorworker)
+(cd gateway && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/monitorworker-bin ./cmd/monitorworker && go build -o /tmp/scoreworker-bin ./cmd/scoreworker)
 pkill -x gateway-bin 2>/dev/null || true; pkill -x mockllm-bin 2>/dev/null || true
 rm -f /tmp/otlp-e2e.jsonl
 pkill -f otlp_collector.py 2>/dev/null || true
@@ -113,6 +113,8 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/monitors_e2e.py
 
 # Quality-drop alert (3.10b): a forced drop fires exactly one alert and resolves on recovery (real alertworker, Supabase, ClickHouse).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/quality_alerts_e2e.py
+# Model scores (3.12a): the blend of tenant monitors/thumbs with the baseline, computed independently.
+$VENV/bin/python tests/e2e/scores_e2e.py
 
 # Use-case labels (3.11b): rules, embeddings, all three APIs, the system-prompt cache, language, difficulty, no label on failures.
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/usecase_e2e.py
