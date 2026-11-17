@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { deleteOrgsNamed, ensureUser, PASSWORD, rows } from "./helpers";
+import { chExec, chUp, deleteOrgsNamed, ensureUser, PASSWORD, rows } from "./helpers";
 
 const OWNER = "dash-owner@gateway.local";
 const ORG = "Playground UI e2e";
@@ -69,5 +69,35 @@ test.describe.serial("playground", () => {
     const orgId = ((await rows(`orgs?name=eq.${encodeURIComponent(ORG)}&select=id`))[0] as { id: string }).id;
     const keys = (await rows(`api_keys?org_id=eq.${orgId}&name=eq.Playground&select=id`)) as { id: string }[];
     expect(keys).toHaveLength(1);
+  });
+
+  // Module 3.6: Compare mode. Three models answer the same prompt; the cost on each column equals the request log row.
+  test("compare three models: answers, tokens, latency, and costs equal the log rows", async ({ page }) => {
+    test.skip(!(await chUp()), "ClickHouse is not running (make ch-up)");
+    await signInToOrg(page);
+    await page.goto("/playground");
+    await page.getByRole("button", { name: "Compare models" }).click();
+    await page.getByRole("button", { name: "Add model" }).click();
+    await expect(page.getByRole("button", { name: "Add model" })).toBeVisible();
+    await page.getByLabel("Your message").fill("Compare me: say hello in four words");
+    await page.getByRole("button", { name: "Compare", exact: true }).click();
+    const cols = page.getByTestId("compare-column");
+    await expect(cols).toHaveCount(3, { timeout: 60_000 });
+    for (let i = 0; i < 3; i++) {
+      await expect(cols.nth(i).getByTestId("compare-text")).not.toBeEmpty();
+      await expect(cols.nth(i).getByTestId("compare-tokens")).toContainText(/\d+ in \/ \d+ out/);
+      await expect(cols.nth(i).getByTestId("compare-latency")).toContainText(/ s$/);
+    }
+    // costs arrive once the request log has the rows
+    for (let i = 0; i < 3; i++) await expect(cols.nth(i).getByTestId("compare-cost")).not.toHaveAttribute("data-usd", "", { timeout: 30_000 });
+    const orgId = ((await rows(`orgs?name=eq.${encodeURIComponent(ORG)}&select=id`))[0] as { id: string }).id;
+    const logged = (await chExec(`SELECT model_requested, toString(cost_usd) AS cost FROM gateway.requests FINAL WHERE org_id = '${orgId}' AND source = 'playground' ORDER BY created_at DESC LIMIT 3 FORMAT JSONEachRow`))
+      .split("\n").filter(Boolean).map((l) => JSON.parse(l) as { model_requested: string; cost: string });
+    expect(logged).toHaveLength(3);
+    for (const l of logged) {
+      const col = page.locator(`[data-testid="compare-column"][data-model="${l.model_requested}"]`).first();
+      expect(Number(await col.getByTestId("compare-cost").getAttribute("data-usd"))).toBeCloseTo(Number(l.cost), 8);
+    }
+    await expect(cols.first().getByRole("button", { name: "Copy as code" })).toBeVisible();
   });
 });

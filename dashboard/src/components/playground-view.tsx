@@ -11,6 +11,7 @@ import { TextAreaInput, TextInput, Tone } from "@/components/form";
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { CompareView } from "@/components/compare-view";
 import { runPlayground, type PlaygroundResult } from "@/app/(app)/actions";
 
 export type ModelOption = { public_name: string; display_name: string; family: string };
@@ -22,6 +23,7 @@ export function PlaygroundView({ orgId, project, models, initialModel }: { orgId
   const [maxTokens, setMaxTokens] = useState("256");
   const [result, setResult] = useState<PlaygroundResult | null>(null);
   const [pending, start] = useTransition();
+  const [mode, setMode] = useState<"single" | "compare">("single");
 
   if (!project) {
     return (
@@ -35,10 +37,18 @@ export function PlaygroundView({ orgId, project, models, initialModel }: { orgId
   const run = () => start(async () => { setResult(null); setResult(await runPlayground(orgId, project.id, model, system, prompt, Number(maxTokens))); });
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6">
+    <div className={`mx-auto flex flex-col gap-6 ${mode === "compare" ? "max-w-6xl" : "max-w-3xl"}`}>
       <PageHeader title="Playground" description={<>Try a model right here, without writing code. It works exactly like your app would: the request goes through the gateway for project <b className="text-foreground">{project.name}</b>, so it also appears in Logs and uses your credit.</>} />
 
-      <Card>
+      <div role="group" aria-label="Mode" className="flex gap-2">
+        <Button size="sm" variant={mode === "single" ? "default" : "outline"} aria-pressed={mode === "single"} onClick={() => setMode("single")}>One model</Button>
+        <Button size="sm" variant={mode === "compare" ? "default" : "outline"} aria-pressed={mode === "compare"} onClick={() => setMode("compare")}>Compare models</Button>
+      </div>
+
+      {mode === "compare" && models.length >= 2 && <CompareView orgId={orgId} projectId={project.id} models={models} />}
+      {mode === "compare" && models.length < 2 && <p className="text-sm text-muted-foreground">Comparing needs at least two chat models.</p>}
+
+      {mode === "single" && <Card>
         <CardContent className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="pg-model">Model</Label>
@@ -59,12 +69,12 @@ export function PlaygroundView({ orgId, project, models, initialModel }: { orgId
             <Button className="ml-auto" onClick={run} disabled={pending || !prompt.trim() || !model}>{pending ? "Sending…" : "Send"}</Button>
           </div>
         </CardContent>
-      </Card>
+      </Card>}
 
-      {result && !result.ok && (
+      {mode === "single" && result && !result.ok && (
         <Card data-testid="playground-error"><CardContent className="text-sm text-destructive" role="alert">{result.error}</CardContent></Card>
       )}
-      {result && result.ok && (
+      {mode === "single" && result && result.ok && (
         <Card data-testid="playground-result">
           <CardHeader>
             <CardTitle>Answer</CardTitle>

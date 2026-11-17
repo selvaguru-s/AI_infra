@@ -1,6 +1,6 @@
 # Progress Tracker
 
-**NEXT: Phase 3 Intelligence, submodule 3.6 (3.1a-3.5b done; plan: `docs/plans/2026-11-16-phase3-intelligence.md`, one submodule per session, copy the session prompt from that file). Phase order changed 2026-11-16: 3 Intelligence -> 4 Security (guardrails last) -> 5 Own-model. Razorpay 2.9 ON HOLD. Bedrock/Vertex deferred. START THE APP: `make dev-up` (dashboard :3000, gateway :8086 with mock Azure). Commits so far: ecfebde baseline, b782fce HeroUI version, 2d963ed shadcn redesign + public Models, d033fba provider-key autofill fix, b589c37 Azure main provider.**
+**NEXT: Phase 3 Intelligence, submodule 3.7a (3.1a-3.6 done; plan: `docs/plans/2026-11-16-phase3-intelligence.md`, one submodule per session, copy the session prompt from that file). Phase order changed 2026-11-16: 3 Intelligence -> 4 Security (guardrails last) -> 5 Own-model. Razorpay 2.9 ON HOLD. Bedrock/Vertex deferred. START THE APP: `make dev-up` (dashboard :3000, gateway :8086 with mock Azure). Commits so far: ecfebde baseline, b782fce HeroUI version, 2d963ed shadcn redesign + public Models, d033fba provider-key autofill fix, b589c37 Azure main provider.**
 **State when last stopped (2026-11-16):** nothing in progress. Done: modules through 2.8, the shadcn black-and-white redesign (all pages, HeroUI removed), the public Models catalog, and Azure as the main provider (GPT routes Azure first with OpenAI fallback, 31 Azure chat models, Azure-style model details, "Price not verified" placeholders with an admin price editor). Every test suite is green (Go, RLS + catalog SQL, Azure e2e, 26 vitest, 61 Playwright on a production build). Details in the Notes log at the bottom.
 
 ## How to resume (any new session)
@@ -62,7 +62,7 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - [x] 3.4c Cache settings + analytics (2026-11-16; Settings > Caching, Usage > Caching, rollups count semantic hits + saved tokens, pg_cron purge (migration 24); Playwright e2e/caching.spec.ts; Playwright 71 tests, make e2e 540 checks)
 - [x] 3.5a Savings insights engine + page (2026-11-17; /savings in Intelligence group; lib/insights-math.ts (vitest) + lib/insights.ts (ClickHouse, org-scoped, 30 days); 6 cards; Playwright e2e/savings.spec.ts; uncommitted)
 - [x] 3.5b Provider prompt caching assist (2026-11-17; project setting cache_settings.prompt_cache.enabled, off by default; Anthropic adapter adds cache_control to a string system prompt of 4,096+ chars on chat, stream, messages and responses translated paths; native /v1/messages untouched; Settings > Caching switch; Go test + tests/e2e/prompt_cache_e2e.py)
-- [ ] 3.6 Compare models side by side
+- [x] 3.6 Compare models side by side (2026-11-17; Playground "Compare models" mode, 2-4 models in parallel, answers/tokens/latency/cost, copy answer + copy as code; uncommitted)
 - [ ] 3.7a Prompt management tables
 - [ ] 3.7b Prompt rendering in the gateway
 - [ ] 3.7c Prompt editor UI
@@ -253,3 +253,10 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - Tests: Go TestPromptCacheAssist + keystore parse case; tests/e2e/prompt_cache_e2e.py (in make e2e; mock reports cached=5 only when cache_control arrives); caching.spec.ts now expects prompt_cache in saved settings.
 - Verified 2026-11-17: go test -race ./... green, make e2e 545 checks 0 failures, vitest 36.
 - Full Playwright 2026-11-17 (after 3.5a+3.5b): 74 tests; first run 2 failures = hosted-Supabase `fetch failed` in caching.spec setup and a one-off billing.spec checkout timeout; both specs passed on rerun. NOTE for a production-build run: export NEXT_PUBLIC_SUPABASE_URL=$SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY (the .env has no NEXT_PUBLIC_ names) and BILLING_DUMMY_SECRET=dev-dummy-secret before `next build`. `make test-rls` not rerun (no DB change in 3.5a/3.5b).
+
+**2026-11-17, module 3.6 DONE (Compare models). Uncommitted.**
+- Playground has a "One model / Compare models" switch. Server actions in `app/(app)/actions.ts`: `runCompare` (one Playground-key fetch, 2-4 parallel gateway calls, returns `requestId` from x-request-id), `compareCosts` (org from the session, reads cost_usd/billed_usd from ClickHouse by request id; the UI polls up to ~20 s because logging is async). `runPlayground` shares helpers with it. UI: `components/compare-view.tsx`; pure helpers + vitest in `lib/compare.ts`.
+- Requests use the existing Playground system key, so they are logged with source=playground (Savings ignores them).
+- NOT built: "save as dataset item" (arrives with 3.8b).
+- Verified: tsc, vitest 39, Playwright playground (4, incl. 3 models with costs equal to ClickHouse rows), a11y, responsive, help. Full Playwright / make e2e not rerun (no gateway or DB change in 3.6). Hosted-Supabase `fetch failed` flakes again on a first run; rerun fixed it.
+- NEXT: 3.7a (prompt tables).

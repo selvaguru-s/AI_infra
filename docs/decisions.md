@@ -375,3 +375,7 @@
 - The assist only marks a plain-string system prompt of 4,096+ characters (about Anthropic's 1,024-token minimum); it never rewrites array-form systems or native /v1/messages requests, where the caller already controls cache_control.
 - One breakpoint (the whole system prompt) keeps it predictable; the first request pays Anthropic's cache-write premium, later ones read at the cached price.
 - Provider-cache dollars saved are not shown yet: cached tokens are, because the real price split needs per-model prices.
+
+## Module 3.6 (2026-11-17)
+- Compare sends each model as an independent real request through the gateway with the Playground key (billed and logged like any request), so cost shown = the log row, not an estimate. Cost appears a few seconds after the answer because logging is asynchronous.
+- "Copy as code" produces a Python OpenAI-SDK snippet with a placeholder gateway URL and key; the real key is never sent to the browser.

@@ -625,32 +625,43 @@ export async function grantCredit(orgId: string, usd: number, note: string): Pro
 // ---------------------------------------------------------------- playground
 
 export type PlaygroundResult =
-  | { ok: true; text: string; model: string; provider: string; cache: string; promptTokens: number; completionTokens: number; ms: number; traceId: string }
+  | { ok: true; text: string; model: string; provider: string; cache: string; promptTokens: number; completionTokens: number; ms: number; traceId: string; requestId: string }
   | { ok: false; error: string };
 
-/**
- * Sends one prompt through the gateway exactly like an app would (so it is logged, limited and billed the same). The project's
- * Playground key is fetched by THIS server from the gateway after it checked the user's role; it never reaches the browser.
- */
-export async function runPlayground(orgId: string, projectId: string, model: string, system: string, prompt: string, maxTokens: number): Promise<PlaygroundResult> {
+type PlaygroundCheck = { ok: true; tokens: number; token: string } | { ok: false; error: string };
+
+/** Shared checks and the user's session token for the playground actions. */
+async function playgroundSetup(orgId: string, projectId: string, models: string[], system: string, prompt: string, maxTokens: number): Promise<PlaygroundCheck> {
   if (!UUID.test(orgId) || !UUID.test(projectId)) return { ok: false, error: "Choose a project first." };
-  if (!/^[A-Za-z0-9._:\/-]{1,100}$/.test(model)) return { ok: false, error: "Choose a model." };
+  if (models.length === 0 || models.some((m) => !/^[A-Za-z0-9._:\/-]{1,100}$/.test(m))) return { ok: false, error: "Choose a model." };
   if (prompt.trim().length === 0) return { ok: false, error: "Type a prompt first." };
   if (prompt.length > 20_000 || system.length > 5_000) return { ok: false, error: "That prompt is too long for the playground." };
-  const tokens = Math.min(Math.max(Math.round(maxTokens) || 256, 1), 2000);
   const supabase = await createClient();
   const { data: sess } = await supabase.auth.getSession();
   const token = sess.session?.access_token;
   if (!token) return { ok: false, error: "Your session expired. Sign in again." };
+  return { ok: true, tokens: Math.min(Math.max(Math.round(maxTokens) || 256, 1), 2000), token };
+}
+
+/** The Playground key is fetched by THIS server from the gateway after it checked the user's role; it never reaches the browser. */
+async function playgroundKey(token: string, orgId: string, projectId: string): Promise<{ ok: true; secret: string } | { ok: false; error: string }> {
   try {
     const kr = await fetch(`${GATEWAY_URL}/admin/v1/playground-key`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ org_id: orgId, project_id: projectId }), cache: "no-store" });
     const kb = (await kr.json().catch(() => null)) as { secret?: string; error?: { message?: string } } | null;
     if (!kr.ok || !kb?.secret) return { ok: false, error: kb?.error?.message ?? "The playground is not available right now." };
+    return { ok: true, secret: kb.secret };
+  } catch {
+    return { ok: false, error: "The gateway did not answer in time. Is it running?" };
+  }
+}
+
+async function chatOnce(secret: string, model: string, system: string, prompt: string, tokens: number): Promise<PlaygroundResult> {
+  try {
     const messages = [...(system.trim() ? [{ role: "system", content: system.trim() }] : []), { role: "user", content: prompt }];
     const t0 = Date.now();
     const res = await fetch(`${GATEWAY_URL}/v1/chat/completions`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${kb.secret}` },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
       body: JSON.stringify({ model, messages, max_tokens: tokens }),
       cache: "no-store",
       signal: AbortSignal.timeout(60_000),
@@ -668,9 +679,46 @@ export async function runPlayground(orgId: string, projectId: string, model: str
       completionTokens: body?.usage?.completion_tokens ?? 0,
       ms,
       traceId: res.headers.get("x-gateway-trace-id") ?? "",
+      requestId: res.headers.get("x-request-id") ?? "",
     };
   } catch {
     return { ok: false, error: "The gateway did not answer in time. Is it running?" };
+  }
+}
+
+/** Sends one prompt through the gateway exactly like an app would (so it is logged, limited and billed the same). */
+export async function runPlayground(orgId: string, projectId: string, model: string, system: string, prompt: string, maxTokens: number): Promise<PlaygroundResult> {
+  const c = await playgroundSetup(orgId, projectId, [model], system, prompt, maxTokens);
+  if (!c.ok) return c;
+  const k = await playgroundKey(c.token, orgId, projectId);
+  if (!k.ok) return k;
+  return chatOnce(k.secret, model, system, prompt, c.tokens);
+}
+
+/** Compare mode (module 3.6): the same prompt to 2-4 models in parallel; one entry per model, in order. */
+export async function runCompare(orgId: string, projectId: string, models: string[], system: string, prompt: string, maxTokens: number): Promise<{ ok: true; results: PlaygroundResult[] } | { ok: false; error: string }> {
+  if (models.length < 2 || models.length > 4) return { ok: false, error: "Pick 2 to 4 models to compare." };
+  const c = await playgroundSetup(orgId, projectId, models, system, prompt, maxTokens);
+  if (!c.ok) return c;
+  const k = await playgroundKey(c.token, orgId, projectId);
+  if (!k.ok) return k;
+  return { ok: true, results: await Promise.all(models.map((m) => chatOnce(k.secret, m, system, prompt, c.tokens))) };
+}
+
+/** What each request cost, read from the request log (it is written a moment after the answer). Missing ids are not logged yet. */
+export async function compareCosts(requestIds: string[]): Promise<Record<string, { costUsd: number; billedUsd: number }>> {
+  const ctx = await requireCap("keys.manage");
+  const ids = requestIds.filter((i) => /^req_[0-9a-f]{24}$/.test(i)).slice(0, 4);
+  if (ids.length === 0) return {};
+  const { chQuery } = await import("@/lib/clickhouse");
+  try {
+    const rows = await chQuery<{ request_id: string; cost: number; billed: number }>(
+      "SELECT request_id, toFloat64(cost_usd) AS cost, toFloat64(billed_usd) AS billed FROM gateway.requests WHERE org_id = {org:UUID} AND request_id IN {ids:Array(String)} AND created_at >= now() - INTERVAL 1 DAY",
+      { org: ctx.org.id, ids: `['${ids.join("','")}']` },
+    );
+    return Object.fromEntries(rows.map((r) => [r.request_id, { costUsd: r.cost, billedUsd: r.billed }]));
+  } catch {
+    return {};
   }
 }
 
