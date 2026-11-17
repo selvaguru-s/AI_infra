@@ -1,5 +1,5 @@
 // evalworker runs evaluation runs (module 3.9b): it claims queued runs, sends every included dataset item to each candidate model
-// through the gateway as the project's `eval` system key, and stores the answers (and, from module 3.9c, the judge's scores).
+// through the gateway as the project's `eval` system key, and stores the answers with the judge's scores (module 3.9c).
 //
 //	evalworker         run forever (poll every EVAL_POLL_SECONDS, default 2)
 //	evalworker once    process every claimable run, then exit (cron, tests)
@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/selva/ai-gateway/gateway/internal/evals"
+	"github.com/selva/ai-gateway/gateway/internal/judge"
 )
 
 func envInt(k string, def int) int {
@@ -42,10 +43,14 @@ func main() {
 	}
 	host, _ := os.Hostname()
 	worker := "eval-" + host + "-" + strconv.Itoa(os.Getpid())
+	keys := &evals.KeyProvider{URL: env("SUPABASE_URL"), ServiceKey: env("SUPABASE_SECRET_KEY")}
+	zero := 0.0
 	r := &evals.Runner{
 		Store:     &evals.PostgREST{URL: env("SUPABASE_URL"), ServiceKey: env("SUPABASE_SECRET_KEY"), Worker: worker, StaleSeconds: envInt("EVAL_STALE_SECONDS", 120), PerOrg: envInt("EVAL_PER_ORG", 2)},
 		Gateway:   &evals.HTTPGateway{BaseURL: gw},
-		Keys:      &evals.KeyProvider{URL: env("SUPABASE_URL"), ServiceKey: env("SUPABASE_SECRET_KEY")},
+		Keys:      keys,
+		// the judge (module 3.9c) calls the gateway at temperature 0 so the same answer gets the same score
+		Judge:     &judge.Judge{Gateway: &evals.HTTPGateway{BaseURL: gw, Temperature: &zero}, Keys: keys},
 		Log:       log,
 		MaxTokens: envInt("EVAL_MAX_TOKENS", 1024),
 	}

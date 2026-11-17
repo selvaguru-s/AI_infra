@@ -419,3 +419,8 @@
 - Resuming is safe by construction: results are unique per (run, item, model), inserted with ignore-duplicates, and a crashed worker's run is taken over when its heartbeat goes stale. At worst the calls in flight at the moment of the crash are made again (and logged).
 - Evaluation calls bypass the cache (no-store): an evaluation must measure the model. They still go through the normal gateway path (billed, limited, logged), so a tenant without credit stops the run with a clear message instead of failing every item.
 - One failing candidate never stops a run; only problems that would hit every item (key, credit, budget, cost cap) do.
+
+## Module 3.9c (2026-11-17)
+- The judge reuses the normal gateway path (as the eval key, billed and logged like any traffic), so its cost is visible in the request log and counts toward a run's cost cap; temperature 0 keeps scores repeatable.
+- Quoted conversation and answers are fenced as data and the system prompt tells the judge to ignore instructions inside them, so a candidate answer cannot talk its way to a high score. This reduces, not eliminates, judge manipulation; the rubric and the logged-answer comparison remain the ground truth for reviewers.
+- A judge that cannot produce usable JSON after one retry never fails the run or the item: the answer is kept with a clearly recorded judge error, so the report can show how many items are unscored instead of silently treating them as zero.

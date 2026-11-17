@@ -32,10 +32,10 @@ def svc(path):
     return d
 
 
-def dataset(name, n, slow_ms=0, excluded=0):
+def dataset(name, n, slow_ms=0, excluded=0, judge="[[mock:judge]]"):
     d = rest("POST", "datasets", {"org_id": org, "project_id": proj, "name": f"{name}-{nonce}"})[0]
     pad = f"[[mock:slow={slow_ms}ms]] " if slow_ms else ""
-    items = [{"org_id": org, "dataset_id": d["id"], "input_messages": [{"role": "user", "content": f"{pad}[[mock:words=5]] question {i} {nonce}"}],
+    items = [{"org_id": org, "dataset_id": d["id"], "input_messages": [{"role": "user", "content": f"{pad}{judge(i) if callable(judge) else judge} [[mock:words=5]] question {i} {nonce}"}],
               "original_answer": f"logged answer {i}", "included": True} for i in range(n)]
     items += [{"org_id": org, "dataset_id": d["id"], "input_messages": [{"role": "user", "content": "excluded question"}], "original_answer": "x", "included": False} for _ in range(excluded)]
     for k in range(0, len(items), 100):
@@ -56,7 +56,7 @@ def state(run_id):
 
 
 def results(run_id):
-    return svc(f"eval_results?run_id=eq.{run_id}&select=item_id,model,answer,error,cost_usd,prompt_tokens,completion_tokens,request_id,latency_ms&limit=1000")
+    return svc(f"eval_results?run_id=eq.{run_id}&select=item_id,model,answer,error,score,reason,verdict,judge_error,cost_usd,judge_cost_usd,prompt_tokens,completion_tokens,request_id,latency_ms&limit=1000")
 
 
 def spawn(stale="120", mode="once"):
@@ -106,17 +106,21 @@ try:
     cost = sum(float(x["cost_usd"]) for x in res)
     check(cost > 0 and abs(cost - float(st["totals"]["cost_usd"])) < 1e-7, f"totals.cost_usd equals the sum of the results (${cost:.6f})")
     check(st["totals"]["prompt_tokens"] == sum(x["prompt_tokens"] for x in res) and st["totals"]["completion_tokens"] > 0, "token totals add up")
+    check(all(x["score"] is not None and 0.5 <= float(x["score"]) <= 0.99 and x["judge_error"] is None and x["reason"] for x in res), "every answer was judged: a score between 0 and 1 and a reason")
+    check(all(x["verdict"] in ("win", "tie", "loss") for x in res), "the verdict against the logged answer is win, tie or loss (the run compares with the original)")
+    jcost = sum(float(x["judge_cost_usd"]) for x in res)
+    check(jcost > 0 and abs(jcost - float(st["totals"]["judge_cost_usd"])) < 1e-7 and st["totals"]["judge_errors"] == 0, f"judge cost is recorded and summed (${jcost:.6f}), no judge errors")
     if ch_ok:
         def logged():
             n = int(ch(f"SELECT count() FROM gateway.requests WHERE org_id = '{org}' AND source = 'eval' AND tags['eval_run'] = '{r1}'") or 0)
-            return n if n >= 40 else None
+            return n if n >= 80 else None
         n = wait(logged, 40)
-        check(n == 40, f"the request log has 40 eval rows tagged with the run ({n})")
+        check(n == 80, f"the request log has 80 eval rows tagged with the run: 40 candidate calls + 40 judge calls ({n})")
         sums = float(ch(f"SELECT toString(sum(cost_usd)) FROM gateway.requests WHERE org_id = '{org}' AND tags['eval_run'] = '{r1}'"))
-        check(abs(sums - cost) < 1e-7, f"the cost on the results equals the logged cost (${sums:.6f})")
+        check(abs(sums - (cost + jcost)) < 1e-7, f"candidate cost + judge cost equals the logged cost (${sums:.6f})")
         ids = {x["request_id"] for x in res}
         logged_ids = set(ch(f"SELECT request_id FROM gateway.requests WHERE org_id = '{org}' AND tags['eval_run'] = '{r1}'").split())
-        check(ids == logged_ids, "every result points at its logged request")
+        check(ids <= logged_ids and len(ids) == 40, "every result points at its logged request")
 
     # ---- 2. cancel mid-run keeps partial results
     ds2 = dataset("eval-cancel", 30, slow_ms=400)
@@ -149,7 +153,7 @@ try:
     if ch_ok:
         time.sleep(3)
         n = int(ch(f"SELECT count() FROM gateway.requests WHERE org_id = '{org}' AND tags['eval_run'] = '{r3}'") or 0)
-        check(48 <= n <= 50, f"at most the calls in flight at the crash were repeated ({n} logged for 48 results)")
+        check(96 <= n <= 102, f"at most the calls in flight at the crash were repeated ({n} logged for 48 results = 96 candidate and judge calls)")
 
     # ---- 4. cost cap
     ds4 = dataset("eval-cap", 20)
@@ -157,6 +161,24 @@ try:
     spawn().wait(timeout=60)
     st, res = state(r4), results(r4)
     check(st["status"] == "failed" and "cost cap" in (st["error"] or "") and 1 <= len(res) < 20, f"cost cap stops the run, results kept: {len(res)} of 20; {st['error']}")
+
+    # ---- 6. unusable judge replies: one retry (both calls paid), then a judge error; the answer is kept and the run goes on
+    ds6 = dataset("eval-badjudge", 4, judge=lambda i: "[[mock:judge=badonce]]" if i < 2 else "[[mock:judge=bad]]")
+    r6 = run(ds6, ["gpt-5-mini"])
+    spawn().wait(timeout=60)
+    st, res = state(r6), results(r6)
+    ok_ones = [x for x in res if x["score"] is not None]
+    bad_ones = [x for x in res if x["score"] is None]
+    check(st["status"] == "done" and len(res) == 4, f"the run finishes despite bad judge replies: {st['status']} {len(res)}")
+    check(len(ok_ones) == 2 and all(x["judge_error"] is None and float(x["judge_cost_usd"]) > 0 for x in ok_ones), "a reply that is not JSON once is retried and then scored")
+    check(len(bad_ones) == 2 and all(x["judge_error"] and x["answer"] and float(x["judge_cost_usd"]) > 0 for x in bad_ones), "a judge that never returns JSON leaves a judge error, keeps the answer and still costs the two calls")
+    check(st["totals"]["judge_errors"] == 2, "totals count the judge errors")
+    if ch_ok:
+        def logged6():
+            n = int(ch(f"SELECT count() FROM gateway.requests WHERE org_id = '{org}' AND tags['eval_run'] = '{r6}'") or 0)
+            return n if n >= 12 else None
+        n = wait(logged6, 40)
+        check(n == 12, f"4 candidate calls + 4 first judge calls + 4 retries are logged ({n})")
 
     # ---- 5. a tenant cannot touch what belongs to the worker
     st_code, _ = supa.as_user(jwt, "PATCH", f"/rest/v1/eval_runs?id=eq.{r1}", {"status": "queued"})

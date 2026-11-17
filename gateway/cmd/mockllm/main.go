@@ -12,11 +12,21 @@
 //	[[mock:streamerr=N]]                                  -> stream: after N content chunks send an error event
 //	[[mock:drop=N]]                                       -> stream: after N content chunks cut the connection
 //
+// Judge requests (module 3.9c): a user message that STARTS with "### EVALUATION REQUEST" and contains a judge directive is answered
+// with the JSON an evaluation judge returns, so evaluations are testable without a real judge. The directive normally sits in the
+// dataset item's text (the judge prompt quotes the conversation). A candidate call that merely contains the directive is NOT a judge request.
+//
+//	[[mock:judge]]            -> a repeatable score between 0.50 and 0.99 (from the request text); verdict if the prompt asks for one
+//	[[mock:judge=0.75]]       -> that score
+//	[[mock:judge=bad]]        -> a reply that is not JSON, every time
+//	[[mock:judge=badonce]]    -> not JSON the first time; valid JSON when the prompt carries the retry marker "REPLY WITH JSON ONLY"
+//
 // GET /_stats shows how many streams started / completed / were cancelled by the client.
 package main
 
 import (
 	"encoding/json"
+	"hash/fnv"
 	"fmt"
 	"log"
 	"net/http"
@@ -51,6 +61,54 @@ func lastUserText(msgs []map[string]any) string {
 		}
 	}
 	return ""
+}
+
+// judgeReply answers an evaluation-judge request (see the header comment); ok is false for every other request.
+func judgeReply(text string) (string, bool) {
+	t := strings.TrimSpace(text)
+	if !strings.HasPrefix(t, "### EVALUATION REQUEST") {
+		return "", false
+	}
+	mode, found := "", false
+	for _, m := range directive.FindAllStringSubmatch(t, -1) {
+		if m[1] == "judge" || strings.HasPrefix(m[1], "judge=") {
+			mode, found = strings.TrimPrefix(strings.TrimPrefix(m[1], "judge"), "="), true
+			break
+		}
+	}
+	if !found {
+		return "", false
+	}
+	switch mode {
+	case "bad":
+		return "I think the answer is pretty good overall, maybe a seven out of ten.", true
+	case "badonce":
+		if !strings.Contains(t, "REPLY WITH JSON ONLY") {
+			return "Sure! Here is my assessment: the answer looks fine.", true
+		}
+		mode = ""
+	}
+	score := 0.0
+	if f, err := strconv.ParseFloat(mode, 64); err == nil && f >= 0 && f <= 1 {
+		score = f
+	} else {
+		h := fnv.New32a()
+		h.Write([]byte(strings.ReplaceAll(t, "REPLY WITH JSON ONLY", "")))
+		score = 0.5 + float64(h.Sum32()%50)/100
+	}
+	out := map[string]any{"score": score, "reason": "mock judge"}
+	if strings.Contains(t, `"verdict"`) {
+		switch {
+		case score > 0.8:
+			out["verdict"] = "win"
+		case score >= 0.6:
+			out["verdict"] = "tie"
+		default:
+			out["verdict"] = "loss"
+		}
+	}
+	b, _ := json.Marshal(out)
+	return string(b), true
 }
 
 func tail(s string, n int) string {
@@ -193,6 +251,9 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 			ws[i] = "w" + strconv.Itoa(i+1)
 		}
 		reply = strings.Join(ws, " ")
+	}
+	if j, ok := judgeReply(text); ok {
+		reply = j
 	}
 	prompt := 0
 	for _, m := range req.Messages {

@@ -22,6 +22,8 @@ type HTTPGateway struct {
 	// Retries is how many times a transient failure (429, 5xx, network) is retried (default 2), with Backoff growing from 1 s.
 	Retries int
 	Backoff time.Duration
+	// Temperature, when set, is sent with every request (the judge uses 0 so the same answer gets the same score).
+	Temperature *float64
 }
 
 func (g *HTTPGateway) Chat(ctx context.Context, secret, runID, model string, messages json.RawMessage, maxTokens int) Reply {
@@ -51,7 +53,11 @@ func (g *HTTPGateway) Chat(ctx context.Context, secret, runID, model string, mes
 }
 
 func (g *HTTPGateway) once(ctx context.Context, secret, runID, model string, messages json.RawMessage, maxTokens int) Reply {
-	body, _ := json.Marshal(map[string]any{"model": model, "messages": messages, "max_tokens": maxTokens})
+	payload := map[string]any{"model": model, "messages": messages, "max_tokens": maxTokens}
+	if g.Temperature != nil {
+		payload["temperature"] = *g.Temperature
+	}
+	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(g.BaseURL, "/")+"/v1/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		return Reply{Err: err.Error()}
