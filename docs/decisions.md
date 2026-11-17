@@ -390,3 +390,9 @@
 - Template messages come before the caller's messages, so a stored system prompt cannot be pushed out by conversation history, and callers can still add turns.
 - The log stores the prompt's UUID rather than the slug: slugs are unique per project, ids are unique everywhere and survive any future rename feature.
 - Label lookups are cached for a short time (30 s default) rather than invalidated on change: simpler, no pub/sub, and "within one refresh" is the promised behaviour. Immutable versions are cached longer.
+
+## Module 3.7c (2026-11-17)
+- A new prompt's first version is labelled production automatically, so "create, then call it" works without a second step. Later versions are NOT live until a label is moved (saving never changes live traffic).
+- Promote and rollback are the same action (move a label); the button wording just says which it is. Anyone who can change keys (owner, admin, developer) can move labels, matching who can write prompts.
+- Test in Playground runs the real gateway path with a stored-prompt reference rather than rendering in the dashboard, so it tests exactly what an app gets, including caching of labels.
+- Deleting a prompt is allowed (cascades versions and labels) behind a confirmation; deleting a single version is not possible (immutable).

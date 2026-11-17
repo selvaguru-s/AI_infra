@@ -11,12 +11,13 @@ import { TextAreaInput, TextInput, Tone } from "@/components/form";
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { PromptTest, type StoredPrompt } from "@/components/prompt-test";
 import { CompareView } from "@/components/compare-view";
 import { runPlayground, type PlaygroundResult } from "@/app/(app)/actions";
 
 export type ModelOption = { public_name: string; display_name: string; family: string };
 
-export function PlaygroundView({ orgId, project, models, initialModel }: { orgId: string; project: { id: string; name: string } | null; models: ModelOption[]; initialModel?: string }) {
+export function PlaygroundView({ orgId, project, models, initialModel, storedPrompt }: { orgId: string; project: { id: string; name: string } | null; models: ModelOption[]; initialModel?: string; storedPrompt?: StoredPrompt | null }) {
   const [model, setModel] = useState(models.some((m) => m.public_name === initialModel) ? initialModel! : models[0]?.public_name ?? "");
   const [system, setSystem] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -33,6 +34,8 @@ export function PlaygroundView({ orgId, project, models, initialModel }: { orgId
       </div>
     );
   }
+
+  if (storedPrompt) return <PromptTest orgId={orgId} projectId={project.id} prompt={storedPrompt} />;
 
   const run = () => start(async () => { setResult(null); setResult(await runPlayground(orgId, project.id, model, system, prompt, Number(maxTokens))); });
 

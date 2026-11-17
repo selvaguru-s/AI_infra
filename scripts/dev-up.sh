@@ -17,7 +17,7 @@ MOCK_ADDR=:9001 /tmp/gw-dev/mockllm >/tmp/gw-dev/mock.log 2>&1 & echo $! >/tmp/g
 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9001 \
  GOOGLE_API_KEY=mock GOOGLE_BASE_URL=http://127.0.0.1:9001 DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
  AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 \
- SEMANTIC_CACHE_TIMEOUT_MS=${SEMANTIC_CACHE_TIMEOUT_MS:-2000} CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=${BILLING_DUMMY_SECRET:-dev-dummy-secret} DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 /tmp/gw-dev/gateway >/tmp/gw-dev/gateway.log 2>&1 & echo $! >>/tmp/gw-dev/pids
+ SEMANTIC_CACHE_TIMEOUT_MS=${SEMANTIC_CACHE_TIMEOUT_MS:-2000} CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=${BILLING_DUMMY_SECRET:-dev-dummy-secret} DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 PROMPT_LABEL_TTL_SECONDS=${PROMPT_LABEL_TTL_SECONDS:-3} /tmp/gw-dev/gateway >/tmp/gw-dev/gateway.log 2>&1 & echo $! >>/tmp/gw-dev/pids
 /tmp/gw-dev/logworker >/tmp/gw-dev/logworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids
 # ClickHouse request log (module 2.1): started if the binary exists; its own worker (own consumer group) writes there
 if [ -x infra/clickhouse/clickhouse ]; then

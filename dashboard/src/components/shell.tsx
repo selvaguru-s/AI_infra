@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTransition } from "react";
-import { BarChart3, Bell, PiggyBank, Bot, Boxes, Split, CreditCard, FlaskConical, FolderKanban, Home, KeyRound, LogOut, Menu, PanelLeft, Plug, ScrollText, Settings, Users, X, type LucideIcon } from "lucide-react";
+import { BarChart3, Bell, PiggyBank, FileText, Bot, Boxes, Split, CreditCard, FlaskConical, FolderKanban, Home, KeyRound, LogOut, Menu, PanelLeft, Plug, ScrollText, Settings, Users, X, type LucideIcon } from "lucide-react";
 import { navSections, ROLE_LABEL, type Role } from "@/lib/roles";
 import { PAGE_HELP } from "@/lib/help";
 import { signOut, switchOrg, switchProject } from "@/app/(app)/actions";
@@ -31,7 +31,7 @@ type Props = {
 };
 
 const ICON: Record<string, LucideIcon> = {
-  "/": Home, "/projects": FolderKanban, "/keys": KeyRound, "/playground": FlaskConical, "/credentials": Plug, "/models": Boxes, "/agents": Bot, "/rules": Split, "/savings": PiggyBank,
+  "/": Home, "/projects": FolderKanban, "/keys": KeyRound, "/playground": FlaskConical, "/credentials": Plug, "/models": Boxes, "/agents": Bot, "/rules": Split, "/savings": PiggyBank, "/prompts": FileText,
   "/usage": BarChart3, "/logs": ScrollText, "/alerts": Bell, "/billing": CreditCard, "/members": Users, "/settings": Settings,
 };
 

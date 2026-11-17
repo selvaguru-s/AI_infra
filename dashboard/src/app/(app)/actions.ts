@@ -625,7 +625,7 @@ export async function grantCredit(orgId: string, usd: number, note: string): Pro
 // ---------------------------------------------------------------- playground
 
 export type PlaygroundResult =
-  | { ok: true; text: string; model: string; provider: string; cache: string; promptTokens: number; completionTokens: number; ms: number; traceId: string; requestId: string }
+  | { ok: true; text: string; model: string; provider: string; cache: string; promptTokens: number; completionTokens: number; ms: number; traceId: string; requestId: string; promptVersion: string }
   | { ok: false; error: string };
 
 type PlaygroundCheck = { ok: true; tokens: number; token: string } | { ok: false; error: string };
@@ -655,14 +655,13 @@ async function playgroundKey(token: string, orgId: string, projectId: string): P
   }
 }
 
-async function chatOnce(secret: string, model: string, system: string, prompt: string, tokens: number): Promise<PlaygroundResult> {
+async function chatRaw(secret: string, model: string, payload: Record<string, unknown>): Promise<PlaygroundResult> {
   try {
-    const messages = [...(system.trim() ? [{ role: "system", content: system.trim() }] : []), { role: "user", content: prompt }];
     const t0 = Date.now();
     const res = await fetch(`${GATEWAY_URL}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
-      body: JSON.stringify({ model, messages, max_tokens: tokens }),
+      body: JSON.stringify(payload),
       cache: "no-store",
       signal: AbortSignal.timeout(60_000),
     });
@@ -680,10 +679,31 @@ async function chatOnce(secret: string, model: string, system: string, prompt: s
       ms,
       traceId: res.headers.get("x-gateway-trace-id") ?? "",
       requestId: res.headers.get("x-request-id") ?? "",
+      promptVersion: res.headers.get("x-gateway-prompt-version") ?? "",
     };
   } catch {
     return { ok: false, error: "The gateway did not answer in time. Is it running?" };
   }
+}
+
+function chatOnce(secret: string, model: string, system: string, prompt: string, tokens: number): Promise<PlaygroundResult> {
+  const messages = [...(system.trim() ? [{ role: "system", content: system.trim() }] : []), { role: "user", content: prompt }];
+  return chatRaw(secret, model, { model, messages, max_tokens: tokens });
+}
+
+/** Module 3.7c "Test in Playground": sends a STORED prompt through the gateway exactly like an app would (label or version, variables). */
+export async function runStoredPrompt(orgId: string, projectId: string, slug: string, ref: { label?: string; version?: number }, variables: Record<string, string>, maxTokens: number): Promise<PlaygroundResult> {
+  if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(slug)) return { ok: false, error: "Unknown prompt." };
+  if (ref.label !== undefined && !/^[a-z0-9][a-z0-9_-]{0,30}$/.test(ref.label)) return { ok: false, error: "Unknown label." };
+  if (ref.version !== undefined && !(Number.isInteger(ref.version) && ref.version >= 1)) return { ok: false, error: "Unknown version." };
+  if (Object.entries(variables).some(([k, v]) => k.length > 64 || v.length > 20_000)) return { ok: false, error: "A variable is too long for the playground." };
+  const c = await playgroundSetup(orgId, projectId, ["stored-prompt"], "", "-", maxTokens);
+  if (!c.ok) return c;
+  const k = await playgroundKey(c.token, orgId, projectId);
+  if (!k.ok) return k;
+  const prompt: Record<string, unknown> = { id: slug, variables };
+  if (ref.version !== undefined) prompt.version = ref.version; else prompt.label = ref.label ?? "production";
+  return chatRaw(k.secret, slug, { prompt, max_tokens: c.tokens });
 }
 
 /** Sends one prompt through the gateway exactly like an app would (so it is logged, limited and billed the same). */
