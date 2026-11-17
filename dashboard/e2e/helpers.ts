@@ -47,3 +47,8 @@ export async function chExec(sql: string, body?: string) {
 export async function chUp(): Promise<boolean> {
   try { return (await fetch(`${CH}/ping`)).ok; } catch { return false; }
 }
+
+/** PATCH rows through PostgREST with the service key (tests only). */
+export async function patchRow(path: string, body: unknown) {
+  return (await admin(`/rest/v1/${path}`, { method: "PATCH", body: JSON.stringify(body) })).status;
+}
