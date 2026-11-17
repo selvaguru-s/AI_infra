@@ -110,6 +110,28 @@ func (c *ClickHouseMetrics) LatencyP95(ctx context.Context, org, project, model 
 	return v, n, nil
 }
 
+// QualityAverage: one score per (monitor, request) however many times it was written, and only judgements that produced a score.
+func (c *ClickHouseMetrics) QualityAverage(ctx context.Context, org, project, model string, from, to time.Time) (float64, int64, error) {
+	w, p := scope(org, project, model)
+	p["from"], p["to"] = from.UTC().Format("2006-01-02 15:04:05.000"), to.UTC().Format("2006-01-02 15:04:05.000")
+	out, err := c.query(ctx, `SELECT avg(s), count() FROM (SELECT monitor_id, request_id, argMax(score, scored_at) AS s FROM gateway.quality_scores
+WHERE `+w+` AND score IS NOT NULL AND created_at >= parseDateTime64BestEffort({from:String}, 3, 'UTC') AND created_at < parseDateTime64BestEffort({to:String}, 3, 'UTC')
+GROUP BY monitor_id, request_id)`, p)
+	if err != nil {
+		return 0, 0, err
+	}
+	f := strings.Split(out, "\t")
+	if len(f) != 2 {
+		return 0, 0, fmt.Errorf("unexpected answer %q", out)
+	}
+	n, _ := strconv.ParseInt(f[1], 10, 64)
+	v, _ := strconv.ParseFloat(f[0], 64) // "nan" (no rows) parses as NaN
+	if f[0] == "nan" || v != v {
+		v = 0
+	}
+	return v, n, nil
+}
+
 // ProviderStatuses reads the snapshot the status worker published to Redis.
 func (c *ClickHouseMetrics) ProviderStatuses(ctx context.Context) (map[string]ProviderState, error) {
 	if c.RDB == nil {

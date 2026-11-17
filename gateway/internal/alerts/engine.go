@@ -46,7 +46,7 @@ func (e *Engine) log() *slog.Logger {
 	return slog.Default()
 }
 
-var polled = map[string]bool{"spend_anomaly": true, "error_rate": true, "latency": true, "provider_outage": true}
+var polled = map[string]bool{"spend_anomaly": true, "error_rate": true, "latency": true, "provider_outage": true, "quality_drop": true}
 
 // Tick runs one full cycle. It is safe to call often and from several workers: the database allows one open alert per
 // condition and one delivery per (alert, channel, event), and deliveries are claimed before they are sent.

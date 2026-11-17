@@ -437,3 +437,8 @@
 - The daily budget is checked before every judge call and counts failed judge attempts too. In-flight calls can overshoot it by up to the concurrency (4 calls); a hard cap would need a reservation step, which is not worth the complexity for a monitoring budget.
 - A monitor without stored bodies does not fail: it reports a status that names the setting to turn on, so the missing prerequisite is visible instead of silent.
 - Requests the judge cannot read as plain text (images, tool use, very long) are recorded as "not judged" rows so they are not re-read every cycle and the share judged stays honest.
+
+## Module 3.10b (2026-11-17)
+- The quality alert compares two equal windows (the last N days against the N before) rather than a fixed 0.9 floor: it measures change, so it works for any rubric or judge, and it needs a minimum number of scores in BOTH windows so a quiet project never alerts on noise. A quality alert only reports; changing models stays a user decision.
+- Quality is read per (monitor, request) with the newest row winning, so a monitor that re-judges (or a request judged by two monitors) is counted once per monitor and never twice.
+- The chart separates models by colour and line dash, and the table beside it carries every number, so the page does not depend on telling colours apart.

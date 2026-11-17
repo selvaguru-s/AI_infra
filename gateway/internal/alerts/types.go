@@ -90,6 +90,15 @@ type windowParams struct {
 	Model        string  `json:"model"`
 }
 
+// qualityParams: the quality_drop rule (module 3.10b). The average judge score of the last WindowDays days is compared with the
+// average of the WindowDays before that.
+type qualityParams struct {
+	Drop       float64 `json:"drop"`        // fire when the average fell by MORE than this (0.05 = five points of a 0..1 score)
+	WindowDays int     `json:"window_days"` // 1-30
+	MinScores  int64   `json:"min_scores"`  // each window needs at least this many scores, so a quiet project never alerts on noise
+	Model      string  `json:"model"`
+}
+
 // Breach is the outcome of evaluating a polled rule.
 type Breach struct {
 	Key      string // dedupe key: one alert lifecycle per key ("" for single-condition rules, the provider for provider_outage)

@@ -15,6 +15,9 @@ type Metrics interface {
 	ServerErrorRate(ctx context.Context, org, project, model string, since time.Time) (requests, errors int64, err error)
 	// LatencyP95 is the p95 latency in ms of successful requests since `since`, and how many there were.
 	LatencyP95(ctx context.Context, org, project, model string, since time.Time) (p95 float64, requests int64, err error)
+	// QualityAverage is the average judge score (0..1) and how many scores there were, for requests that happened in [from, to).
+	// Each (monitor, request) counts once; failed judgements (no score) are not counted. project/model "" = no filter.
+	QualityAverage(ctx context.Context, org, project, model string, from, to time.Time) (avg float64, scores int64, err error)
 	// ProviderStatuses is the PUBLIC platform status (module 2.7): provider -> operational|degraded|outage.
 	ProviderStatuses(ctx context.Context) (map[string]ProviderState, error)
 }
@@ -41,6 +44,8 @@ func Evaluate(ctx context.Context, m Metrics, r Rule, now time.Time) ([]Breach, 
 		b, err = evalErrorRate(ctx, m, r, now)
 	case "latency":
 		b, err = evalLatency(ctx, m, r, now)
+	case "quality_drop":
+		b, err = evalQualityDrop(ctx, m, r, now)
 	case "provider_outage":
 		return evalProviderOutage(ctx, m, r)
 	default:
@@ -169,4 +174,36 @@ func ratio(a, b float64) float64 {
 		return 0
 	}
 	return a / b
+}
+
+// Quality drop (module 3.10b): the last N days against the N days before them. It stays quiet until BOTH windows have enough scores,
+// and an open alert resolves as soon as the gap closes (or the data thins out). A metrics error never fires or resolves anything.
+func evalQualityDrop(ctx context.Context, m Metrics, r Rule, now time.Time) (Breach, error) {
+	p := qualityParams{Drop: 0.05, WindowDays: 7, MinScores: 30}
+	if err := json.Unmarshal(r.Params, &p); err != nil {
+		return Breach{}, err
+	}
+	w := time.Duration(p.WindowDays) * 24 * time.Hour
+	now = now.UTC()
+	recent, nRecent, err := m.QualityAverage(ctx, r.OrgID, r.ProjectID, p.Model, now.Add(-w), now.Add(time.Second))
+	if err != nil {
+		return Breach{}, err
+	}
+	base, nBase, err := m.QualityAverage(ctx, r.OrgID, r.ProjectID, p.Model, now.Add(-2*w), now.Add(-w))
+	if err != nil {
+		return Breach{}, err
+	}
+	fell := base - recent
+	enough := nRecent >= p.MinScores && nBase >= p.MinScores
+	b := Breach{Active: enough && fell > p.Drop, Severity: "warning",
+		Details: map[string]any{"window_days": p.WindowDays, "recent_avg": round(recent), "recent_scores": nRecent, "baseline_avg": round(base), "baseline_scores": nBase,
+			"drop": round(fell), "threshold_drop": p.Drop, "min_scores": p.MinScores}}
+	if p.Model != "" {
+		b.Details["model"] = p.Model
+	}
+	if enough && round(fell) >= round(2*p.Drop) { // rounded: 0.9 - 0.8 is 0.0999999... in floating point
+		b.Severity = "critical"
+	}
+	b.Title = fmt.Sprintf("Answer quality fell by %.2f: average judge score %.2f over the last %d days vs %.2f the %d days before (%d and %d scores)", fell, recent, p.WindowDays, base, p.WindowDays, nRecent, nBase)
+	return b, nil
 }

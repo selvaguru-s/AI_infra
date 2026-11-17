@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -124,6 +125,9 @@ type fakeMetrics struct {
 	p95reqs                int64
 	err                    error
 	lastProject, lastModel string
+	// quality_drop (3.10b): returns (average, scores) for the window [from, to); nil = no scores
+	quality     func(from, to time.Time) (float64, int64)
+	qualityCall []time.Time // every `from` asked for
 }
 
 func (f *fakeMetrics) SpendInHour(_ context.Context, org, project, model string, hour time.Time) (float64, error) {
@@ -132,6 +136,15 @@ func (f *fakeMetrics) SpendInHour(_ context.Context, org, project, model string,
 }
 func (f *fakeMetrics) ServerErrorRate(context.Context, string, string, string, time.Time) (int64, int64, error) {
 	return f.reqs, f.errs, f.err
+}
+func (f *fakeMetrics) QualityAverage(_ context.Context, org, project, model string, from, to time.Time) (float64, int64, error) {
+	f.lastProject, f.lastModel = project, model
+	f.qualityCall = append(f.qualityCall, from)
+	if f.err != nil || f.quality == nil {
+		return 0, 0, f.err
+	}
+	a, n := f.quality(from, to)
+	return a, n, nil
 }
 func (f *fakeMetrics) ProviderStatuses(context.Context) (map[string]ProviderState, error) {
 	return f.statuses, f.err
@@ -560,5 +573,112 @@ func TestMissingStatusSnapshotNeverFiresOrResolves(t *testing.T) {
 	tick(t, e)
 	if st.count("r") != 1 || st.open("r") != 1 {
 		t.Fatal("when the status service is down we know nothing: keep what is open, open nothing new")
+	}
+}
+
+// ---------------------------------------------------------------- quality drop (module 3.10b)
+
+// recentVsBaseline makes the fake answer for the last 7 days (the window that ends after `now`) and the 7 days before it.
+func recentVsBaseline(now time.Time, window time.Duration, recent *float64, nRecent *int64, base float64, nBase int64) func(from, to time.Time) (float64, int64) {
+	return func(from, to time.Time) (float64, int64) {
+		if to.After(now.Add(-window)) {
+			return *recent, *nRecent
+		}
+		return base, nBase
+	}
+}
+
+func TestQualityDropFiresExactlyOneAlertAndResolves(t *testing.T) {
+	e, st, fm, fs, now := setup(rule("r-q", "quality_drop", `{"drop":0.05,"window_days":7,"min_scores":30}`, "c1"))
+	recent, nRecent := 0.88, int64(120)
+	fm.quality = recentVsBaseline(*now, 7*24*time.Hour, &recent, &nRecent, 0.90, 100)
+	tick(t, e)
+	if st.count("r-q") != 0 || len(fs.sent) != 0 {
+		t.Fatal("a 0.02 dip is below the 0.05 threshold: no alert")
+	}
+	recent = 0.80 // the forced drop: 0.10 lower
+	for i := 0; i < 4; i++ { // the condition persists over many ticks: still exactly one alert and one notification
+		tick(t, e)
+	}
+	if st.count("r-q") != 1 || st.open("r-q") != 1 || len(fs.sent) != 1 || fs.sent[0].event != "fired" {
+		t.Fatalf("the drop fires one alert and notifies once: alerts %d sent %+v", st.count("r-q"), fs.sent)
+	}
+	a := st.alerts[0]
+	if a.Type != "quality_drop" || a.Severity != "critical" || !strings.Contains(a.Title, "fell by 0.10") || !strings.Contains(a.Title, "0.80") || !strings.Contains(a.Title, "0.90") {
+		t.Fatalf("0.10 is twice the threshold (critical) and the title says what happened: %s / %s", a.Severity, a.Title)
+	}
+	var d map[string]any
+	_ = json.Unmarshal(a.Details, &d)
+	if d["recent_avg"] != 0.8 || d["baseline_avg"] != 0.9 || d["recent_scores"] != 120.0 || d["baseline_scores"] != 100.0 || d["window_days"] != 7.0 {
+		t.Fatalf("details: %v", d)
+	}
+	recent = 0.89 // quality recovers
+	tick(t, e)
+	if st.open("r-q") != 0 || st.alerts[0].ResolvedAt == nil || len(fs.sent) != 2 || fs.sent[1].event != "resolved" {
+		t.Fatalf("the alert resolves when the gap closes: %+v", fs.sent)
+	}
+	tick(t, e)
+	if st.count("r-q") != 1 || len(fs.sent) != 2 {
+		t.Fatal("nothing more happens once resolved")
+	}
+	recent = 0.70 // a later, separate drop is a NEW alert
+	tick(t, e)
+	if st.count("r-q") != 2 {
+		t.Fatalf("a later incident opens a new alert: %d", st.count("r-q"))
+	}
+}
+
+func TestQualityDropNeedsEnoughScoresInBothWindows(t *testing.T) {
+	e, st, fm, _, now := setup(rule("r-q", "quality_drop", `{"drop":0.05,"window_days":7,"min_scores":30}`, "c1"))
+	recent, nRecent := 0.5, int64(29) // a huge drop but only 29 recent scores
+	fm.quality = recentVsBaseline(*now, 7*24*time.Hour, &recent, &nRecent, 0.95, 500)
+	tick(t, e)
+	if st.count("r-q") != 0 {
+		t.Fatal("too few recent scores: stay quiet")
+	}
+	nRecent = 300
+	fm.quality = recentVsBaseline(*now, 7*24*time.Hour, &recent, &nRecent, 0.95, 10) // few baseline scores
+	tick(t, e)
+	if st.count("r-q") != 0 {
+		t.Fatal("too few baseline scores: stay quiet")
+	}
+	fm.quality = recentVsBaseline(*now, 7*24*time.Hour, &recent, &nRecent, 0.95, 40)
+	tick(t, e)
+	if st.count("r-q") != 1 {
+		t.Fatal("enough on both sides: it fires")
+	}
+	nRecent = 5 // the data thins out: the alert closes rather than hanging open on noise
+	tick(t, e)
+	if st.open("r-q") != 0 {
+		t.Fatal("it resolves when there is no longer enough data to judge")
+	}
+}
+
+func TestQualityDropUsesTwoWindowsOfTheConfiguredLengthAndScopes(t *testing.T) {
+	r := rule("r-q", "quality_drop", `{"drop":0.05,"window_days":3,"min_scores":1,"model":"gpt-5-mini"}`, "c1")
+	r.ProjectID = "proj-9"
+	e, _, fm, _, now := setup(r)
+	fm.quality = func(from, to time.Time) (float64, int64) { return 0.8, 10 }
+	tick(t, e)
+	if len(fm.qualityCall) != 2 || !fm.qualityCall[0].Equal(now.Add(-3*24*time.Hour)) || !fm.qualityCall[1].Equal(now.Add(-6*24*time.Hour)) {
+		t.Fatalf("the last 3 days, then the 3 days before: %v", fm.qualityCall)
+	}
+	if fm.lastProject != "proj-9" || fm.lastModel != "gpt-5-mini" {
+		t.Fatalf("the rule's project and model scope reach the metric: %q %q", fm.lastProject, fm.lastModel)
+	}
+}
+
+func TestQualityDropMetricErrorsNeverFireOrResolve(t *testing.T) {
+	e, st, fm, _, now := setup(rule("r-q", "quality_drop", `{"drop":0.05,"window_days":7,"min_scores":1}`, "c1"))
+	recent, n := 0.5, int64(100)
+	fm.quality = recentVsBaseline(*now, 7*24*time.Hour, &recent, &n, 0.9, 100)
+	tick(t, e)
+	if st.open("r-q") != 1 {
+		t.Fatal("setup: an open alert")
+	}
+	fm.err = errors.New("clickhouse down")
+	_ = e.Tick(context.Background())
+	if st.open("r-q") != 1 {
+		t.Fatal("a metrics error must not resolve an open alert")
 	}
 }

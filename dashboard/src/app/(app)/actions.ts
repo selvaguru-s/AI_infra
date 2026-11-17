@@ -406,7 +406,7 @@ export async function deleteTagBudget(id: string): Promise<ActionResult> {
 
 export type RuleInput = {
   name: string;
-  type: "budget" | "spend_anomaly" | "error_rate" | "latency" | "provider_outage";
+  type: "budget" | "spend_anomaly" | "error_rate" | "latency" | "provider_outage" | "quality_drop";
   projectId: string; // "" = whole org
   channelIds: string[];
   enabled: boolean;
@@ -420,6 +420,9 @@ export type RuleInput = {
   model: string;
   minStatus: string; // provider_outage: outage | degraded
   provider: string; // provider_outage: optional single provider id
+  qDrop: string; // quality_drop: alert when the average score falls by more than this (0.01-1)
+  qDays: string; // quality_drop: compare the last N days with the N before (1-30)
+  qMin: string; // quality_drop: scores needed in each period
 };
 
 function ruleParams(i: RuleInput): { params: Record<string, unknown> } | { error: string } {
@@ -444,6 +447,7 @@ function ruleParams(i: RuleInput): { params: Record<string, unknown> } | { error
   }
   const fields: [string, string, string, number, number, boolean][] =
     i.type === "spend_anomaly" ? [["multiplier", i.multiplier, "Multiplier", 1.5, 100, false], ["min_hourly_usd", i.minHourlyUsd, "Minimum hourly spend (USD)", 0, 1_000_000, false]]
+    : i.type === "quality_drop" ? [["drop", i.qDrop, "Score drop", 0.01, 1, false], ["window_days", i.qDays, "Days to compare", 1, 30, true], ["min_scores", i.qMin, "Minimum scores", 1, 1_000_000, true]]
     : i.type === "error_rate" ? [["threshold_pct", i.thresholdPct, "Error-rate threshold (%)", 0.1, 100, false], ["window_minutes", i.windowMinutes, "Window (minutes)", 1, 60, true], ["min_requests", i.minRequests, "Minimum requests", 1, 1_000_000, true]]
     : [["p95_ms", i.p95Ms, "p95 latency target (ms)", 1, 600_000, true], ["window_minutes", i.windowMinutes, "Window (minutes)", 1, 60, true], ["min_requests", i.minRequests, "Minimum requests", 1, 1_000_000, true]];
   const params: Record<string, unknown> = { ...extra };

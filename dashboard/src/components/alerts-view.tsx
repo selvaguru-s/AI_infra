@@ -22,7 +22,7 @@ export type AlertRow = { id: string; rule_id: string; type: string; severity: st
 export type RuleRow = { id: string; name: string; type: RuleInput["type"]; params: Record<string, unknown>; channel_ids: string[]; enabled: boolean; project_id: string | null };
 export type ChannelRow = { id: string; type: string; name: string; target: string; secret: string; enabled: boolean };
 
-const TYPES: readonly (readonly [string, string])[] = [["budget", "Budget thresholds"], ["spend_anomaly", "Spend anomaly"], ["error_rate", "Error rate"], ["latency", "Latency p95"], ["provider_outage", "Provider outage"]];
+const TYPES: readonly (readonly [string, string])[] = [["budget", "Budget thresholds"], ["spend_anomaly", "Spend anomaly"], ["error_rate", "Error rate"], ["latency", "Latency p95"], ["provider_outage", "Provider outage"], ["quality_drop", "Quality drop"]];
 const TYPE_NAME = Object.fromEntries(TYPES) as Record<string, string>;
 const SEV: Record<string, "bad" | "warn" | "neutral"> = { critical: "bad", warning: "warn", info: "neutral" };
 
@@ -32,16 +32,18 @@ function summary(r: RuleRow): string {
   if (r.type === "budget") return `at ${(p.thresholds as number[]).join("%, ")}% of a budget`;
   if (r.type === "spend_anomaly") return `hourly spend > ${p.multiplier}x the 7-day average (min $${p.min_hourly_usd}/h)${m}`;
   if (r.type === "provider_outage") return `${p.provider ? p.provider : "any provider"} reaches ${p.min_status ?? "outage"} on the public status page`;
+  if (r.type === "quality_drop") return `average judge score down by more than ${p.drop} (last ${p.window_days} days vs the ${p.window_days} before; at least ${p.min_scores} scores each)${m}`;
   if (r.type === "error_rate") return `server errors > ${p.threshold_pct}% over ${p.window_minutes} min (min ${p.min_requests} requests)${m}`;
   return `p95 latency > ${p.p95_ms} ms over ${p.window_minutes} min (min ${p.min_requests} requests)${m}`;
 }
 
-const empty = (): RuleInput => ({ name: "", type: "error_rate", projectId: "", channelIds: [], enabled: true, thresholds: "50, 80, 100", multiplier: "3", minHourlyUsd: "0.5", thresholdPct: "5", p95Ms: "10000", windowMinutes: "5", minRequests: "20", model: "", minStatus: "outage", provider: "" });
+const empty = (): RuleInput => ({ name: "", type: "error_rate", projectId: "", channelIds: [], enabled: true, thresholds: "50, 80, 100", multiplier: "3", minHourlyUsd: "0.5", thresholdPct: "5", p95Ms: "10000", windowMinutes: "5", minRequests: "20", model: "", minStatus: "outage", provider: "", qDrop: "0.05", qDays: "7", qMin: "30" });
 const fromRule = (r: RuleRow): RuleInput => {
   const p = r.params as Record<string, number | number[] | string>;
   return { ...empty(), name: r.name, type: r.type, projectId: r.project_id ?? "", channelIds: r.channel_ids, enabled: r.enabled, model: String(p.model ?? ""), minStatus: String(p.min_status ?? "outage"), provider: String(p.provider ?? ""),
     thresholds: Array.isArray(p.thresholds) ? p.thresholds.join(", ") : "50, 80, 100", multiplier: String(p.multiplier ?? 3), minHourlyUsd: String(p.min_hourly_usd ?? 0.5),
-    thresholdPct: String(p.threshold_pct ?? 5), p95Ms: String(p.p95_ms ?? 10000), windowMinutes: String(p.window_minutes ?? 5), minRequests: String(p.min_requests ?? 20) };
+    thresholdPct: String(p.threshold_pct ?? 5), p95Ms: String(p.p95_ms ?? 10000), windowMinutes: String(p.window_minutes ?? 5), minRequests: String(p.min_requests ?? 20),
+    qDrop: String(p.drop ?? 0.05), qDays: String(p.window_days ?? 7), qMin: String(p.min_scores ?? 30) };
 };
 
 function Field({ label, value, onChange, placeholder, className }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) {
@@ -246,6 +248,7 @@ export function AlertsView({ orgId, alerts, rules, channels, projects, canManage
             {ruleDlg.input.type === "spend_anomaly" && (<><Field label="Fire above this multiple of the usual hourly spend" value={ruleDlg.input.multiplier} onChange={(v) => set({ multiplier: v })} /><Field label="Ignore hourly spend below (USD)" value={ruleDlg.input.minHourlyUsd} onChange={(v) => set({ minHourlyUsd: v })} /></>)}
             {ruleDlg.input.type === "error_rate" && (<><Field label="Server-error rate above (%)" value={ruleDlg.input.thresholdPct} onChange={(v) => set({ thresholdPct: v })} /><Field label="Over the last (minutes)" value={ruleDlg.input.windowMinutes} onChange={(v) => set({ windowMinutes: v })} /><Field label="Only with at least this many requests" value={ruleDlg.input.minRequests} onChange={(v) => set({ minRequests: v })} /></>)}
             {ruleDlg.input.type === "latency" && (<><Field label="p95 latency above (ms)" value={ruleDlg.input.p95Ms} onChange={(v) => set({ p95Ms: v })} /><Field label="Over the last (minutes)" value={ruleDlg.input.windowMinutes} onChange={(v) => set({ windowMinutes: v })} /><Field label="Only with at least this many requests" value={ruleDlg.input.minRequests} onChange={(v) => set({ minRequests: v })} /></>)}
+            {ruleDlg.input.type === "quality_drop" && (<><Field label="Alert when the average score falls by more than (0 to 1)" value={ruleDlg.input.qDrop} onChange={(v) => set({ qDrop: v })} /><Field label="Compare the last (days) with the days before" value={ruleDlg.input.qDays} onChange={(v) => set({ qDays: v })} /><Field label="Only with at least this many scores in each period" value={ruleDlg.input.qMin} onChange={(v) => set({ qMin: v })} /></>)}
             {ruleDlg.input.type === "provider_outage" && (
               <>
                 <SimpleSelect label="Alert when" value={ruleDlg.input.minStatus} onChange={(v) => set({ minStatus: v })} items={[["outage", "A provider is in outage"], ["degraded", "A provider is degraded or in outage"]]} />

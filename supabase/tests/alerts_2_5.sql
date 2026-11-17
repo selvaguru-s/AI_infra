@@ -48,6 +48,13 @@ select id as ch1 from public.alert_channels where name = 'ops hook' \gset
 insert into public.alert_rules (org_id, name, type, params, created_by) values (:'org', 'openai down', 'provider_outage', '{"min_status":"degraded","provider":"openai"}', '00000000-0000-0000-0000-0000000000e1');
 select pg_temp.denied(format($f$insert into public.alert_rules (org_id, name, type, params, created_by) values (%L, 'x', 'provider_outage', '{"min_status":"meh"}', '00000000-0000-0000-0000-0000000000e1')$f$, :'org'), 'provider_outage min_status must be outage or degraded', '22023');
 select pg_temp.denied(format($f$insert into public.alert_rules (org_id, name, type, params, created_by) values (%L, 'x', 'provider_outage', '{"provider":"Bad Name!"}', '00000000-0000-0000-0000-0000000000e1')$f$, :'org'), 'provider id is validated', '22023');
+insert into public.alert_rules (org_id, name, type, params, created_by) values (:'org', 'quality fell', 'quality_drop', '{"drop":0.05,"window_days":7,"min_scores":30,"model":"gpt-5-mini"}', '00000000-0000-0000-0000-0000000000e1');
+select pg_temp.check((select count(*) from public.alert_rules where org_id = :'org' and type = 'quality_drop') = 1, 'a quality_drop rule can be created (Module 3.10b)');
+delete from public.alert_rules where org_id = :'org' and type = 'quality_drop'; -- keep the later row counts as they were
+select pg_temp.denied(format($f$insert into public.alert_rules (org_id, name, type, params, created_by) values (%L, 'x', 'quality_drop', '{"drop":0,"window_days":7,"min_scores":30}', '00000000-0000-0000-0000-0000000000e1')$f$, :'org'), 'quality_drop: the drop must be between 0.01 and 1', '22023');
+select pg_temp.denied(format($f$insert into public.alert_rules (org_id, name, type, params, created_by) values (%L, 'x', 'quality_drop', '{"drop":0.05,"window_days":60,"min_scores":30}', '00000000-0000-0000-0000-0000000000e1')$f$, :'org'), 'quality_drop: the window is 1 to 30 days', '22023');
+select pg_temp.denied(format($f$insert into public.alert_rules (org_id, name, type, params, created_by) values (%L, 'x', 'quality_drop', '{"drop":0.05,"window_days":7}', '00000000-0000-0000-0000-0000000000e1')$f$, :'org'), 'quality_drop: min_scores is required', '22023');
+select pg_temp.denied(format($f$insert into public.alert_rules (org_id, name, type, params, created_by) values (%L, 'x', 'quality_drop', '{"drop":0.05,"window_days":7,"min_scores":30,"model":"Bad Model!"}', '00000000-0000-0000-0000-0000000000e1')$f$, :'org'), 'quality_drop: the model name is validated', '22023');
 delete from public.alert_rules where name = 'openai down';
 
 -- rules: validation
