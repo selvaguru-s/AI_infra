@@ -442,3 +442,9 @@
 - The quality alert compares two equal windows (the last N days against the N before) rather than a fixed 0.9 floor: it measures change, so it works for any rubric or judge, and it needs a minimum number of scores in BOTH windows so a quiet project never alerts on noise. A quality alert only reports; changing models stays a user decision.
 - Quality is read per (monitor, request) with the newest row winning, so a monitor that re-judges (or a request judged by two monitors) is counted once per monitor and never twice.
 - The chart separates models by colour and line dash, and the table beside it carries every number, so the page does not depend on telling colours apart.
+
+## Module 3.11a (2026-11-17)
+- Rules before embeddings: tools, images and a JSON response format say what a request is for exactly, for free. Embeddings only decide the rest.
+- A wrong label is worse than no label for routing, so the similarity threshold favours abstaining (`other`) over guessing; precision among labelled prompts, not just overall accuracy, is the number to watch.
+- The accuracy on the mock embedder is recorded in docs/usecase-classifier.md with the explicit statement that it is not the production number; it must be re-measured with a real embedder.
+- The classifier never fails or delays a request: no embedder or a provider error gives an empty label, and the module is built to run after the response (3.11b).

@@ -1,0 +1,112 @@
+{
+ "labels": {
+  "classification": [
+   "Classify this message as complaint, praise, or question: The delivery was fast and the packaging was perfect.",
+   "Which label fits this ticket best: bug, feature request, or billing? The invoice shows the wrong amount.",
+   "Is this headline about finance, health, or sports? Central bank raises rates again.",
+   "Decide if the following comment is offensive or acceptable.",
+   "Categorize this transaction description: Starbucks 5.40 into a spending category.",
+   "Determine whether the customer is happy, neutral, or upset from the chat below.",
+   "Assign one of the priority levels p1, p2 or p3 to this incident.",
+   "What type of document is this: receipt, bank statement, or passport?",
+   "Label each tweet below as positive, negative or neutral.",
+   "Choose the best topic tag for this question about Kubernetes networking."
+  ],
+  "extraction": [
+   "Extract the customer name, order number and delivery date from the email below.",
+   "List all the people and organizations mentioned in this paragraph.",
+   "From this text, pull out each product with its price and return JSON.",
+   "Extract the phone numbers and email addresses from the signature block.",
+   "Get the start date, end date and location from this event announcement.",
+   "Extract all the requirements listed in this job description as a JSON array.",
+   "Find the total, tax and currency on this receipt text.",
+   "Pull every date and the event attached to it from the timeline text.",
+   "Extract the main entities, such as people, places and dates, from the news paragraph.",
+   "Convert this free text address into structured fields: street, city, postcode."
+  ],
+  "summarization": [
+   "Give me a quick summary of this long article about renewable energy.",
+   "Summarize the discussion in this email thread in a few bullet points.",
+   "Write a short abstract of the following study.",
+   "Please condense the meeting notes below into key decisions.",
+   "Provide a brief overview of this chapter for revision.",
+   "Summarize what the customer asked and what the agent answered.",
+   "Create a three sentence summary of the product launch announcement.",
+   "What is the gist of this long document? Keep it short.",
+   "Summarize the main findings of the report in plain terms.",
+   "Write a recap of this webinar transcript."
+  ],
+  "translation": [
+   "Translate the following paragraph from English into Portuguese.",
+   "How would you say 'I would like a table for two' in Italian?",
+   "Please translate this sentence into Korean.",
+   "Translate the welcome email into Dutch.",
+   "Translate this message from Spanish to English.",
+   "Give me the German translation of the button labels below.",
+   "Translate the following product title into Japanese.",
+   "Translate this note into Hindi for our customers.",
+   "Translate the paragraph into French and keep the same tone.",
+   "Translate these three sentences into Russian."
+  ],
+  "code": [
+   "Write a JavaScript function that removes duplicates from an array.",
+   "Why does my Python script raise a KeyError? Here is the code.",
+   "Write a SQL query that counts orders per customer per month.",
+   "Implement quicksort in C++.",
+   "Create a Go function that validates an email address.",
+   "Explain this TypeScript code and suggest improvements.",
+   "Write a shell command to find the largest files in a directory.",
+   "Fix this broken CSS layout code.",
+   "Write a Python script to parse a CSV file and print the average of a column.",
+   "Add pagination to this Express route handler."
+  ],
+  "qa": [
+   "What is the tallest mountain in the world?",
+   "How do I update my billing address?",
+   "Who painted the Mona Lisa?",
+   "What is the difference between weather and climate?",
+   "Is there a student discount for the basic plan?",
+   "How far is the moon from Earth?",
+   "What documents do I need to open an account?",
+   "When does the store close on Sundays?",
+   "What is the chemical symbol for gold?",
+   "How can I contact customer support?"
+  ],
+  "reasoning": [
+   "If three workers build a wall in 12 days, how long do six workers need? Explain.",
+   "Solve for y: 2y - 9 = 15. Show each step.",
+   "There are 8 balls and one is heavier; how can you find it with only two weighings? Reason it out.",
+   "What is 35 percent of 480, then subtract 20? Walk me through it.",
+   "Explain step by step why the sum of the angles in a triangle is 180 degrees.",
+   "Compare the two loan offers numerically and reason about which is cheaper overall.",
+   "A snail climbs 3 meters a day and slips 2 each night in a 10 meter well. How many days? Think it through.",
+   "What is the probability of drawing two aces in a row from a deck without replacement? Show the work.",
+   "Analyze whether this conclusion follows logically from the premises.",
+   "Work out how many handshakes occur if 12 people each shake hands once with everyone."
+  ],
+  "creative": [
+   "Write a short poem about a lonely lighthouse.",
+   "Brainstorm five fun names for a pet grooming business.",
+   "Write a story about a child who finds a talking umbrella.",
+   "Come up with a clever tagline for a bicycle brand.",
+   "Write a humorous speech for a retirement party.",
+   "Write song lyrics about summer road trips.",
+   "Create a quirky villain for a children's book.",
+   "Write the first scene of a ghost story set in a library.",
+   "Suggest imaginative ideas for a community festival.",
+   "Write a limerick about a forgetful professor."
+  ],
+  "rewriting": [
+   "Rewrite this paragraph so it sounds more confident.",
+   "Improve this sentence: me and him goes to store yesterday.",
+   "Rephrase my message to make it less blunt.",
+   "Edit this announcement for clarity and tone.",
+   "Make this explanation easier for beginners to understand.",
+   "Proofread the email below and fix mistakes.",
+   "Rewrite this text in a more formal register.",
+   "Shorten this paragraph without losing the meaning.",
+   "Reword the following instructions to be more polite.",
+   "Turn this rough draft into polished prose."
+  ]
+ }
+}

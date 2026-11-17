@@ -58,6 +58,10 @@ type Embedder struct {
 	Calls, CacheHits, Skips atomic.Int64 // provider calls made, texts served from cache, Embed calls that gave up
 }
 
+// Fingerprint names the embedding model and size, so anything derived from its vectors (such as the use-case centroids) is never
+// reused with another model.
+func (e *Embedder) Fingerprint() string { return e.model() + ":" + strconv.Itoa(e.dims()) }
+
 func (e *Embedder) model() string { return or(e.Model, DefaultModel) }
 func (e *Embedder) dims() int     { return orInt(e.Dimensions, DefaultDimensions) }
 func (e *Embedder) budget() time.Duration {
