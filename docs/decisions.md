@@ -466,3 +466,9 @@
 - The saving in dollars scales what was actually spent by the list-price ratio, rather than comparing actual spend with a list-price projection, because cache and prompt-cache discounts already lower the real bill.
 - Options need no tenant data on the candidate (the baseline stands in) but are labelled as estimates; only the current model needs the 30 samples (D8), since that is the claim "your current quality is X".
 
+## Module 3.13a (2026-11-18)
+- Q is scaled 0..1 across the candidates that survive the floor, like C and L (user's choice among three options). With the spec's raw Q, the 90% floor keeps every quality gap under 0.1 while the most expensive, slowest model takes the full 0..1 penalty, so the quality goal (wq .85, wc .10, wl .05) could not pick it unless its lead was about 0.14. The spec's @code-reviewer example ("highest-quality coding model under the price cap") failed for exactly that reason. Rejected: the literal formula (documented limitation) and a special case that picks the highest Q for the quality goal. Consequence to keep in mind: scaled scores are relative to the candidate set, so a single outlier price or quality changes how the others compare.
+- The quality floor is computed from the best candidate that passed the hard filters (price cap, policy, capabilities), not from the best model in the catalog; a cap must not make every remaining model look bad. Difficulty 4-5 uses 95% (the spec says only "higher").
+- A model without a quality score is dropped with a reason instead of being guessed at; unknown latency and unknown context size are not penalised by the filters (unknown latency counts as the median in scoring).
+- The engine is pure and returns every drop reason and score so the same result serves the router, the "Why this model?" tester and `routing_decisions`.
+
