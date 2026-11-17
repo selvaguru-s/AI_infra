@@ -1,0 +1,94 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Shuffle } from "lucide-react";
+import { Dialog } from "@/components/dialog";
+import { EmptyState } from "@/components/empty-state";
+import { SimpleSelect, TableFrame, Tone } from "@/components/form";
+import { PageHeader } from "@/components/page-header";
+import { RoutingDetail } from "@/components/routing-detail";
+import { StatCard } from "@/components/stat-card";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { failedOver, summarize, type RoutingRow } from "@/lib/routing-math";
+import { useCaseLabel } from "@/lib/usecase";
+
+export function RoutingView({ project, days, rows, total, error }: { project: { id: string; name: string } | null; days: number; rows: RoutingRow[] | null; total: number; error: string | null }) {
+  const router = useRouter();
+  const [open, setOpen] = useState<RoutingRow | null>(null);
+  const sum = rows ? summarize(rows) : null;
+  const share = (n: number) => (sum && sum.requests ? `${Math.round((n / sum.requests) * 100)}%` : "0%");
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Auto routing"
+        description={`How requests sent with model “auto” were routed${project ? ` in ${project.name}` : ""}: the task found, the score of every model, and why the others were left out.`}
+        actions={<Button asChild variant="outline"><Link href="/rules">Try a prompt</Link></Button>}
+      />
+      <div className="flex flex-wrap items-end gap-2">
+        <SimpleSelect label="Period" value={String(days)} onChange={(v) => router.push(`/routing?days=${v}`)} items={[["1", "Last 24 hours"], ["7", "Last 7 days"], ["30", "Last 30 days"]]} showLabel className="w-48" />
+      </div>
+      {error && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{error}</p>}
+      {!project && <div className="rounded-xl border"><EmptyState icon={Shuffle} title="Select a project" hint="Routing decisions are shown per project. Choose one in the sidebar." /></div>}
+      {project && rows && rows.length === 0 && (
+        <div className="rounded-xl border"><EmptyState icon={Shuffle} title="No auto-routed requests yet" hint="Send a request with model “auto”, or use an agent in automatic mode, and each decision shows up here." /></div>
+      )}
+      {sum && rows && rows.length > 0 && (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard label="Auto requests" value={<span data-testid="routing-total" data-value={total}>{total.toLocaleString()}</span>} />
+            <StatCard label="Models used" value={<span data-testid="routing-models">{sum.byModel.length}</span>} />
+            <StatCard label="Kept by session" value={<span data-testid="routing-sticky" data-value={sum.sticky}>{share(sum.sticky)}</span>} />
+            <StatCard label="Moved to the next model" value={<span data-testid="routing-failovers" data-value={sum.failovers}>{sum.failovers}</span>} />
+          </div>
+          <ul className="flex flex-wrap gap-2" aria-label="Requests per chosen model">
+            {sum.byModel.map((m) => <li key={m.model} data-testid="routing-model-count" data-model={m.model} data-requests={m.requests} className="rounded-full border px-3 py-1 text-sm"><code>{m.model}</code> · {m.requests}</li>)}
+          </ul>
+          <TableFrame>
+            <Table aria-label="Auto routing decisions">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>When</TableHead><TableHead>Task</TableHead><TableHead>Goal</TableHead><TableHead>Chosen</TableHead><TableHead>Answered by</TableHead>
+                  <TableHead>Agent</TableHead><TableHead className="text-right">Candidates</TableHead><TableHead><span className="sr-only">Details</span></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((r) => (
+                  <TableRow key={r.requestId} data-testid="routing-row" data-request={r.requestId} data-chosen={r.decision?.chosen ?? ""} data-served={r.servedModel} data-task={r.decision?.task ?? ""} data-goal={r.decision?.goal ?? ""}>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{r.at.slice(0, 19)}</TableCell>
+                    <TableCell>{r.decision ? useCaseLabel(r.decision.task === "general" ? "" : r.decision.task) : "—"}</TableCell>
+                    <TableCell>{r.decision?.goal ?? "—"}</TableCell>
+                    <TableCell>
+                      <code>{r.decision?.chosen ?? "—"}</code>
+                      {r.decision?.sticky && <> <Tone tone="neutral">Same session</Tone></>}
+                    </TableCell>
+                    <TableCell>
+                      <code>{r.servedModel || "—"}</code>
+                      {failedOver(r) && <> <Tone tone="warn">Next model</Tone></>}
+                      {r.status >= 400 && <> <Tone tone="bad">{r.status}</Tone></>}
+                    </TableCell>
+                    <TableCell>{r.agent || <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="text-right font-mono">{r.decision ? r.decision.ranked.length + r.decision.dropped.length : "—"}</TableCell>
+                    <TableCell className="text-right"><Button size="sm" variant="outline" disabled={!r.decision} onClick={() => setOpen(r)} aria-label={`Details of request ${r.requestId}`}>Details</Button></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableFrame>
+          {total > rows.length && <p className="text-sm text-muted-foreground">Showing the newest {rows.length} of {total.toLocaleString()} requests in this period.</p>}
+        </>
+      )}
+      <Dialog isOpen={open !== null} onClose={() => setOpen(null)} title={open ? `Request ${open.requestId}` : ""}>
+        {open?.decision && (
+          <div className="flex flex-col gap-3">
+            {failedOver(open) && <p role="note" className="rounded-lg bg-secondary p-3 text-sm">The router chose <code>{open.decision.chosen}</code>, but it failed, so <code>{open.servedModel}</code> answered.</p>}
+            <RoutingDetail d={open.decision} />
+          </div>
+        )}
+      </Dialog>
+    </div>
+  );
+}

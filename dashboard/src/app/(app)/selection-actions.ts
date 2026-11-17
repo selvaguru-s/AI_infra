@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireCap } from "@/lib/data";
 import { can } from "@/lib/roles";
+import { limitsToJson, validateLimits, type Limits } from "@/lib/agent-limits";
 import type { ActionResult } from "./actions";
 
 const GATEWAY_URL = process.env.GATEWAY_URL ?? "http://localhost:8086";
@@ -20,6 +21,7 @@ const GOALS = ["cost", "balanced", "quality", "speed"] as const;
 export type AgentInput = {
   name: string; description: string; projectOnly: boolean; mode: (typeof MODES)[number]; fixedModel: string;
   goal: (typeof GOALS)[number]; locked: boolean; fallbacks: string[]; keyIds: string[];
+  limits: Limits; // auto mode only: price caps, latency cap, allowed models (module 3.13c)
 };
 
 function dbError(message: string | undefined): string {
@@ -36,11 +38,14 @@ export async function saveAgent(id: string | null, input: AgentInput): Promise<A
   if (!MODES.includes(input.mode) || !GOALS.includes(input.goal)) return { ok: false, error: "Invalid mode or goal." };
   if (input.mode === "specific" && !MODEL.test(input.fixedModel)) return { ok: false, error: "Choose the model this agent uses." };
   if (input.fallbacks.length > 5 || input.fallbacks.some((f) => !MODEL.test(f))) return { ok: false, error: "Up to 5 backup models." };
+  const limitsError = input.mode === "auto" ? validateLimits(input.limits) : null;
+  if (limitsError) return { ok: false, error: limitsError };
   if (input.description.length > 500) return { ok: false, error: "Description: up to 500 characters." };
   if (input.projectOnly && !ctx.project) return { ok: false, error: "Select a project first." };
   const row = {
     name, description: input.description.trim() || null, mode: input.mode, fixed_model: input.mode === "specific" ? input.fixedModel : null,
     goal: input.goal, locked: input.locked, fallbacks: input.fallbacks, project_id: input.projectOnly ? ctx.project!.id : null,
+    limits: input.mode === "auto" ? limitsToJson(input.limits) : {}, // limits only mean something in auto mode
   };
   const supabase = await createClient();
   let agentId = id;
@@ -146,13 +151,16 @@ export async function saveDefaultModels(orgDefault: string, projectDefault: stri
 export type Explanation = {
   decision: { requested: string; model: string; mode: string; goal?: string; agent?: string; rule_id?: string; reason: string; fallbacks?: string[]; steps: { step: string; result: string }[] };
   error: { status: number; code: string; message: string } | null;
+  routing?: unknown; // for an auto decision with a sample prompt: the router's candidates and scores (parse with parseRouting)
 };
 
 /** "Why this model?": a dry run in the gateway with exactly the logic live requests use. Nothing is sent to a model. */
-export async function explainModel(model: string, keyId: string, agent: string): Promise<{ ok: true; result: Explanation } | { ok: false; error: string }> {
+export async function explainModel(model: string, keyId: string, agent: string, prompt = "", goal = ""): Promise<{ ok: true; result: Explanation } | { ok: false; error: string }> {
   const ctx = await requireCap("logs.view");
   if (!ctx.project) return { ok: false, error: "Select a project first." };
   if (!model.trim() || model.length > 200 || (keyId && !UUID.test(keyId)) || agent.length > 100) return { ok: false, error: "Enter a model name (as your code sends it)." };
+  if (prompt.length > 4000) return { ok: false, error: "The sample prompt is limited to 4000 characters." };
+  if (goal && !GOALS.includes(goal as (typeof GOALS)[number])) return { ok: false, error: "Choose a goal." };
   const supabase = await createClient();
   const { data: sess } = await supabase.auth.getSession();
   const token = sess.session?.access_token;
@@ -162,7 +170,7 @@ export async function explainModel(model: string, keyId: string, agent: string):
     res = await fetch(`${GATEWAY_URL}/admin/v1/explain-model`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ org_id: ctx.org.id, project_id: ctx.project.id, key_id: keyId || "", model: model.trim(), agent: agent.trim() }),
+      body: JSON.stringify({ org_id: ctx.org.id, project_id: ctx.project.id, key_id: keyId || "", model: model.trim(), agent: agent.trim(), prompt: prompt.trim(), goal }),
       cache: "no-store",
     });
   } catch {

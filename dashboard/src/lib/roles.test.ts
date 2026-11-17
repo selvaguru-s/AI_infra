@@ -22,7 +22,7 @@ describe("roles", () => {
   it("navigation is filtered by role", () => {
     const labels = (r: Parameters<typeof navFor>[0]) => navFor(r).map((n) => n.label);
     expect(labels("owner")).toContain("Settings");
-    expect(labels("developer")).toEqual(["Home", "Projects", "API keys", "Playground", "Provider keys", "Models", "Agents", "Prompts", "Datasets", "Evaluations", "Quality", "Model rules", "Savings", "Recommendations", "Usage", "Logs", "Alerts", "Members"]);
+    expect(labels("developer")).toEqual(["Home", "Projects", "API keys", "Playground", "Provider keys", "Models", "Agents", "Prompts", "Datasets", "Evaluations", "Quality", "Model rules", "Auto routing", "Savings", "Recommendations", "Usage", "Logs", "Alerts", "Members"]);
     expect(labels("billing")).toEqual(["Home", "Billing", "Members"]);
     expect(labels(null)).toEqual([]);
   });

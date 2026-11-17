@@ -11,6 +11,7 @@ import (
 
 	"github.com/selva/ai-gateway/gateway/internal/catalog"
 	"github.com/selva/ai-gateway/gateway/internal/keystore"
+	"github.com/selva/ai-gateway/gateway/internal/selection"
 )
 
 // module 3.3d: POST /admin/v1/explain-model, the dashboard's "Why this model?" tester. A dry run of model selection with
@@ -28,6 +29,8 @@ type explainBody struct {
 	KeyID     string `json:"key_id"` // optional: explain for this API key (its agent, key rules and allowlist)
 	Model     string `json:"model"`
 	Agent     string `json:"agent"` // optional X-Agent header
+	Prompt    string `json:"prompt"` // optional sample user message: for an auto decision the router scores the candidates for it (module 3.13c)
+	Goal      string `json:"goal"`   // optional x-gateway-goal header
 }
 
 func (d Deps) explainModel(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +49,7 @@ func (d Deps) explainModel(w http.ResponseWriter, r *http.Request) {
 	err := dec.Decode(&in)
 	in.Model, in.Agent = strings.TrimSpace(in.Model), strings.TrimSpace(in.Agent)
 	if err != nil || !uuidRE.MatchString(strings.ToLower(in.OrgID)) || !uuidRE.MatchString(strings.ToLower(in.ProjectID)) ||
-		(in.KeyID != "" && !uuidRE.MatchString(strings.ToLower(in.KeyID))) || in.Model == "" || len(in.Model) > 200 || len(in.Agent) > 100 {
+		(in.KeyID != "" && !uuidRE.MatchString(strings.ToLower(in.KeyID))) || in.Model == "" || len(in.Model) > 200 || len(in.Agent) > 100 || len(in.Prompt) > 4000 || len(in.Goal) > 20 {
 		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "invalid_request", "Body must be {org_id, project_id, model, key_id?, agent?}.")
 		return
 	}
@@ -93,8 +96,21 @@ func (d Deps) explainModel(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	decision, serr := d.selectModel(org, keyID, proj, allow, sel, in.Model, in.Agent, "", func(m *catalog.Model) bool { return m.Capabilities.Chat })
+	decision, serr := d.selectModel(org, keyID, proj, allow, sel, in.Model, in.Agent, strings.ToLower(strings.TrimSpace(in.Goal)), func(m *catalog.Model) bool { return m.Capabilities.Chat })
 	out := map[string]any{"object": "selection.explanation", "decision": decision, "error": nil}
+	if serr == nil && decision.Mode == selection.ModeAuto && decision.Model == "" && strings.TrimSpace(in.Prompt) != "" {
+		// a dry run of the router for this sample prompt: the same planning code as a live request, without sessions or logging
+		ak := &keystore.KeyInfo{OrgID: org, ProjectID: proj, ID: keyID, AllowedModels: allow}
+		msgs, _ := json.Marshal(map[string]any{"model": "auto", "messages": []map[string]string{{"role": "user", "content": in.Prompt}}})
+		plan, perr := d.planAuto(ctx, ak, &decision, "chat", msgs, "")
+		if perr != nil {
+			serr = perr
+		} else {
+			applyAuto(&decision, plan, plan.res.Chosen, false, "")
+			out["routing"] = recordOf(plan, &decision, plan.res.Chosen, false, "")
+		}
+		out["decision"] = decision
+	}
 	if serr != nil {
 		out["error"] = map[string]any{"status": serr.Status, "code": serr.Code, "message": serr.Message}
 	}

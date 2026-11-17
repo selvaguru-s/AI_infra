@@ -165,48 +165,46 @@ func (d Deps) attemptsFor(ctx context.Context, key *keystore.KeyInfo, m *catalog
 	return out
 }
 
-// routeAuto fills dec.Model (and its fallbacks, reason and steps) for a request whose mode is auto. It returns an error only when no
-// model can serve the request at all.
-func (d Deps) routeAuto(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, dec *selection.Decision) *selection.Error {
-	st := limitsOf(r)
-	if st == nil || st.auto == nil {
-		return &selection.Error{Status: http.StatusBadRequest, Code: "auto_not_supported", Message: "\"auto\" works for chat completions, messages and responses requests only."}
-	}
+// autoPlan is the router's answer for one request, before sessions are applied.
+type autoPlan struct {
+	task, source          string
+	difficulty            int
+	cls                   usecase.Result
+	promptTok, outTok     int
+	res                   router.Result
+	took                  time.Duration
+}
+
+// planAuto detects the task, builds the candidates and runs the scoring engine. It touches no request state, so the live path
+// (routeAuto) and the dashboard's "Why this model?" dry run share it. On failure it returns the engine's reasons as an error.
+func (d Deps) planAuto(ctx context.Context, key *keystore.KeyInfo, dec *selection.Decision, api string, body []byte, sysHash string) (autoPlan, *selection.Error) {
 	t0 := time.Now()
-	sp := trace.From(r.Context()).Start("routing.auto", "", "goal", dec.Goal)
-	body := []byte(st.auto.body)
-	api := st.auto.api
-	rec := recOf(r)
+	p := autoPlan{task: "general", source: "none"}
 
 	// task: free rules, the per-agent cache, then an embedding under a hard budget
 	in := usecase.FromAPI(api, body)
-	sysHash, _, _ := promptInfo(api, body)
 	in.OrgID, in.SystemHash = key.OrgID, sysHash
-	task, difficulty, source := "general", 0, "none"
 	if d.Auto.Classify != nil {
 		budget := d.Auto.Budget
 		if budget <= 0 {
 			budget = 250 * time.Millisecond
 		}
-		cctx, cancel := context.WithTimeout(r.Context(), budget)
-		res := d.Auto.Classify.Classify(cctx, in)
+		cctx, cancel := context.WithTimeout(ctx, budget)
+		p.cls = d.Auto.Classify.Classify(cctx, in)
 		cancel()
-		if res.UseCase != "" {
-			task = res.UseCase
+		if p.cls.UseCase != "" {
+			p.task = p.cls.UseCase
 		}
-		difficulty, source = res.Difficulty, res.Source
-		if rec != nil { // labelled here, so the background classifier does not embed this request a second time
-			rec.UseCase, rec.Difficulty, rec.Language = res.UseCase, res.Difficulty, res.Language
-		}
+		p.difficulty, p.source = p.cls.Difficulty, p.cls.Source
 	}
 
 	// the candidates: every chat model of this org, with what is known about it right now
-	promptTok := int(estimateTokensJSON(body))
-	outTok := router.ExpectedOutput(task, promptTok, int(requestedMaxTokens(body)))
+	p.promptTok = int(estimateTokensJSON(body))
+	p.outTok = router.ExpectedOutput(p.task, p.promptTok, int(requestedMaxTokens(body)))
 	needStream := streamOf(body)
 	var scores *routing.ScoreSet
 	if d.Auto.Scores != nil {
-		scores = d.Auto.Scores.For(r.Context(), key.OrgID)
+		scores = d.Auto.Scores.For(ctx, key.OrgID)
 	}
 	memo := map[string][]providers.CredChoice{}
 	var cands []router.Candidate
@@ -219,11 +217,11 @@ func (d Deps) routeAuto(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 			Vision: m.Capabilities.Vision, Tools: m.Capabilities.Tools, Allowed: modelAllowed(key.AllowedModels, m.PublicName), Healthy: true,
 			P95Ms: d.Auto.Latency.P95(m.PublicName),
 		}
-		if q, ok := scores.Lookup(m.PublicName, task); ok {
+		if q, ok := scores.Lookup(m.PublicName, p.task); ok {
 			c.Quality, c.QualityKnown, c.Samples = q.Value, true, q.Samples
 		}
 		if c.Allowed { // do not look up credentials for models that cannot be used anyway
-			at := d.attemptsFor(r.Context(), key, m, canStream(needStream), memo)
+			at := d.attemptsFor(ctx, key, m, canStream(needStream), memo)
 			c.Routable = len(at) > 0
 			if d.Breaker != nil {
 				c.Healthy = false
@@ -237,11 +235,11 @@ func (d Deps) routeAuto(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 		}
 		cands = append(cands, c)
 	}
-	req := router.Request{Goal: dec.Goal, Difficulty: difficulty, PromptTokens: promptTok, ExpectedOutputTokens: outTok,
+	req := router.Request{Goal: dec.Goal, Difficulty: p.difficulty, PromptTokens: p.promptTok, ExpectedOutputTokens: p.outTok,
 		NeedsVision: in.HasImages, NeedsTools: in.HasTools, Limits: router.ParseLimits(dec.Limits)}
 	res, err := router.Choose(req, cands)
+	p.res, p.took = res, time.Since(t0)
 	if err != nil {
-		sp.End("error", "result", "no_candidate")
 		msgs := make([]string, 0, 5)
 		for i, dr := range res.Dropped {
 			if i == 5 {
@@ -251,8 +249,76 @@ func (d Deps) routeAuto(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 			msgs = append(msgs, dr.Model+": "+dr.Reason)
 		}
 		dec.Steps = append(dec.Steps, selection.Step{Step: "auto", Result: "no model can serve this request"})
-		return &selection.Error{Status: http.StatusBadRequest, Code: "auto_no_model", Message: "No model can serve this request with your policy and limits (" + strings.Join(msgs, "; ") + ")."}
+		return p, &selection.Error{Status: http.StatusBadRequest, Code: "auto_no_model", Message: "No model can serve this request with your policy and limits (" + strings.Join(msgs, "; ") + ")."}
 	}
+	return p, nil
+}
+
+// applyAuto writes the router's choice into the decision: the chosen model first, then the next best ones (failover moves down this
+// list), then the agent's own fallbacks.
+func applyAuto(dec *selection.Decision, p autoPlan, chosen string, sticky bool, sessionBy string) {
+	order := []string{chosen}
+	for _, s := range p.res.Ranked {
+		if s.Model != chosen && len(order) < 1+autoFallbacks {
+			order = append(order, s.Model)
+		}
+	}
+	for _, f := range dec.Fallbacks {
+		if !contains(order, f) {
+			order = append(order, f)
+		}
+	}
+	dec.Model, dec.Fallbacks = order[0], order[1:]
+	why := fmt.Sprintf("auto (goal %s, task %s)", dec.Goal, p.task)
+	if sticky {
+		why += ", same session"
+	}
+	dec.Reason = why
+	dec.Steps = append(dec.Steps, selection.Step{Step: "auto", Result: fmt.Sprintf("task %s (%s), difficulty %d; %s", p.task, p.source, p.difficulty, p.res.Reason)})
+	if sticky {
+		dec.Steps = append(dec.Steps, selection.Step{Step: "session", Result: fmt.Sprintf("%s stays the model of this session (%s)", chosen, sessionBy)})
+	}
+}
+
+// recordOf is the decision as stored on the request row and shown by the dashboard.
+func recordOf(p autoPlan, dec *selection.Decision, chosen string, sticky bool, sessionBy string) routingRecord {
+	rr := routingRecord{Task: p.task, Difficulty: p.difficulty, Source: p.source, Goal: dec.Goal, Floor: p.res.Floor, Chosen: chosen, Sticky: sticky, Session: sessionBy,
+		PromptTok: p.promptTok, OutputTok: p.outTok, TookMs: p.took.Milliseconds(), Limits: dec.Limits}
+	for i, s := range p.res.Ranked {
+		if i == maxRankedRecorded {
+			break
+		}
+		rr.Ranked = append(rr.Ranked, rankedRecord{Model: s.Model, Score: round4(s.Score), Quality: round4(s.Quality), QSource: qsource(s.Samples), Samples: s.Samples, CostUSD: s.CostUSD, P95Ms: s.P95Ms})
+	}
+	rr.Dropped = p.res.Dropped
+	if len(rr.Dropped) > maxDroppedRecorded {
+		rr.Dropped = rr.Dropped[:maxDroppedRecorded]
+	}
+	return rr
+}
+
+// routeAuto fills dec.Model (and its fallbacks, reason and steps) for a request whose mode is auto. It returns an error only when no
+// model can serve the request at all.
+func (d Deps) routeAuto(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, dec *selection.Decision) *selection.Error {
+	st := limitsOf(r)
+	if st == nil || st.auto == nil {
+		return &selection.Error{Status: http.StatusBadRequest, Code: "auto_not_supported", Message: "\"auto\" works for chat completions, messages and responses requests only."}
+	}
+	sp := trace.From(r.Context()).Start("routing.auto", "", "goal", dec.Goal)
+	body := []byte(st.auto.body)
+	api := st.auto.api
+	rec := recOf(r)
+	sysHash, _, _ := promptInfo(api, body)
+
+	plan, perr := d.planAuto(r.Context(), key, dec, api, body, sysHash)
+	if rec != nil && plan.cls.UseCase != "" { // labelled here, so the background classifier does not embed this request a second time
+		rec.UseCase, rec.Difficulty, rec.Language = plan.cls.UseCase, plan.cls.Difficulty, plan.cls.Language
+	}
+	if perr != nil {
+		sp.End("error", "result", "no_candidate")
+		return perr
+	}
+	res := plan.res
 
 	// sticky sessions: the same session keeps its model while it is still a valid choice
 	chosen, sticky, sessionBy := res.Chosen, false, ""
@@ -286,47 +352,13 @@ func (d Deps) routeAuto(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 		st.auto.update = func(model string) { sessions.Set(context.WithoutCancel(r.Context()), skey, model) }
 	}
 
-	// the chosen model first, then the next best ones (failover moves down this list), then the agent's own fallbacks
-	order := []string{chosen}
-	for _, s := range res.Ranked {
-		if s.Model != chosen && len(order) < 1+autoFallbacks {
-			order = append(order, s.Model)
-		}
-	}
-	for _, f := range dec.Fallbacks {
-		if !contains(order, f) {
-			order = append(order, f)
-		}
-	}
-	dec.Model, dec.Fallbacks = order[0], order[1:]
-	why := fmt.Sprintf("auto (goal %s, task %s)", dec.Goal, task)
-	if sticky {
-		why += ", same session"
-	}
-	dec.Reason = why
-	dec.Steps = append(dec.Steps, selection.Step{Step: "auto", Result: fmt.Sprintf("task %s (%s), difficulty %d; %s", task, source, difficulty, res.Reason)})
-	if sticky {
-		dec.Steps = append(dec.Steps, selection.Step{Step: "session", Result: fmt.Sprintf("%s stays the model of this session (%s)", chosen, sessionBy)})
-	}
-
+	applyAuto(dec, plan, chosen, sticky, sessionBy)
 	if rec != nil {
-		rr := routingRecord{Task: task, Difficulty: difficulty, Source: source, Goal: dec.Goal, Floor: res.Floor, Chosen: chosen, Sticky: sticky, Session: sessionBy,
-			PromptTok: promptTok, OutputTok: outTok, TookMs: time.Since(t0).Milliseconds(), Limits: dec.Limits}
-		for i, s := range res.Ranked {
-			if i == maxRankedRecorded {
-				break
-			}
-			rr.Ranked = append(rr.Ranked, rankedRecord{Model: s.Model, Score: round4(s.Score), Quality: round4(s.Quality), QSource: qsource(s.Samples), Samples: s.Samples, CostUSD: s.CostUSD, P95Ms: s.P95Ms})
-		}
-		rr.Dropped = res.Dropped
-		if len(rr.Dropped) > maxDroppedRecorded {
-			rr.Dropped = rr.Dropped[:maxDroppedRecorded]
-		}
-		if b, err := json.Marshal(rr); err == nil {
+		if b, err := json.Marshal(recordOf(plan, dec, chosen, sticky, sessionBy)); err == nil {
 			rec.Routing = string(b)
 		}
 	}
-	sp.End("ok", "chosen", chosen, "task", task, "candidates", fmt.Sprint(len(res.Ranked)), "sticky", fmt.Sprint(sticky))
+	sp.End("ok", "chosen", chosen, "task", plan.task, "candidates", fmt.Sprint(len(res.Ranked)), "sticky", fmt.Sprint(sticky))
 	return nil
 }
 

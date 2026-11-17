@@ -10,15 +10,17 @@ import { MultiPick } from "@/components/multi-pick";
 import { FlashAlert, type Flash } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { describeLimits, emptyLimits, limitsFromJson, type Limits } from "@/lib/agent-limits";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export type AgentRow = {
   id: string; name: string; description: string | null; project_id: string | null; mode: "default" | "specific" | "auto";
-  fixed_model: string | null; goal: string; fallbacks: string[]; locked: boolean;
+  fixed_model: string | null; goal: string; fallbacks: string[]; locked: boolean; limits?: unknown;
 };
 export type KeyOption = { id: string; name: string; prefix: string; profile_id: string | null };
 
-const MODES = [["specific", "A specific model"], ["default", "The default model"]] as const; // "auto" arrives with the auto router (3.13)
+const MODES = [["specific", "A specific model"], ["auto", "Automatic: the best model for each request"], ["default", "The default model"]] as const;
+export const GOALS = [["balanced", "Balanced: quality first, cost and speed matter"], ["cost", "Cost: the cheapest model that is good enough"], ["quality", "Quality: the best model, cost matters little"], ["speed", "Speed: quick answers"]] as const;
 
 export function describeAgent(a: Pick<AgentRow, "mode" | "fixed_model" | "goal">): string {
   if (a.mode === "specific") return a.fixed_model ?? "";
@@ -26,7 +28,7 @@ export function describeAgent(a: Pick<AgentRow, "mode" | "fixed_model" | "goal">
   return "The default model";
 }
 
-const empty = (): AgentInput => ({ name: "", description: "", projectOnly: false, mode: "specific", fixedModel: "", goal: "balanced", locked: false, fallbacks: [], keyIds: [] });
+const empty = (): AgentInput => ({ name: "", description: "", projectOnly: false, mode: "specific", fixedModel: "", goal: "balanced", locked: false, fallbacks: [], keyIds: [], limits: emptyLimits() });
 
 export function AgentsView({ agents, models, keys, projects, project, canManage }: {
   agents: AgentRow[]; models: string[]; keys: KeyOption[]; projects: { id: string; name: string }[]; project: { id: string; name: string } | null; canManage: boolean;
@@ -37,6 +39,7 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
   const [err, setErr] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<AgentRow | null>(null);
   const set = (patch: Partial<AgentInput>) => dlg && setDlg({ ...dlg, input: { ...dlg.input, ...patch } });
+  const setLimit = (patch: Partial<Limits>) => dlg && setDlg({ ...dlg, input: { ...dlg.input, limits: { ...dlg.input.limits, ...patch } } });
   const keysOf = (id: string) => keys.filter((k) => k.profile_id === id);
   const modelItems = models.map((m) => [m, m] as const);
 
@@ -44,8 +47,8 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
     setErr(null);
     setDlg(a ? {
       id: a.id,
-      input: { name: a.name, description: a.description ?? "", projectOnly: !!a.project_id, mode: a.mode === "auto" ? "default" : a.mode, fixedModel: a.fixed_model ?? "",
-        goal: (a.goal as AgentInput["goal"]) ?? "balanced", locked: a.locked, fallbacks: a.fallbacks ?? [], keyIds: keysOf(a.id).map((k) => k.id) },
+      input: { name: a.name, description: a.description ?? "", projectOnly: !!a.project_id, mode: a.mode, fixedModel: a.fixed_model ?? "",
+        goal: (a.goal as AgentInput["goal"]) ?? "balanced", locked: a.locked, fallbacks: a.fallbacks ?? [], keyIds: keysOf(a.id).map((k) => k.id), limits: limitsFromJson(a.limits) },
     } : { id: null, input: empty() });
   }
 
@@ -82,7 +85,10 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
             {agents.map((a) => (
               <TableRow key={a.id} data-testid="agent-row" data-agent={a.name}>
                 <TableCell className="font-medium"><code>{a.name}</code>{a.description && <div className="text-xs font-normal text-muted-foreground">{a.description}</div>}</TableCell>
-                <TableCell>{describeAgent(a)}</TableCell>
+                <TableCell>
+                  {describeAgent(a)}
+                  {a.mode === "auto" && describeLimits(limitsFromJson(a.limits)) && <div className="text-xs text-muted-foreground" data-testid="agent-limits">{describeLimits(limitsFromJson(a.limits))}</div>}
+                </TableCell>
                 <TableCell>{a.locked ? <Tone tone="warn">Locked</Tone> : <span className="text-muted-foreground">No</span>}</TableCell>
                 <TableCell>{a.fallbacks?.length ? a.fallbacks.join(", ") : <span className="text-muted-foreground">None</span>}</TableCell>
                 <TableCell>{a.project_id ? projects.find((p) => p.id === a.project_id)?.name ?? "One project" : "Whole organization"}</TableCell>
@@ -115,8 +121,21 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
             {dlg.input.mode === "specific" && (
               <SimpleSelect label="Model" value={dlg.input.fixedModel} onChange={(v) => set({ fixedModel: v })} items={[["", "Choose a model"], ...modelItems]} showLabel />
             )}
+            {dlg.input.mode === "auto" && (
+              <fieldset className="flex flex-col gap-3 rounded-lg border p-3">
+                <legend className="px-1 text-sm font-medium">Automatic choice</legend>
+                <p className="text-sm text-muted-foreground">Used when the code sends model “auto” or “@{dlg.input.name || "name"}”. Lock the agent to use it for every request.</p>
+                <SimpleSelect label="Goal" value={dlg.input.goal} onChange={(v) => set({ goal: v as AgentInput["goal"] })} items={GOALS} showLabel />
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <TextInput label="Max input price" value={dlg.input.limits.maxInputPrice} onChange={(v) => setLimit({ maxInputPrice: v })} inputMode="decimal" placeholder="no limit" hint="USD per 1M tokens" />
+                  <TextInput label="Max output price" value={dlg.input.limits.maxOutputPrice} onChange={(v) => setLimit({ maxOutputPrice: v })} inputMode="decimal" placeholder="no limit" hint="USD per 1M tokens" />
+                  <TextInput label="Max latency" value={dlg.input.limits.maxLatencyMs} onChange={(v) => setLimit({ maxLatencyMs: v })} inputMode="numeric" placeholder="no limit" hint="p95, in milliseconds" />
+                </div>
+                <MultiPick label="Only choose among these models" value={dlg.input.limits.allowedModels} onChange={(v) => setLimit({ allowedModels: v })} items={modelItems} none="Any model your key may use" max={100} />
+              </fieldset>
+            )}
             <SwitchField label="Lock: ignore the model written in the code" checked={dlg.input.locked} onChange={(v) => set({ locked: v })}
-              description="When locked, every request of this agent uses the model above, whatever the code asks for. That is how you switch models without a code change." />
+              description="When locked, every request of this agent uses the choice above, whatever the code asks for. That is how you switch models without a code change." />
             <MultiPick label="Backup models (tried if the model fails)" value={dlg.input.fallbacks} onChange={(v) => set({ fallbacks: v })} items={modelItems} none="None" max={5} />
             <SwitchField label={`Only for the project ${project?.name ?? ""}`} checked={dlg.input.projectOnly} onChange={(v) => set({ projectOnly: v })}
               description="Off: any project of the organization may use this agent." />

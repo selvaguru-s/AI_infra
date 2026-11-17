@@ -481,3 +481,8 @@
 - Latency comes from a periodic p95 query on the request log (`model_requests_minutely` has no latency), refreshed in the background so no request waits for ClickHouse. Per-instance and approximate by design.
 - Failover reuses the existing mechanism: ranked #2 and #3 are added as the decision's fallbacks (before the agent's own), within the existing limit of three attempts.
 
+## Module 3.13c (2026-11-18)
+- The routing decisions table reads the request log (the `routing` JSON) rather than a dedicated table, consistent with the 3.13b decision; it shows the router's pick next to the model that answered, so failovers are visible instead of hidden behind the final answer.
+- The tester's dry run uses the same `planAuto` as live traffic but never touches sessions or the request log: a "what would happen" question must not move a real session or leave a log row. It needs a sample prompt because the router decides per request; without one the tester says the model is chosen per request.
+- Limits are stored only in auto mode and cleared when the mode changes, so an old price cap cannot silently come back if the agent is switched to automatic again later.
+

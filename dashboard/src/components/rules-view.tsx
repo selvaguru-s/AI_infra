@@ -2,11 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { Split } from "lucide-react";
+import { RoutingDetail } from "@/components/routing-detail";
+import { parseRouting } from "@/lib/routing-math";
 import { deleteModelRule, explainModel, saveModelRule, toggleModelRule, type Explanation, type ModelRuleInput } from "@/app/(app)/selection-actions";
 import type { AgentRow, KeyOption } from "@/components/agents-view";
 import { Dialog } from "@/components/dialog";
 import { EmptyState } from "@/components/empty-state";
-import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@/components/form";
+import { SimpleSelect, SwitchField, TextAreaInput, TableFrame, TextInput, Tone } from "@/components/form";
 import { FlashAlert, type Flash } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -139,6 +141,8 @@ function WhyThisModel({ keys, project }: { keys: KeyOption[]; project: { id: str
   const [model, setModel] = useState("gpt-4o");
   const [keyId, setKeyId] = useState("");
   const [agent, setAgent] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [goal, setGoal] = useState("");
   const [result, setResult] = useState<Explanation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -152,13 +156,15 @@ function WhyThisModel({ keys, project }: { keys: KeyOption[]; project: { id: str
         <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => {
           e.preventDefault();
           start(async () => {
-            const r = await explainModel(model, keyId, agent);
+            const r = await explainModel(model, keyId, agent, prompt, goal);
             if (r.ok) { setResult(r.result); setError(null); } else { setResult(null); setError(r.error); }
           });
         }}>
           <TextInput label="Model in the request" value={model} onChange={setModel} className="w-56" />
           <SimpleSelect label="API key" value={keyId} onChange={setKeyId} items={[["", "Any key (project only)"], ...keys.map((k) => [k.id, `${k.name} (${k.prefix}…)`] as const)]} showLabel className="w-60" />
           <TextInput label="X-Agent header (optional)" value={agent} onChange={setAgent} className="w-48" />
+          <SimpleSelect label="x-gateway-goal (auto)" value={goal} onChange={setGoal} items={[["", "None"], ["cost", "cost"], ["balanced", "balanced"], ["quality", "quality"], ["speed", "speed"]]} showLabel className="w-44" />
+          <TextAreaInput label="Sample prompt (for “auto”: the router scores every model for it)" value={prompt} onChange={setPrompt} rows={2} maxLength={4000} className="w-full sm:w-[28rem]" />
           <Button type="submit" disabled={pending || !model.trim()}>Explain</Button>
         </form>
         {error && <p role="alert" className="text-sm text-[color:var(--destructive-text)]">{error}</p>}
@@ -176,6 +182,8 @@ function WhyThisModel({ keys, project }: { keys: KeyOption[]; project: { id: str
             <ol className="list-decimal pl-5 text-sm">
               {result.decision.steps.map((s, i) => <li key={i}><span className="font-medium capitalize">{s.step}</span>: {s.result}</li>)}
             </ol>
+            {parseRouting(result.routing) && <RoutingDetail d={parseRouting(result.routing)!} label="Candidates for the sample prompt" />}
+            {result.decision.mode === "auto" && !result.routing && !result.error && <p className="text-sm text-muted-foreground">Add a sample prompt to see how the router scores each model for it.</p>}
           </div>
         )}
       </CardContent>

@@ -8,7 +8,7 @@ export default async function AgentsPage() {
   const supabase = await createClient();
   const canManage = can(ctx.role, "keys.manage");
   const [agents, models, keys] = await Promise.all([
-    supabase.from("model_profiles").select("id, name, description, project_id, mode, fixed_model, goal, fallbacks, locked").eq("org_id", ctx.org.id).order("name"),
+    supabase.from("model_profiles").select("id, name, description, project_id, mode, fixed_model, goal, fallbacks, locked, limits").eq("org_id", ctx.org.id).order("name"),
     supabase.from("models").select("public_name, capabilities").order("public_name"),
     // analysts cannot read api_keys (RLS): they simply see no key names
     ctx.project && canManage

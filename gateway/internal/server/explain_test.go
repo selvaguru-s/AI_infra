@@ -101,3 +101,56 @@ func TestExplainRefusals(t *testing.T) {
 		t.Fatal("no session:", rec.Code)
 	}
 }
+
+// module 3.13c: for an auto decision the dry run also scores the candidates for a sample prompt
+func TestExplainShowsTheRouterCandidatesForASamplePrompt(t *testing.T) {
+	sup := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("true")) }))
+	t.Cleanup(sup.Close)
+	e := newAutoEnv(t, bkey(nil), func(d *Deps) {
+		d.Admin = &AdminConfig{SupabaseURL: sup.URL, PublishableKey: "pub", ServiceKey: "svc"}
+		d.Selections = fakeSelections{key: &keystore.KeyInfo{ID: exKey, OrgID: exOrg, ProjectID: exProj}}
+	})
+	req := func(extra string) (int, map[string]any) {
+		return explain(e.bEnv, `{"org_id":"`+exOrg+`","project_id":"`+exProj+`","model":"auto"`+extra+`}`)
+	}
+	// without a prompt there is nothing to score: the decision says the model is chosen per request
+	code, out := req(``)
+	dec, _ := out["decision"].(map[string]any)
+	if code != 200 || out["error"] != nil || dec["mode"] != "auto" || dec["model"] != "" || out["routing"] != nil {
+		t.Fatalf("no prompt: %d %v", code, out)
+	}
+	// with one: the same candidates, scores and drop reasons a live request would get, and no request state is touched
+	code, out = req(`,"prompt":"Tag this support ticket as billing or technical.","goal":"cost"`)
+	dec, _ = out["decision"].(map[string]any)
+	rt, _ := out["routing"].(map[string]any)
+	if code != 200 || out["error"] != nil || dec["model"] != "cheap" || rt == nil || rt["chosen"] != "cheap" || rt["goal"] != "cost" || rt["task"] != "qa" {
+		t.Fatalf("with a prompt: %d %v", code, out)
+	}
+	ranked := rt["ranked"].([]any)
+	if len(ranked) != 3 || ranked[0].(map[string]any)["model"] != "cheap" || ranked[0].(map[string]any)["quality_source"] != "baseline" {
+		t.Fatalf("%v", ranked)
+	}
+	if len(e.log.all()) != 0 {
+		t.Fatal("a dry run is not a request: nothing is logged")
+	}
+	if len(dec["fallbacks"].([]any)) != 2 {
+		t.Fatalf("the next best models are the fallbacks: %v", dec["fallbacks"])
+	}
+	// an unusable goal header is explained, an impossible request comes back as the error the live request would get
+	_, out = req(`,"prompt":"hi","goal":"fastest"`)
+	if steps := out["decision"].(map[string]any)["steps"].([]any); !strings.Contains(strings.Join(stepTexts(steps), "|"), "ignored") {
+		t.Fatalf("%v", steps)
+	}
+	if code, _ := req(`,"prompt":"` + strings.Repeat("x", 4001) + `"`); code != 400 {
+		t.Fatalf("an oversized prompt is refused: %d", code)
+	}
+}
+
+func stepTexts(steps []any) []string {
+	var out []string
+	for _, s := range steps {
+		m := s.(map[string]any)
+		out = append(out, m["step"].(string)+": "+m["result"].(string))
+	}
+	return out
+}
