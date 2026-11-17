@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 mkdir -p /tmp/gw-dev
 redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
 scripts/dev-down.sh >/dev/null 2>&1 || true
-(cd gateway && go build -o /tmp/gw-dev/statusworker ./cmd/statusworker && go build -o /tmp/gw-dev/gateway . && go build -o /tmp/gw-dev/mockllm ./cmd/mockllm && go build -o /tmp/gw-dev/logworker ./cmd/logworker && go build -o /tmp/gw-dev/alertworker ./cmd/alertworker && go build -o /tmp/gw-dev/billingworker ./cmd/billingworker)
+(cd gateway && go build -o /tmp/gw-dev/statusworker ./cmd/statusworker && go build -o /tmp/gw-dev/gateway . && go build -o /tmp/gw-dev/mockllm ./cmd/mockllm && go build -o /tmp/gw-dev/logworker ./cmd/logworker && go build -o /tmp/gw-dev/alertworker ./cmd/alertworker && go build -o /tmp/gw-dev/billingworker ./cmd/billingworker && go build -o /tmp/gw-dev/evalworker ./cmd/evalworker)
 # Jaeger (module 2.6): local trace backend, UI http://localhost:16686, OTLP intake on :4318 (started if the binary is installed)
 if [ -x infra/jaeger/bin/jaeger ]; then
   (cd infra/jaeger && setsid ./bin/jaeger >/tmp/gw-dev/jaeger.log 2>&1 & echo $! >>/tmp/gw-dev/pids)
@@ -33,6 +33,8 @@ fi
 if [ -x infra/clickhouse/clickhouse ]; then
   REDIS_URL=redis://localhost:6379 CLICKHOUSE_URL=http://localhost:8123 DASHBOARD_URL=http://localhost:3000 /tmp/gw-dev/alertworker >/tmp/gw-dev/alertworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids
 fi
+# eval worker (module 3.9b): runs queued evaluation runs through the gateway
+GATEWAY_URL=http://localhost:8086 /tmp/gw-dev/evalworker >/tmp/gw-dev/evalworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids
 for i in $(seq 1 40); do curl -fs localhost:3000/login >/dev/null 2>&1 && break; sleep 1; done
 echo "Dashboard: http://localhost:3000   (login: dash-owner@gateway.local / E2e-Passw0rd-fixed-9x)"
 echo "Gateway:   http://localhost:8086/v1   Mock LLM: :9001   Logs: /tmp/gw-dev/"

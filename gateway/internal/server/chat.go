@@ -302,6 +302,7 @@ func (d Deps) respondOK(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 	h.Set("Content-Type", "application/json")
 	h.Set("x-model-requested", requested)
 	h.Set("x-model-used", model.PublicName)
+	h.Set("x-gateway-cost-usd", strconv.FormatFloat(providers.Cost(route, usage), 'f', 8, 64)) // equals the logged cost_usd (module 3.9b: the eval worker records it)
 	setRouteHeaders(h, won, tr)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)

@@ -1,6 +1,8 @@
 package server
 
 import (
+	"math"
+	"strconv"
 	"context"
 	"strings"
 	"testing"
@@ -108,5 +110,22 @@ func TestPromptsOffMeansUnavailableOnlyWhenUsed(t *testing.T) {
 	}
 	if rec := call(e2.h, "POST", "/v1/chat/completions", `{"model":"gpt-x","messages":[{"role":"user","content":"hi"}]}`, nil, ""); rec.Code != 200 {
 		t.Fatalf("ordinary requests are unaffected: %d", rec.Code)
+	}
+}
+
+func TestChatResponseCarriesTheCostHeader(t *testing.T) {
+	e, c := promptEnv(t, nil)
+	rec := call(e.h, "POST", "/v1/chat/completions", `{"model":"gpt-x","messages":[{"role":"user","content":"hi"}]}`, nil, "")
+	if rec.Code != 200 {
+		t.Fatal(rec.Code)
+	}
+	got := rec.Header().Get("x-gateway-cost-usd")
+	logged := c.all()
+	if got == "" || len(logged) != 1 {
+		t.Fatalf("header %q, records %d", got, len(logged))
+	}
+	v, err := strconv.ParseFloat(got, 64)
+	if err != nil || math.Abs(v-logged[0].CostUSD) > 1e-8 || v <= 0 {
+		t.Fatalf("the header must equal the logged cost: %q vs %v", got, logged[0].CostUSD)
 	}
 }

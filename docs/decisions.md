@@ -413,3 +413,9 @@
 - Tenants can only ask for cancellation; the worker owns every other change to a run. A run's setup is immutable, and it stores its own copy of the rubric text, so results are always explainable by what was actually asked.
 - The estimate is computed on the server from the dataset's real sizes and the tenant's own prices (provider price plus markup), and shown as a range (0.7x to 1.6x), because real answers differ from logged ones. Every run gets a cost cap (default 1.5x the high end of its estimate) that the worker enforces, so a surprise cannot run away.
 - One result per (run, item, model) is a database rule, which is what makes a crashed worker safe to resume.
+
+## Module 3.9b (2026-11-17)
+- The worker records the gateway's own cost (a new x-gateway-cost-usd header equal to the logged cost) instead of recomputing prices, so the cost on a result always equals its request-log row.
+- Resuming is safe by construction: results are unique per (run, item, model), inserted with ignore-duplicates, and a crashed worker's run is taken over when its heartbeat goes stale. At worst the calls in flight at the moment of the crash are made again (and logged).
+- Evaluation calls bypass the cache (no-store): an evaluation must measure the model. They still go through the normal gateway path (billed, limited, logged), so a tenant without credit stops the run with a clear message instead of failing every item.
+- One failing candidate never stops a run; only problems that would hit every item (key, credit, budget, cost cap) do.
