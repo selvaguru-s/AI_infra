@@ -510,3 +510,8 @@
 ## ClickHouse backfill e2e (2026-11-18)
 - The backfill test no longer depends on the old rows of the shared dev Postgres log: it creates its own uniquely named rows and checks those. Known property it documents rather than hides: ClickHouse's insert deduplication (`non_replicated_deduplication_window` = 10,000 blocks) drops a re-sent identical block even if its rows were deleted, so `logworker backfill` restores deleted rows only after the window has moved on or with a different batch size. Left as is (the backfill's job is the one-time copy into a fresh ClickHouse).
 
+
+## Public documentation (2026-11-18)
+- Docs are public (`/docs`, no login) with two audiences, Guides and Developer docs, each page paired with its counterpart. No markdown/MDX library: pages are TSX, and one registry is the single source for navigation and tests.
+- Diagrams are real workflow charts drawn as SVG at natural size (scroll sideways on phones) instead of shrinking text; the first version (cards of text with small arrows) was rejected by the user as "only boxed text". Every diagram has a text version and is covered by a test map.
+- Numbers in the docs (limits, weights, thresholds) were copied from code and decisions at writing time; they are not generated, so change them with the code.
