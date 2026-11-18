@@ -20,7 +20,20 @@ import (
 type ClickHouseMetrics struct {
 	URL, User, Password string
 	HC                  *http.Client
-	RDB                 *redis.Client // the published public status snapshot (provider_outage rules)
+	RDB                 *redis.Client    // the published public status snapshot (provider_outage rules)
+	Suggestions         SuggestionSource // where the weekly model suggestions live (module 3.14b-2); nil = the suggestion rule is never active
+}
+
+// SuggestionSource answers the suggestion rule (implemented by PostgREST).
+type SuggestionSource interface {
+	NewSuggestions(ctx context.Context, org, project string, minSavingsUSD float64) (int64, float64, error)
+}
+
+func (c *ClickHouseMetrics) NewSuggestions(ctx context.Context, org, project string, minSavingsUSD float64) (int64, float64, error) {
+	if c.Suggestions == nil {
+		return 0, 0, nil
+	}
+	return c.Suggestions.NewSuggestions(ctx, org, project, minSavingsUSD)
 }
 
 func (c *ClickHouseMetrics) query(ctx context.Context, sql string, params map[string]string) (string, error) {

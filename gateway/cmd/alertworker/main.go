@@ -38,9 +38,10 @@ func main() {
 	}
 	host, _ := os.Hostname()
 	rdb := redis.NewClient(opt)
+	store := &alerts.PostgREST{URL: env("SUPABASE_URL"), ServiceKey: env("SUPABASE_SECRET_KEY")}
 	eng := &alerts.Engine{
-		Store:   &alerts.PostgREST{URL: env("SUPABASE_URL"), ServiceKey: env("SUPABASE_SECRET_KEY")},
-		Metrics: &alerts.ClickHouseMetrics{URL: env("CLICKHOUSE_URL"), User: env("CLICKHOUSE_USER"), Password: env("CLICKHOUSE_PASSWORD"), RDB: rdb},
+		Store:   store,
+		Metrics: &alerts.ClickHouseMetrics{URL: env("CLICKHOUSE_URL"), User: env("CLICKHOUSE_USER"), Password: env("CLICKHOUSE_PASSWORD"), RDB: rdb, Suggestions: store},
 		Events:  &alerts.RedisEvents{RDB: rdb, Consumer: "alerts-" + host},
 		Sender: &alerts.Notifier{AllowPrivate: env("ALERT_ALLOW_PRIVATE_TARGETS") == "true", DashboardURL: env("DASHBOARD_URL"),
 			SMTP: alerts.SMTPConfig{Addr: env("SMTP_ADDR"), User: env("SMTP_USER"), Password: env("SMTP_PASSWORD"), From: env("SMTP_FROM")}},

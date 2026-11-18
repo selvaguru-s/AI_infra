@@ -23,6 +23,7 @@ export async function applyRecommendation(requested: string, target: string, not
     note: `Applied from Recommendations. ${note}`.slice(0, 500),
   });
   if (error) return { ok: false, error: "Could not create the rule. Check that the model is available to you." };
+  await supabase.from("model_suggestions").update({ status: "applied" }).eq("project_id", ctx.project.id).eq("requested", requested).eq("option_model", target);
   revalidatePath("/advisor");
   revalidatePath("/rules");
   return { ok: true, message: `Rule created: requests for ${requested} in ${ctx.project.name} now use ${target}. Gateways pick it up within a minute. You can turn it off on the Model rules page.` };

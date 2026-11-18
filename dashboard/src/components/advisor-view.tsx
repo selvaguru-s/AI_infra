@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Lightbulb } from "lucide-react";
 import { applyRecommendation } from "@/app/(app)/advisor-actions";
+import { applyTrial, discardTrial, setSuggestionStatus, startTrial } from "@/app/(app)/trial-actions";
 import { Dialog } from "@/components/dialog";
 import { EmptyState } from "@/components/empty-state";
 import { Tone } from "@/components/form";
@@ -14,14 +15,28 @@ import { Button } from "@/components/ui/button";
 import { MIN_SAMPLES, totalSavings, type Card, type Option } from "@/lib/advisor-math";
 import { money } from "@/lib/insights-math";
 import { useCaseLabel } from "@/lib/usecase";
+import { TRIAL_MIN_DAYS, TRIAL_SPLIT_PCT } from "@/lib/trial-math";
+import type { SuggestionStatus, TrialView } from "@/lib/trials";
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const q2 = (v: number) => v.toFixed(2);
 
-export function AdvisorView({ project, cards, error, canApply }: { project: { id: string; name: string } | null; cards: Card[] | null; error: string | null; canApply: boolean }) {
+export function AdvisorView({ project, cards, error, canApply, trials = [], statuses = [] }: {
+  project: { id: string; name: string } | null; cards: Card[] | null; error: string | null; canApply: boolean; trials?: TrialView[]; statuses?: SuggestionStatus[];
+}) {
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
   const [apply, setApply] = useState<{ card: Card; option: Option } | null>(null);
+  const [trial, setTrial] = useState<{ card: Card; option: Option } | null>(null);
+  const [ending, setEnding] = useState<{ t: TrialView; how: "apply" | "discard" } | null>(null);
+  const statusOf = (c: Card, o: Option) => statuses.find((s) => s.useCase === c.useCase && s.model === c.model && s.optionModel === o.model)?.status;
+  const newCount = statuses.filter((s) => s.status === "new").length;
+  const running = (requested: string) => trials.find((t) => t.status === "running" && t.requested === requested);
+  const run = (fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>, after?: () => void) => start(async () => {
+    const r = await fn();
+    setFlash(r.ok ? { kind: "success", text: r.message ?? "Done." } : { kind: "danger", text: r.error });
+    after?.();
+  });
   const savings = cards ? totalSavings(cards) : 0;
   const withOptions = cards?.filter((c) => c.status === "ok").length ?? 0;
 
@@ -29,6 +44,46 @@ export function AdvisorView({ project, cards, error, canApply }: { project: { id
     <div className="flex flex-col gap-6">
       <PageHeader title="Recommendations" description={`Which model to use for each kind of work${project ? ` in ${project.name}` : ""}, from the last 30 days of your own traffic and scores. Nothing changes until you press Apply.`} />
       <FlashAlert flash={flash} />
+      {newCount > 0 && (
+        <div role="status" data-testid="advisor-new" data-count={newCount} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-secondary p-3 text-sm">
+          <span>{newCount === 1 ? "1 new suggestion" : `${newCount} new suggestions`} from the weekly check.</span>
+          {canApply && <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => setSuggestionStatus(null, "seen"))}>Mark all as seen</Button>}
+        </div>
+      )}
+      {trials.length > 0 && (
+        <section aria-labelledby="trials-heading" className="flex flex-col gap-3" data-testid="trials">
+          <div>
+            <h2 id="trials-heading" className="text-base font-semibold">Trials</h2>
+            <p className="text-sm text-muted-foreground">A trial sends {TRIAL_SPLIT_PCT}% of the requests for a model name to the new model and compares its judged quality with the current model's. After {TRIAL_MIN_DAYS} days you decide.</p>
+          </div>
+          <ul className="flex flex-col gap-3">
+            {trials.map((t) => (
+              <li key={t.id} data-testid="trial" data-requested={t.requested} data-candidate={t.candidate} data-status={t.status} data-state={t.verdict.state} data-days={t.days}
+                data-canary-n={t.canary.n} data-baseline-n={t.baseline.n} className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm"><span className="font-mono font-medium">{t.requested}</span> → <span className="font-mono font-medium">{t.candidate}</span> on {t.splitPct}% of requests
+                    <span className="text-muted-foreground"> · {t.status === "running" ? `day ${t.days}` : `${t.days} days`}</span></p>
+                  <Tone tone={t.status === "running" ? "neutral" : t.status === "applied" ? "good" : "warn"}>{t.status === "running" ? "Running" : t.status === "applied" ? "Applied" : "Discarded"}</Tone>
+                </div>
+                <p className="text-sm text-muted-foreground" data-testid="trial-scores">
+                  New model {t.canary.avg !== null ? q2(t.canary.avg) : "no score yet"} ({t.canary.n} judged) · {t.currentModel} {t.baseline.avg !== null ? q2(t.baseline.avg) : "no score yet"} ({t.baseline.n} judged)
+                </p>
+                {t.status === "running" && (
+                  <>
+                    <p className="text-sm" data-testid="trial-verdict" data-state={t.verdict.state}>{t.verdict.text}</p>
+                    {canApply && (
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" onClick={() => setEnding({ t, how: "apply" })}>Apply to all requests</Button>
+                        <Button size="sm" variant="outline" onClick={() => setEnding({ t, how: "discard" })}>Discard</Button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {error && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{error}</p>}
       {!project && <div className="rounded-xl border"><EmptyState icon={Lightbulb} title="Select a project" hint="Recommendations are made per project. Choose one in the sidebar." /></div>}
       {project && cards && cards.length === 0 && <div className="rounded-xl border"><EmptyState icon={Lightbulb} title="Not enough traffic yet" hint="A use case needs at least 20 successful requests in 30 days to get a recommendation." /></div>}
@@ -64,6 +119,7 @@ export function AdvisorView({ project, cards, error, canApply }: { project: { id
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm">
                         <span className="font-mono font-medium">{o.model}</span>{" "}
+                        {statusOf(c, o) === "new" && <span data-testid="advisor-option-new"><Tone tone="good">New this week</Tone>{" "}</span>}
                         <span className="text-muted-foreground">quality {q2(o.quality)} vs {q2(c.quality ?? 0)}{o.measured ? "" : " (our estimate)"}</span>
                       </p>
                       <p className="font-mono text-sm font-semibold">
@@ -74,6 +130,11 @@ export function AdvisorView({ project, cards, error, canApply }: { project: { id
                     <div className="flex flex-wrap gap-2">
                       <Button asChild variant="outline" size="sm"><Link href={`/evals/new?candidates=${encodeURIComponent(c.model)},${encodeURIComponent(o.model)}`}>Confirm with an eval</Link></Button>
                       {canApply && <Button size="sm" onClick={() => setApply({ card: c, option: o })}>Apply</Button>}
+                      {canApply && !running(c.requested) && <Button size="sm" variant="outline" onClick={() => setTrial({ card: c, option: o })}>Try on {TRIAL_SPLIT_PCT}% of traffic</Button>}
+                      {canApply && running(c.requested) && <span className="self-center text-xs text-muted-foreground">A trial for {c.requested} is running</span>}
+                      {canApply && (statusOf(c, o) === "new" || statusOf(c, o) === "seen") && (
+                        <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => setSuggestionStatus({ useCase: c.useCase, model: c.model, optionModel: o.model }, "dismissed"))}>Dismiss</Button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -82,6 +143,35 @@ export function AdvisorView({ project, cards, error, canApply }: { project: { id
           </ul>
         </>
       )}
+
+      <Dialog isOpen={!!trial} onClose={() => setTrial(null)} title={trial ? `Try ${trial.option.model} on ${TRIAL_SPLIT_PCT}% of traffic?` : ""}>
+        {trial && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm">This adds a rule to {project?.name}: {TRIAL_SPLIT_PCT}% of the requests for <span className="font-mono">{trial.card.requested}</span> will run on <span className="font-mono">{trial.option.model}</span>, the rest stay as they are.
+              It also creates two quality monitors that judge the answers of both models. After {TRIAL_MIN_DAYS} days you compare them here and choose Apply or Discard.</p>
+            <p role="note" className="rounded-lg bg-secondary p-3 text-sm">Judging costs a little (each monitor stops at $1 a day) and needs request bodies to be stored. The rule changes what runs for real users on {TRIAL_SPLIT_PCT}% of requests.</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setTrial(null)}>Cancel</Button>
+              <Button disabled={pending} onClick={() => run(() => startTrial(trial.card.requested, trial.card.model, trial.option.model, trial.card.useCase), () => setTrial(null))}>Start trial</Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog isOpen={!!ending} onClose={() => setEnding(null)} title={ending ? (ending.how === "apply" ? `Use ${ending.t.candidate} for every ${ending.t.requested} request?` : `Discard the trial of ${ending.t.candidate}?`) : ""}>
+        {ending && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm">{ending.how === "apply"
+              ? `The trial's rule becomes a normal rule: every request for ${ending.t.requested} will run on ${ending.t.candidate}. You can turn the rule off on the Model rules page.`
+              : `The trial's rule is deleted, so ${ending.t.requested} goes back to what it was. The two monitors are paused.`}</p>
+            {ending.t.verdict.state !== "good" && ending.how === "apply" && <p role="note" className="rounded-lg bg-secondary p-3 text-sm">{ending.t.verdict.text}</p>}
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setEnding(null)}>Cancel</Button>
+              <Button disabled={pending} variant={ending.how === "apply" ? "default" : "destructive"} onClick={() => run(() => (ending.how === "apply" ? applyTrial(ending.t.id) : discardTrial(ending.t.id)), () => setEnding(null))}>{ending.how === "apply" ? "Apply" : "Discard"}</Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
 
       <Dialog isOpen={!!apply} onClose={() => setApply(null)} title={apply ? `Use ${apply.option.model} instead of ${apply.card.requested}?` : ""}>
         {apply && (

@@ -128,6 +128,8 @@ type fakeMetrics struct {
 	// quality_drop (3.10b): returns (average, scores) for the window [from, to); nil = no scores
 	quality     func(from, to time.Time) (float64, int64)
 	qualityCall []time.Time // every `from` asked for
+	// suggestion (3.14b-2): returns (count, top saving) for the threshold asked
+	suggest func(org, project string, min float64) (int64, float64)
 }
 
 func (f *fakeMetrics) SpendInHour(_ context.Context, org, project, model string, hour time.Time) (float64, error) {
@@ -596,7 +598,7 @@ func TestQualityDropFiresExactlyOneAlertAndResolves(t *testing.T) {
 	if st.count("r-q") != 0 || len(fs.sent) != 0 {
 		t.Fatal("a 0.02 dip is below the 0.05 threshold: no alert")
 	}
-	recent = 0.80 // the forced drop: 0.10 lower
+	recent = 0.80            // the forced drop: 0.10 lower
 	for i := 0; i < 4; i++ { // the condition persists over many ticks: still exactly one alert and one notification
 		tick(t, e)
 	}
@@ -680,5 +682,52 @@ func TestQualityDropMetricErrorsNeverFireOrResolve(t *testing.T) {
 	_ = e.Tick(context.Background())
 	if st.open("r-q") != 1 {
 		t.Fatal("a metrics error must not resolve an open alert")
+	}
+}
+
+func (f *fakeMetrics) NewSuggestions(_ context.Context, org, project string, min float64) (int64, float64, error) {
+	if f.err != nil || f.suggest == nil {
+		return 0, 0, f.err
+	}
+	n, top := f.suggest(org, project, min)
+	return n, top, nil
+}
+
+// module 3.14b-2: the suggestion rule is active while new suggestions worth the threshold exist
+func TestSuggestionRuleFiresOnceAndResolvesWhenTheyAreLookedAt(t *testing.T) {
+	e, st, fm, fs, _ := setup(rule("r-s", "suggestion", `{"min_savings_usd":10}`, "c1"))
+	var n int64
+	top := 0.0
+	var asked []float64
+	fm.suggest = func(org, project string, min float64) (int64, float64) { asked = append(asked, min); return n, top }
+	tick(t, e)
+	if st.count("r-s") != 0 || len(fs.sent) != 0 {
+		t.Fatal("no suggestions, no alert")
+	}
+	n, top = 2, 42.5
+	for i := 0; i < 3; i++ {
+		tick(t, e)
+	}
+	if st.count("r-s") != 1 || len(fs.sent) != 1 || fs.sent[0].event != "fired" {
+		t.Fatalf("new suggestions fire one alert, once: %d %+v", st.count("r-s"), fs.sent)
+	}
+	a := st.alerts[0]
+	if a.Type != "suggestion" || a.Severity != "info" || !strings.Contains(a.Title, "2 new model suggestion") || !strings.Contains(a.Title, "$42.50") {
+		t.Fatalf("%s / %s", a.Severity, a.Title)
+	}
+	for _, m := range asked {
+		if m != 10 {
+			t.Fatalf("the rule's threshold is passed on: %v", asked)
+		}
+	}
+	n, top = 0, 0 // the user looked at them (seen / dismissed / applied)
+	tick(t, e)
+	if st.open("r-s") != 0 || len(fs.sent) != 2 || fs.sent[1].event != "resolved" {
+		t.Fatalf("resolves once nothing is new: %+v", fs.sent)
+	}
+	n, top = 1, 15 // next week's run finds something else: a new alert
+	tick(t, e)
+	if st.count("r-s") != 2 {
+		t.Fatalf("a later batch opens a new alert: %d", st.count("r-s"))
 	}
 }

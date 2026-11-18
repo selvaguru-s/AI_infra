@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 VENV=tests/e2e/.venv
 [ -d $VENV ] || { python3 -m venv $VENV && $VENV/bin/pip install -q -r tests/e2e/requirements.txt; }
 redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
-(cd gateway && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/monitorworker-bin ./cmd/monitorworker && go build -o /tmp/scoreworker-bin ./cmd/scoreworker)
+(cd gateway && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/monitorworker-bin ./cmd/monitorworker && go build -o /tmp/scoreworker-bin ./cmd/scoreworker && go build -o /tmp/suggestionworker-bin ./cmd/suggestionworker)
 pkill -x gateway-bin 2>/dev/null || true; pkill -x mockllm-bin 2>/dev/null || true
 rm -f /tmp/otlp-e2e.jsonl
 pkill -f otlp_collector.py 2>/dev/null || true
@@ -123,6 +123,12 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/auto_e2e.py
 
 # Cascade (3.14a): the cheap model answers first; a failed check costs a second call on the strong model; calls counted at the mock.
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/cascade_e2e.py
+
+# Canary split and exploration (3.14b): ~10% of 1,000 requests use a split rule, opt-in exploration of the runner-up, tags in ClickHouse.
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/experiment_e2e.py
+
+# Weekly model suggestions (3.14b-2): the real worker over seeded traffic and scores; saving equals an independent computation; statuses survive reruns.
+$VENV/bin/python tests/e2e/suggestions_e2e.py
 
 # Logs (2.3): body-storage switch + retention job (skipped when ClickHouse is not running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/logs_e2e.py

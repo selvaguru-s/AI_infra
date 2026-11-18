@@ -494,3 +494,15 @@
 - Accepted cheap answers are not cached: the exact cache key belongs to the strong model, so storing them there would serve a cheap answer to anyone asking for the strong model.
 - JSON/schema check is a hand-written subset (type, required, property/item types): no new dependency without asking; anything fancier is not checked.
 
+## Module 3.14b-1 (2026-11-18)
+- Split in two with the user: experiments first (canary split, exploration), suggestions job and the 'Try on 10%' UI next. The suggestion job will store its result and emit an alert event (user's choice).
+- A canary is a property of a rule (`split_pct`), decided per request from a hash of the request id, not a random call: the same id always lands on the same side and the share is testable. Only `model` rules can be split; a request outside the split continues to the next rule as if the rule did not exist.
+- Exploration is opt-in per agent and capped at 10%, and it picks the runner-up of the router's ranking (already above the quality floor), so it never samples a model the router considers too weak. It bypasses sticky sessions in both directions so a conversation is not moved by an experiment.
+- Experiments are judged by the existing quality monitors through a tag filter (`experiment=canary|explore`) instead of a second judging pipeline.
+
+## Module 3.14b-2 (2026-11-18)
+- The weekly job is a Go worker, not a dashboard route: the dashboard deliberately holds no service-role key. That needed the advisor rules in Go, so `internal/advisor` is a port tested against the SAME worked examples as the TypeScript version (a rule changed in one place fails a test in the other).
+- Suggestions are stored per (project, use case, model, option); a rerun updates the numbers but never the status the user chose; rows that stop holding are removed (applied ones stay as history). The alert is a normal polled rule type ("suggestion") so it reuses channels, dedupe and resolve; it is active while `new` suggestions exist, so looking at them resolves it.
+- A trial owns a split rule and two monitors and records them in `canary_trials`; the verdict is only an opinion with the advisor's own tolerance (0.02), a 7-day minimum and 30 judged answers per side. Apply and Discard are explicit clicks; ending a trial closes the record first so a half-finished clean-up can be repeated by hand.
+- Trial monitors are judged at 50 % (canary) and 5 % (current model) so both sides collect comparable numbers while the canary only gets 10 % of the traffic.
+

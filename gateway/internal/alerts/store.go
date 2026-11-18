@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -182,4 +183,23 @@ func (p *PostgREST) FinishDelivery(ctx context.Context, id, status, lastErr stri
 	}
 	_, err := p.do(ctx, "PATCH", "alert_deliveries?id=eq."+url.QueryEscape(id), row, "return=minimal", nil)
 	return err
+}
+
+// NewSuggestions: the weekly suggestions (table model_suggestions) of kind "cheaper" that are still new and save at least minSavingsUSD a month.
+func (p *PostgREST) NewSuggestions(ctx context.Context, org, project string, minSavingsUSD float64) (int64, float64, error) {
+	q := "model_suggestions?select=savings_usd&status=eq.new&kind=eq.cheaper&org_id=eq." + url.QueryEscape(org) +
+		"&savings_usd=gte." + strconv.FormatFloat(minSavingsUSD, 'f', -1, 64) + "&order=savings_usd.desc&limit=1000"
+	if project != "" {
+		q += "&project_id=eq." + url.QueryEscape(project)
+	}
+	var rows []struct {
+		Savings float64 `json:"savings_usd"`
+	}
+	if _, err := p.do(ctx, "GET", q, nil, "", &rows); err != nil {
+		return 0, 0, err
+	}
+	if len(rows) == 0 {
+		return 0, 0, nil
+	}
+	return int64(len(rows)), rows[0].Savings, nil
 }

@@ -134,6 +134,8 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
                   <TextInput label="Max output price" value={dlg.input.limits.maxOutputPrice} onChange={(v) => setLimit({ maxOutputPrice: v })} inputMode="decimal" placeholder="no limit" hint="USD per 1M tokens" />
                   <TextInput label="Max latency" value={dlg.input.limits.maxLatencyMs} onChange={(v) => setLimit({ maxLatencyMs: v })} inputMode="numeric" placeholder="no limit" hint="p95, in milliseconds" />
                 </div>
+                <TextInput label="Explore the runner-up (optional)" value={dlg.input.limits.explorePct} onChange={(v) => setLimit({ explorePct: v })} inputMode="decimal" placeholder="off" className="max-w-48"
+                  hint="Percent of requests (up to 10) sent to the second-best model so its quality can be measured. Judge them with a quality monitor filtered on the tag experiment=explore." />
                 <MultiPick label="Only choose among these models" value={dlg.input.limits.allowedModels} onChange={(v) => setLimit({ allowedModels: v })} items={modelItems} none="Any model your key may use" max={100} />
               </fieldset>
             )}

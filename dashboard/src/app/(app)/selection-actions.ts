@@ -89,6 +89,7 @@ export async function deleteAgent(id: string): Promise<ActionResult> {
 export type ModelRuleInput = {
   scope: "org" | "project" | "agent" | "key"; scopeId: string; pattern: string; action: "model" | "default" | "auto";
   target: string; goal: string; priority: number; enabled: boolean; note: string;
+  splitPct?: string; // module 3.14b: "" or 100 = every matching request; 1-99 = a canary share (model rules only)
 };
 
 export async function saveModelRule(id: string | null, input: ModelRuleInput): Promise<ActionResult> {
@@ -101,7 +102,11 @@ export async function saveModelRule(id: string | null, input: ModelRuleInput): P
   if (input.action === "auto" && !GOALS.includes(input.goal as (typeof GOALS)[number])) return { ok: false, error: "Choose a goal." };
   if (!Number.isInteger(input.priority) || input.priority < 0 || input.priority > 10000) return { ok: false, error: "Priority: a whole number from 0 to 10000 (lower runs first)." };
   if (input.note.length > 500) return { ok: false, error: "Note: up to 500 characters." };
+  const splitText = (input.splitPct ?? "").trim();
+  const split = splitText === "" || input.action !== "model" ? 100 : Number(splitText);
+  if (!Number.isInteger(split) || split < 1 || split > 100) return { ok: false, error: "Share of requests: a whole number from 1 to 100." };
   const row = {
+    split_pct: split,
     scope: input.scope, scope_id: input.scope === "org" ? null : input.scopeId, pattern, action: input.action,
     target: input.action === "model" ? input.target : null, goal: input.action === "auto" ? input.goal : null,
     priority: input.priority, enabled: input.enabled, note: input.note.trim() || null,

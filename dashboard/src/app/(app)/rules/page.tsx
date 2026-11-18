@@ -10,7 +10,7 @@ export default async function RulesPage() {
   const supabase = await createClient();
   const canManage = can(ctx.role, "keys.manage");
   const [rules, agents, models, keys] = await Promise.all([
-    supabase.from("model_rules").select("id, scope, scope_id, pattern, action, target, goal, priority, enabled, note").eq("org_id", ctx.org.id).order("priority").order("created_at"),
+    supabase.from("model_rules").select("id, scope, scope_id, pattern, action, target, goal, priority, enabled, note, split_pct").eq("org_id", ctx.org.id).order("priority").order("created_at"),
     supabase.from("model_profiles").select("id, name, description, project_id, mode, fixed_model, goal, fallbacks, locked").eq("org_id", ctx.org.id).order("name"),
     supabase.from("models").select("public_name, capabilities").order("public_name"),
     ctx.project && canManage

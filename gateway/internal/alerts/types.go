@@ -90,6 +90,12 @@ type windowParams struct {
 	Model        string  `json:"model"`
 }
 
+// suggestionParams: the suggestion rule (module 3.14b-2). Active while the project (or the organization) has weekly model suggestions nobody has
+// looked at yet that would save at least MinSavingsUSD per month.
+type suggestionParams struct {
+	MinSavingsUSD float64 `json:"min_savings_usd"`
+}
+
 // qualityParams: the quality_drop rule (module 3.10b). The average judge score of the last WindowDays days is compared with the
 // average of the WindowDays before that.
 type qualityParams struct {

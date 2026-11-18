@@ -18,12 +18,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 export type ModelRuleRow = {
   id: string; scope: "org" | "project" | "agent" | "key"; scope_id: string | null; pattern: string; action: "model" | "default" | "auto";
-  target: string | null; goal: string | null; priority: number; enabled: boolean; note: string | null;
+  target: string | null; goal: string | null; priority: number; enabled: boolean; note: string | null; split_pct?: number | null;
 };
 
 const SCOPES = [["org", "The whole organization"], ["project", "One project"], ["agent", "One agent"], ["key", "One API key"]] as const;
 const ACTIONS = [["model", "Use a specific model"], ["default", "Use the default model"]] as const; // "auto" arrives with the auto router (3.13)
-const empty = (projectId: string): ModelRuleInput => ({ scope: "project", scopeId: projectId, pattern: "", action: "model", target: "", goal: "balanced", priority: 100, enabled: true, note: "" });
+const empty = (projectId: string): ModelRuleInput => ({ scope: "project", scopeId: projectId, pattern: "", action: "model", target: "", goal: "balanced", priority: 100, enabled: true, note: "", splitPct: "" });
 
 export function RulesView({ rules, agents, keys, models, projects, project, hits, canManage }: {
   rules: ModelRuleRow[]; agents: AgentRow[]; keys: KeyOption[]; models: string[]; projects: { id: string; name: string }[];
@@ -87,7 +87,7 @@ export function RulesView({ rules, agents, keys, models, projects, project, hits
               <TableRow key={r.id} data-testid="rule-row" data-pattern={r.pattern}>
                 <TableCell>{scopeName(r)}{r.note && <div className="text-xs text-muted-foreground">{r.note}</div>}</TableCell>
                 <TableCell><code>{r.pattern}</code></TableCell>
-                <TableCell>{thenText(r)}</TableCell>
+                <TableCell>{thenText(r)}{r.split_pct && r.split_pct < 100 && <> <span data-testid="rule-split"><Tone tone="neutral">{r.split_pct}% of requests</Tone></span></>}</TableCell>
                 <TableCell className="text-right font-mono">{r.priority}</TableCell>
                 <TableCell className="text-right font-mono" data-testid="rule-hits">{hits[r.id] ?? 0}</TableCell>
                 <TableCell><Switch checked={r.enabled} disabled={!canManage || pending} onCheckedChange={(v) => run(() => toggleModelRule(r.id, v))} aria-label={`Rule ${r.pattern} on`} /></TableCell>
@@ -96,7 +96,7 @@ export function RulesView({ rules, agents, keys, models, projects, project, hits
                     <div className="flex justify-end gap-1">
                       <Button size="sm" variant="outline" aria-label={`Edit rule ${r.pattern}`} onClick={() => {
                         setErr(null);
-                        setDlg({ id: r.id, input: { scope: r.scope, scopeId: r.scope_id ?? "", pattern: r.pattern, action: r.action === "auto" ? "default" : r.action, target: r.target ?? "", goal: r.goal ?? "balanced", priority: r.priority, enabled: r.enabled, note: r.note ?? "" } });
+                        setDlg({ id: r.id, input: { scope: r.scope, scopeId: r.scope_id ?? "", pattern: r.pattern, action: r.action === "auto" ? "default" : r.action, target: r.target ?? "", goal: r.goal ?? "balanced", priority: r.priority, enabled: r.enabled, note: r.note ?? "", splitPct: r.split_pct && r.split_pct < 100 ? String(r.split_pct) : "" } });
                       }}>Edit</Button>
                       <Button size="sm" variant="outline" className="text-[color:var(--destructive-text)]" disabled={pending} aria-label={`Delete rule ${r.pattern}`} onClick={() => run(() => deleteModelRule(r.id))}>Delete</Button>
                     </div>
@@ -124,6 +124,10 @@ export function RulesView({ rules, agents, keys, models, projects, project, hits
             <TextInput label="When code asks for" value={dlg.input.pattern} onChange={(v) => set({ pattern: v })} placeholder="gpt-4o*" hint="A model name. * matches anything, e.g. claude-* or *-mini." />
             <SimpleSelect label="Then" value={dlg.input.action} onChange={(v) => set({ action: v as ModelRuleInput["action"] })} items={ACTIONS} showLabel />
             {dlg.input.action === "model" && <SimpleSelect label="Model to use" value={dlg.input.target} onChange={(v) => set({ target: v })} items={[["", "Choose a model"], ...modelItems]} showLabel />}
+            {dlg.input.action === "model" && (
+              <TextInput label="Share of requests (%)" value={dlg.input.splitPct ?? ""} onChange={(v) => set({ splitPct: v.replace(/\D/g, "") })} inputMode="numeric" placeholder="100" className="max-w-40"
+                hint="Empty or 100: every matching request. A smaller number, like 10, is a canary: only that share uses the model, the rest carry on as before. Judge it with a quality monitor filtered on the tag experiment=canary." />
+            )}
             <TextInput label="Priority" value={String(dlg.input.priority)} onChange={(v) => set({ priority: Number(v.replace(/\D/g, "") || 0) })} inputMode="numeric" className="max-w-40" hint="Lower runs first." />
             <TextInput label="Note (optional)" value={dlg.input.note} onChange={(v) => set({ note: v })} maxLength={500} />
             <SwitchField label="Rule is on" checked={dlg.input.enabled} onChange={(v) => set({ enabled: v })} />

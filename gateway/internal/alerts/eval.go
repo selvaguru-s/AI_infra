@@ -20,6 +20,9 @@ type Metrics interface {
 	QualityAverage(ctx context.Context, org, project, model string, from, to time.Time) (avg float64, scores int64, err error)
 	// ProviderStatuses is the PUBLIC platform status (module 2.7): provider -> operational|degraded|outage.
 	ProviderStatuses(ctx context.Context) (map[string]ProviderState, error)
+	// NewSuggestions counts the weekly "cheaper model" suggestions still marked new that would save at least minSavingsUSD a month, and the largest
+	// saving among them. project "" = the whole organization.
+	NewSuggestions(ctx context.Context, org, project string, minSavingsUSD float64) (count int64, topUSD float64, err error)
 }
 
 // ProviderState is one provider's entry of the public status.
@@ -46,6 +49,8 @@ func Evaluate(ctx context.Context, m Metrics, r Rule, now time.Time) ([]Breach, 
 		b, err = evalLatency(ctx, m, r, now)
 	case "quality_drop":
 		b, err = evalQualityDrop(ctx, m, r, now)
+	case "suggestion":
+		b, err = evalSuggestion(ctx, m, r)
 	case "provider_outage":
 		return evalProviderOutage(ctx, m, r)
 	default:
@@ -205,5 +210,23 @@ func evalQualityDrop(ctx context.Context, m Metrics, r Rule, now time.Time) (Bre
 		b.Severity = "critical"
 	}
 	b.Title = fmt.Sprintf("Answer quality fell by %.2f: average judge score %.2f over the last %d days vs %.2f the %d days before (%d and %d scores)", fell, recent, p.WindowDays, base, p.WindowDays, nRecent, nBase)
+	return b, nil
+}
+
+// Suggestions: active while there is at least one new "cheaper model" suggestion worth the threshold. It resolves by itself when the user has
+// looked at them (status seen, dismissed or applied), so one open alert at a time is the "there is something to look at" signal.
+func evalSuggestion(ctx context.Context, m Metrics, r Rule) (Breach, error) {
+	p := suggestionParams{}
+	if len(r.Params) > 0 {
+		if err := json.Unmarshal(r.Params, &p); err != nil {
+			return Breach{}, err
+		}
+	}
+	n, top, err := m.NewSuggestions(ctx, r.OrgID, r.ProjectID, p.MinSavingsUSD)
+	if err != nil {
+		return Breach{}, err
+	}
+	b := Breach{Active: n > 0, Severity: "info", Details: map[string]any{"suggestions": n, "top_savings_usd": round(top), "min_savings_usd": p.MinSavingsUSD}}
+	b.Title = fmt.Sprintf("%d new model suggestion(s): the best would save about $%.2f per month", n, top)
 	return b, nil
 }

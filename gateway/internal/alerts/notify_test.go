@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -230,3 +231,26 @@ func TestEmailWithoutServerConfigIsNotConfiguredNotAnError(t *testing.T) {
 }
 
 var _ = strconv.Itoa
+
+// module 3.14b-2: the suggestion rule's query against Supabase (service key, filters, scope) and its answer
+func TestPostgRESTNewSuggestionsAsksForNewCheaperOnesAboveTheThreshold(t *testing.T) {
+	var gotPath, gotKey string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotKey = r.URL.RequestURI(), r.Header.Get("apikey")
+		fmt.Fprint(w, `[{"savings_usd": 42.5}, {"savings_usd": 12}]`)
+	}))
+	defer srv.Close()
+	p := &PostgREST{URL: srv.URL, ServiceKey: "svc"}
+	n, top, err := p.NewSuggestions(context.Background(), "org-1", "proj-1", 10)
+	if err != nil || n != 2 || top != 42.5 || gotKey != "svc" {
+		t.Fatalf("%d %v %v key=%s", n, top, err, gotKey)
+	}
+	for _, want := range []string{"status=eq.new", "kind=eq.cheaper", "org_id=eq.org-1", "project_id=eq.proj-1", "savings_usd=gte.10", "order=savings_usd.desc"} {
+		if !strings.Contains(gotPath, want) {
+			t.Fatalf("query %s lacks %s", gotPath, want)
+		}
+	}
+	if _, _, err := p.NewSuggestions(context.Background(), "org-1", "", 0); err != nil || strings.Contains(gotPath, "project_id") {
+		t.Fatalf("an org-wide rule does not filter by project: %s %v", gotPath, err)
+	}
+}
