@@ -30,6 +30,10 @@ test("every page explains itself, the note can be hidden for good, and the Help 
   await expect(page.getByRole("heading", { name: "Words you will see" })).toBeVisible();
   await expect(page.getByText("Failover", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Playground" }).first()).toBeVisible();
+  // the Help page points to the public documentation
+  await page.getByTestId("docs-link").getByRole("link", { name: "Read the documentation" }).click();
+  await expect(page).toHaveURL(/\/docs$/);
+  await expect(page.getByRole("heading", { name: "AI Gateway documentation", level: 1 })).toBeVisible();
 });
 
 test("technical words explain themselves on hover", async ({ page }) => {

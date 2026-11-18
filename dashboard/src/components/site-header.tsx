@@ -13,6 +13,7 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
         </Link>
         <nav aria-label="Site" className="hidden items-center gap-5 text-sm text-muted-foreground sm:flex">
           <Link href="/models" className="hover:text-foreground">Models</Link>
+          <Link href="/docs" className="hover:text-foreground">Docs</Link>
           <Link href="/status" className="hover:text-foreground">Status</Link>
         </nav>
         <div className="ml-auto flex items-center gap-2">
@@ -38,6 +39,7 @@ export function SiteFooter() {
         <span>AI Gateway: one API for every model.</span>
         <nav aria-label="Footer" className="flex gap-4">
           <Link href="/models" className="hover:text-foreground">Models</Link>
+          <Link href="/docs" className="hover:text-foreground">Docs</Link>
           <Link href="/status" className="hover:text-foreground">System status</Link>
         </nav>
       </div>

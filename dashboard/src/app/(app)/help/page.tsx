@@ -27,6 +27,9 @@ export default async function HelpPage() {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-8">
       <PageHeader title="Help" description="What each page is for, and what the technical words mean. Only pages your role can open are listed." />
+      <p className="rounded-lg border bg-secondary p-3 text-sm" data-testid="docs-link">
+        Want the bigger picture? <Link href="/docs" className="link font-medium">Read the documentation</Link>: guides in plain words, and developer docs for the API.
+      </p>
       <section aria-labelledby="pages-h">
         <h2 id="pages-h" className="mb-3 text-lg font-semibold">The pages</h2>
         <dl className="flex flex-col gap-3">
