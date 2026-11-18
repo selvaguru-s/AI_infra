@@ -4,6 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f .env ] && { set -a; . ./.env; set +a; }
+# wait until the gateways on the given ports answer /healthz (a gateway loads its catalog from the hosted Supabase on start: a fixed sleep is not enough on a slow day)
+wait_up() { for port in "$@"; do for _ in $(seq 1 120); do curl -fs "http://localhost:$port/healthz" >/dev/null 2>&1 && continue 2; sleep 0.5; done; echo "gateway on :$port did not start in 60 s"; exit 1; done; }
 VENV=tests/e2e/.venv
 [ -d $VENV ] || { python3 -m venv $VENV && $VENV/bin/pip install -q -r tests/e2e/requirements.txt; }
 redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
@@ -18,6 +20,7 @@ OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 ANTHROPIC_API_KEY=mock
   GOOGLE_API_KEY=mock GOOGLE_BASE_URL=http://127.0.0.1:9001 DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway.log 2>&1 &
 sleep 2.5
+wait_up 8080
 export GATEWAY_KEY=$(scripts/dev-key.sh)
 $VENV/bin/python tests/e2e/openai_sdk.py
 $VENV/bin/python tests/e2e/cross_format.py
@@ -32,6 +35,7 @@ for spec in "8081:" "8082:2024-10-21"; do
   GATEWAY_ADDR=:$port AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 AZURE_OPENAI_API_VERSION=$ver /tmp/gateway-bin >/tmp/gateway-azure-$port.log 2>&1 &
 done
 sleep 2
+wait_up 8081 8082
 GATEWAY_URL=http://localhost:8081 AZURE_MODE=v1 $VENV/bin/python tests/e2e/azure_e2e.py
 GATEWAY_URL=http://localhost:8082 AZURE_MODE=classic $VENV/bin/python tests/e2e/azure_e2e.py
 
@@ -45,6 +49,7 @@ GATEWAY_ADDR=:8084 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9002 \
 GATEWAY_ADDR=:8085 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9003 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9003 /tmp/gateway-bin >/tmp/gateway-429.log 2>&1 &
 sleep 2
+wait_up 8083 8084 8085
 GATEWAY_URL=http://localhost:8083 DEAD_STATS=http://127.0.0.1:9002 ALLDOWN_URL=http://localhost:8084 RATELIMIT_URL=http://localhost:8085 BREAKER_OPEN_SECONDS=3 \
   $VENV/bin/python tests/e2e/failover_e2e.py
 
@@ -52,18 +57,21 @@ GATEWAY_URL=http://localhost:8083 DEAD_STATS=http://127.0.0.1:9002 ALLDOWN_URL=h
 GATEWAY_ADDR=:8088 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9002 /tmp/gateway-bin >/tmp/gateway-azure-down.log 2>&1 &
 sleep 2
+wait_up 8088
 GATEWAY_URL=http://localhost:8080 AZURE_DOWN_URL=http://localhost:8088 $VENV/bin/python tests/e2e/azure_catalog_e2e.py
 
 # BYOK + access modes against the REAL Supabase (Auth, Vault, RLS) with 1s key/credential cache TTLs.
 SEMANTIC_CACHE_TIMEOUT_MS=3000 CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=e2e-dummy-secret DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 PROMPT_LABEL_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
   ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway-byok.log 2>&1 &
 sleep 2
+wait_up 8086
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/byok_e2e.py
 
 # Key limits (1.15) against real Supabase + real Redis. A second gateway trusts loopback as a proxy (X-Forwarded-For).
 GATEWAY_ADDR=:8087 TRUSTED_PROXY_CIDRS=127.0.0.0/8,::1/128 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
   ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-proxy.log 2>&1 &
 sleep 2
+wait_up 8087
 GATEWAY_URL=http://localhost:8086 PROXY_GATEWAY_URL=http://localhost:8087 $VENV/bin/python tests/e2e/limits_e2e.py
 
 # Budgets (1.16) against real Supabase + real Redis.
@@ -120,10 +128,13 @@ $VENV/bin/python tests/e2e/scores_e2e.py
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/usecase_e2e.py
 # A gateway for the auto-routing family (3.13 / 3.14) with EVERY provider configured: the catalog is Azure first and auto only considers models with a
 # usable route, so on the BYOK gateway above (no Azure, no Google, no DeepSeek) a model like gpt-4.1 would silently drop out of the ranking.
-GATEWAY_ADDR=:8094 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 CLICKHOUSE_URL=http://localhost:8123 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
+# No CLICKHOUSE_URL on purpose: that is the router's only source of recent p95 latency, and the traffic of the scripts that ran before (slow-path tests, hundreds of
+# fast requests) would change the ranking from run to run; the scripts below compute their expectations with the latency term at 0.
+GATEWAY_ADDR=:8094 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
   ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 GOOGLE_API_KEY=mock GOOGLE_BASE_URL=http://127.0.0.1:9001 DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-auto.log 2>&1 &
 sleep 2.5
+wait_up 8094
 # Auto routing (3.13b): goals, limits, sticky sessions, failover to the next candidate, vision, the decision in the request log.
 GATEWAY_URL=http://localhost:8094 $VENV/bin/python tests/e2e/auto_e2e.py
 

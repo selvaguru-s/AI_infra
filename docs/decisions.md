@@ -506,3 +506,7 @@
 - A trial owns a split rule and two monitors and records them in `canary_trials`; the verdict is only an opinion with the advisor's own tolerance (0.02), a 7-day minimum and 30 judged answers per side. Apply and Discard are explicit clicks; ending a trial closes the record first so a half-finished clean-up can be repeated by hand.
 - Trial monitors are judged at 50 % (canary) and 5 % (current model) so both sides collect comparable numbers while the canary only gets 10 % of the traffic.
 - Row guards put the ownership checks on INSERT and raise insufficient_privilege (42501) when an update changes org or project (same shape as the quality-monitor guard); a check_violation there aborts the generic cross-tenant RLS suite, which only tolerates privilege, unique and foreign-key errors for its "move a row to another tenant" attack (migration 37 fixed the trial guard that did this).
+
+## ClickHouse backfill e2e (2026-11-18)
+- The backfill test no longer depends on the old rows of the shared dev Postgres log: it creates its own uniquely named rows and checks those. Known property it documents rather than hides: ClickHouse's insert deduplication (`non_replicated_deduplication_window` = 10,000 blocks) drops a re-sent identical block even if its rows were deleted, so `logworker backfill` restores deleted rows only after the window has moved on or with a different batch size. Left as is (the backfill's job is the one-time copy into a fresh ClickHouse).
+
