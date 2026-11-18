@@ -44,6 +44,7 @@ select pg_temp.denied($q$insert into public.canary_trials (org_id, project_id, r
 select pg_temp.denied($q$insert into public.canary_trials (org_id, project_id, canary_monitor_id, requested, current_model, candidate) values ('$q$ || :'org' || $q$', '$q$ || :'proj' || $q$', '$q$ || :'other_mon' || $q$', 'gpt-4o', 'gpt-4o', 'gpt-5-nano')$q$, 'a monitor of another organization is refused', '23514');
 select pg_temp.denied($q$insert into public.canary_trials (org_id, project_id, requested, current_model, candidate) values ('$q$ || :'org' || $q$', '$q$ || :'proj' || $q$', 'gpt-4o', 'gpt-5', 'gpt-5')$q$, 'the candidate must differ from the current model');
 select pg_temp.denied($q$update public.canary_trials set candidate = 'gpt-5-nano' where id = '$q$ || :'trial' || $q$'$q$, 'the models of a trial cannot be changed', '23514');
+select pg_temp.denied($q$update public.canary_trials set org_id = '$q$ || :'other' || $q$' where id = '$q$ || :'trial' || $q$'$q$, 'a trial cannot be moved to another organization', '42501');
 select pg_temp.denied($q$update public.canary_trials set started_at = now() - interval '9 days' where id = '$q$ || :'trial' || $q$'$q$, 'a signed-in user cannot move the start time', '23514');
 select pg_temp.denied($q$update public.canary_trials set status = 'applied' where id = '$q$ || :'trial' || $q$'$q$, 'a finished trial needs an end time', '23514');
 update public.canary_trials set status = 'applied', ended_at = now() where id = :'trial';
@@ -84,4 +85,5 @@ select pg_temp.denied($q$insert into public.alert_rules (org_id, name, type, par
 insert into public.alert_rules (org_id, name, type, params) values (:'org', 'ts-q', 'quality_drop', '{"drop":0.05,"window_days":7,"min_scores":30}');
 select pg_temp.check(true, 'the older rule types still validate');
 select pg_temp.check((select count(*) >= 3 from public.audit_log where org_id = :'org' and action like 'canary_trials%'), 'trial changes are audited');
+do $$ begin raise notice 'TRIALS AND SUGGESTIONS 3.14B-2 TESTS PASSED'; end $$;
 rollback;

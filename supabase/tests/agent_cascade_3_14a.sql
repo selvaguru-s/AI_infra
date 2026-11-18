@@ -60,4 +60,5 @@ select pg_temp.check((select cascade ->> 'model' = 'gpt-5-nano' from public.mode
 
 -- the audit trail still records the change
 select pg_temp.check((select count(*) from public.audit_log where org_id = :'org' and action like 'model_%') >= 3, 'changes to the agent are audited');
+do $$ begin raise notice 'AGENT CASCADE 3.14A TESTS PASSED'; end $$;
 rollback;

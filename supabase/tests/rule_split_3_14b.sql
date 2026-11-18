@@ -51,4 +51,5 @@ select pg_temp.check((select count(*) = 0 from public.model_rules where id = :'c
 update public.model_rules set split_pct = 90 where id = :'canary';
 reset role;
 select pg_temp.check((select split_pct = 1 from public.model_rules where id = :'canary'), 'another organization cannot change it');
+do $$ begin raise notice 'RULE SPLIT 3.14B TESTS PASSED'; end $$;
 rollback;
