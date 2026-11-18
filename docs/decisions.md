@@ -486,3 +486,11 @@
 - The tester's dry run uses the same `planAuto` as live traffic but never touches sessions or the request log: a "what would happen" question must not move a real session or leave a log row. It needs a sample prompt because the router decides per request; without one the tester says the model is chosen per request.
 - Limits are stored only in auto mode and cleared when the mode changes, so an old price cap cannot silently come back if the agent is switched to automatic again later.
 
+## Module 3.14a (2026-11-18)
+- The cascade is a setting of the agent (`model_profiles.cascade`), not a rule or a request header: the cheap model is a standing choice of whoever owns the agent, and the strong model stays whatever the agent already resolves, so cascade works with specific, default and auto agents without a new mode.
+- A cascade that cannot run is skipped with a reason in `x-gateway-cascade`, never an error and never a 403: the cheap model is the gateway's own initiative, so a problem with it must not break a request that would work without it.
+- Streaming is not cascaded: a reply cannot be checked after it has been sent. Only `/v1/chat/completions` cascades for now (the other two APIs would need their answers converted before checking).
+- The customer pays for every call that was made. The reservation covers both calls; a rejected cheap answer stays charged even if the strong call then fails. The logged cost equals the response header (the eval worker relies on that).
+- Accepted cheap answers are not cached: the exact cache key belongs to the strong model, so storing them there would serve a cheap answer to anyone asking for the strong model.
+- JSON/schema check is a hand-written subset (type, required, property/item types): no new dependency without asking; anything fancier is not checked.
+

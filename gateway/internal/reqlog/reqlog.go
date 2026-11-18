@@ -75,6 +75,7 @@ type Record struct {
 	SelectionMode      string `json:"selection_mode,omitempty"`
 	SelectionReason    string `json:"selection_reason,omitempty"`
 	RuleID             string `json:"rule_id,omitempty"`
+	Cascade            string `json:"cascade,omitempty"` // cascade outcome as JSON (module 3.14a): cheap and strong model, escalated or not, one entry per step with its cost
 	Routing            string `json:"routing,omitempty"` // auto router decision as JSON (module 3.13b): task, goal, floor, ranked candidates, dropped models
 	UseCase            string `json:"use_case,omitempty"`
 	Difficulty         int    `json:"difficulty,omitempty"` // 3.11b: 1-5 heuristic

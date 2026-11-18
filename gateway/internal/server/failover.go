@@ -74,14 +74,21 @@ func (d Deps) candidates(ctx context.Context, key *keystore.KeyInfo, m *catalog.
 		}
 	}
 	for _, mm := range models {
-		for _, rt := range mm.Routes {
-			p := d.Providers.Get(rt.Provider)
-			if p == nil || (ok != nil && !ok(p)) {
-				continue
-			}
-			for _, c := range d.Creds.Resolve(ctx, tenantOf(key), rt.Provider) {
-				out = append(out, routeAttempt{route: rt, prov: p, cred: c.Cred, source: c.Source, credID: c.ID, model: mm})
-			}
+		out = append(out, d.attemptsOf(ctx, key, mm, ok)...)
+	}
+	return out
+}
+
+// attemptsOf expands one model's catalog routes into the usable (route, credential) pairs for this key.
+func (d Deps) attemptsOf(ctx context.Context, key *keystore.KeyInfo, mm *catalog.Model, ok accept) []routeAttempt {
+	var out []routeAttempt
+	for _, rt := range mm.Routes {
+		p := d.Providers.Get(rt.Provider)
+		if p == nil || (ok != nil && !ok(p)) {
+			continue
+		}
+		for _, c := range d.Creds.Resolve(ctx, tenantOf(key), rt.Provider) {
+			out = append(out, routeAttempt{route: rt, prov: p, cred: c.Cred, source: c.Source, credID: c.ID, model: mm})
 		}
 	}
 	return out

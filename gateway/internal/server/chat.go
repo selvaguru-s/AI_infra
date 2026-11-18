@@ -262,21 +262,64 @@ func (d Deps) chatCompletions(w http.ResponseWriter, r *http.Request) {
 	if d.cacheLookup(w, r, "chat", body, model, req.Stream) {
 		return
 	}
-	if !d.admit(w, r, body, model, cands, true) {
+	cs, skipped := d.planCascade(r, key, model, req) // module 3.14a: the agent's cheap-model-first option
+	admitCands := cands
+	if cs != nil {
+		admitCands = cs.reserveCands(cands)
+	}
+	if !d.admit(w, r, body, model, admitCands, true) {
 		return
 	}
 	if req.Stream {
+		if skipped != "" {
+			skipCascade(w, skipped)
+		}
 		d.streamChat(w, r, req, model, cands, start)
 		return
 	}
+	if skipped != "" {
+		skipCascade(w, skipped)
+	}
+
+	strongBudget := d
+	if cs != nil {
+		res, won, tr, accepted, gone := d.tryCheap(r, key, cs, req)
+		switch {
+		case gone:
+			d.refundTokens(r)
+			d.refundSpend(r)
+			d.refundCredits(r)
+			return
+		case accepted:
+			if st := limitsOf(r); st != nil { // the cheap answer must not be stored under the strong model's cache key
+				st.cacheKey, st.semantic = "", nil
+			}
+			finishCascade(w, r, cs, "", "", 0, 0, 0)
+			d.respondOK(w, r, key, "openai", req.Model, cs.cheap, won, tr, res.Body, res.Usage, res.ProviderRequestID, start)
+			return
+		}
+		strongBudget.RequestBudget = max(d.RequestBudget-d.Now().Sub(cs.t0), d.AttemptTimeout) // what the cheap step left
+	}
 
 	var res *providers.ChatResult
-	t, won, ok := d.exec(r, cands, func(ctx context.Context, a routeAttempt) error {
+	strongStart := d.Now()
+	t, won, ok := strongBudget.exec(r, cands, func(ctx context.Context, a routeAttempt) error {
 		var err error
 		res, err = a.prov.Chat(ctx, providers.ChatCall{Req: req, Route: a.route, Cred: a.cred,
 			RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(servedModel(model, a)), PromptCache: promptCacheOn(r)})
 		return err
 	})
+	if cs != nil {
+		ms := d.Now().Sub(strongStart).Milliseconds()
+		if ok {
+			finishCascade(w, r, cs, servedModel(model, won).PublicName, "ok", providers.Cost(won.route, res.Usage), res.Usage.PromptTokens+res.Usage.CompletionTokens, ms)
+		} else {
+			finishCascade(w, r, cs, model.PublicName, "error", 0, 0, ms)
+			if rec, st := recOf(r), limitsOf(r); rec != nil && st != nil { // the rejected cheap answer was paid for even though the request failed
+				rec.PromptTokens, rec.CompletionTokens, rec.CostUSD = st.carry.prompt, st.carry.completion, st.carry.costUSD
+			}
+		}
+	}
 	if !ok {
 		d.fail(w, r, model, t)
 		return
@@ -306,7 +349,7 @@ func (d Deps) respondOK(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 	h.Set("Content-Type", "application/json")
 	h.Set("x-model-requested", requested)
 	h.Set("x-model-used", model.PublicName)
-	h.Set("x-gateway-cost-usd", strconv.FormatFloat(providers.Cost(route, usage), 'f', 8, 64)) // equals the logged cost_usd (module 3.9b: the eval worker records it)
+	h.Set("x-gateway-cost-usd", strconv.FormatFloat(providers.Cost(route, usage)+carryCost(r), 'f', 8, 64)) // equals the logged cost_usd (module 3.9b: the eval worker records it)
 	setRouteHeaders(h, won, tr)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
@@ -317,7 +360,7 @@ func (d Deps) respondOK(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 		"completion_tokens", usage.CompletionTokens, "cached_tokens", usage.CachedTokens,
 		"cache_creation_tokens", usage.CacheCreationTokens, "route_trail", tr.header(),
 		"credential_source", string(won.source), "billed_by", billedBy(won.source),
-		"cost_usd", providers.Cost(route, usage), "latency_ms", d.Now().Sub(start).Milliseconds())
+		"cost_usd", providers.Cost(route, usage)+carryCost(r), "latency_ms", d.Now().Sub(start).Milliseconds())
 }
 
 // writeProviderError turns a provider failure into the caller-facing error. Provider auth

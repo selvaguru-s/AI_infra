@@ -22,6 +22,10 @@
 //	[[mock:judge=bad]]        -> a reply that is not JSON, every time
 //	[[mock:judge=badonce]]    -> not JSON the first time; valid JSON when the prompt carries the retry marker "REPLY WITH JSON ONLY"
 //
+//	[[mock:emptymodel=NAME]]                              -> an EMPTY answer, but only when the request is for exactly the model NAME (cascade tests: only the cheap model is bad)
+//	[[mock:refusemodel=NAME]]                             -> the answer "I'm sorry, but I can't help with that." for exactly the model NAME
+//	[[mock:badjsonmodel=NAME]]                            -> the answer "this is not json" for exactly the model NAME
+//
 // GET /_stats shows how many streams started / completed / were cancelled by the client.
 package main
 
@@ -35,11 +39,26 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
 
 var started, completed, cancelled, requests atomic.Int64
+
+// modelCalls counts the chat requests that reached the mock per model name (cascade tests count calls here, not at the gateway).
+var modelCalls sync.Map // string -> *atomic.Int64
+
+func countModel(model string) {
+	c, _ := modelCalls.LoadOrStore(strings.ToLower(model), new(atomic.Int64))
+	c.(*atomic.Int64).Add(1)
+}
+
+func modelCounts() map[string]int64 {
+	out := map[string]int64{}
+	modelCalls.Range(func(k, v any) bool { out[k.(string)] = v.(*atomic.Int64).Load(); return true })
+	return out
+}
 
 var directive = regexp.MustCompile(`\[\[mock:([a-z0-9=_.-]+)\]\]`)
 
@@ -165,6 +184,7 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 		apiError(w, 401, "invalid_request_error", "invalid_api_key", "mock: this key was revoked")
 		return
 	}
+	countModel(req.Model)
 	text := lastUserText(req.Messages)
 	system, sawImage, toolResult := "", false, ""
 	for _, m := range req.Messages {
@@ -195,6 +215,7 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	cached, nWords, streamErr, drop := 0, 0, -1, -1
+	badReply, hasBad := "", false // set by the emptymodel / refusemodel / badjsonmodel directives
 	delay := 30 * time.Millisecond
 	for _, m := range directive.FindAllStringSubmatch(text, -1) {
 		d := m[1]
@@ -219,6 +240,17 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 			if strings.TrimPrefix(d, "failmodel=") == strings.ToLower(req.Model) {
 				apiError(w, 500, "server_error", "server_error", "mock: this model is failing")
 				return
+			}
+		case strings.HasPrefix(d, "emptymodel="), strings.HasPrefix(d, "refusemodel="), strings.HasPrefix(d, "badjsonmodel="):
+			name, val, _ := strings.Cut(d, "=")
+			if val == strings.ToLower(req.Model) {
+				hasBad = true
+				switch name {
+				case "refusemodel":
+					badReply = "I'm sorry, but I can't help with that."
+				case "badjsonmodel":
+					badReply = "this is not json"
+				}
 			}
 		case strings.HasPrefix(d, "slow="):
 			if dur, err := time.ParseDuration(strings.TrimPrefix(d, "slow=")); err == nil {
@@ -260,6 +292,9 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if j, ok := judgeReply(text); ok {
 		reply = j
+	}
+	if hasBad {
+		reply = badReply
 	}
 	prompt := 0
 	for _, m := range req.Messages {
@@ -382,7 +417,7 @@ func main() {
 	mux.HandleFunc("POST /openai/deployments/{deployment}/chat/completions", chatHandler) // Azure OpenAI, classic API
 	mux.HandleFunc("POST /v1beta/models/", geminiHandler)
 	mux.HandleFunc("GET /_stats", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]int64{"streams_started": started.Load(), "streams_completed": completed.Load(), "streams_cancelled": cancelled.Load(), "requests": requests.Load()})
+		json.NewEncoder(w).Encode(map[string]any{"streams_started": started.Load(), "streams_completed": completed.Load(), "streams_cancelled": cancelled.Load(), "requests": requests.Load(), "models": modelCounts()})
 	})
 	// MOCK_FAIL=<status> (e.g. 500, 429, 503) makes every API request fail with that status: simulates a
 	// provider outage for failover tests. /_stats still works and counts the requests that arrived.

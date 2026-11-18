@@ -20,6 +20,7 @@ type Profile struct {
 	Limits     json.RawMessage `json:"limits"`
 	Fallbacks  []string        `json:"fallbacks"`
 	Locked     bool            `json:"locked"`
+	Cascade    json.RawMessage `json:"cascade"` // module 3.14a: {"model": cheap model, "checks": [...]}; {} = off
 }
 
 // Rule is an override rule (public.model_rules).

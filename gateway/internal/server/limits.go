@@ -100,6 +100,8 @@ type limitState struct {
 	selection   *selection.Decision // the model selection outcome (module 3.3c): fallbacks, headers, log fields
 	semantic    *semanticState      // set by a semantic-cache miss: what to store after success (module 3.4b)
 	auto        *autoReq            // the request body, for the auto router (module 3.13b); set by chat, messages and responses
+	carry       cascadeCarry        // what an earlier, rejected cascade step already consumed (module 3.14a)
+	cascade     *cascadeRun         // the cascade of this request, if one ran (module 3.14a)
 }
 
 func limitsOf(r *http.Request) *limitState {
@@ -202,18 +204,18 @@ func (d Deps) adjustTokens(r *http.Request, delta int64) {
 	}
 }
 
-// settleTokens replaces the estimate with what the provider reported.
+// settleTokens replaces the estimate with what the provider reported (plus what a rejected cascade step already used).
 func (d Deps) settleTokens(r *http.Request, u chat.Usage) {
 	if st := limitsOf(r); st != nil && st.tpmReserved > 0 {
-		d.adjustTokens(r, int64(u.PromptTokens+u.CompletionTokens)-st.tpmReserved)
+		d.adjustTokens(r, int64(u.PromptTokens+u.CompletionTokens)+st.carry.tokens()-st.tpmReserved)
 		st.tpmReserved = 0
 	}
 }
 
-// refundTokens returns the whole reservation: the request failed and consumed nothing.
+// refundTokens returns the reservation: the request failed. Tokens a rejected cascade step really used stay counted.
 func (d Deps) refundTokens(r *http.Request) {
 	if st := limitsOf(r); st != nil && st.tpmReserved > 0 {
-		d.adjustTokens(r, -st.tpmReserved)
+		d.adjustTokens(r, st.carry.tokens()-st.tpmReserved)
 		st.tpmReserved = 0
 	}
 }

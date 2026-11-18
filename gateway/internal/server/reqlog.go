@@ -82,6 +82,10 @@ func recServed(r *http.Request, requested string, model *catalog.Model, won rout
 		rec.PromptTokens, rec.CompletionTokens = usage.PromptTokens, usage.CompletionTokens
 		rec.CachedTokens, rec.CacheCreationTokens = usage.CachedTokens, usage.CacheCreationTokens
 		rec.CostUSD = providers.Cost(won.route, *usage)
+		if st := limitsOf(r); st != nil && st.carry.any() { // a rejected cascade step was paid for too
+			rec.PromptTokens, rec.CompletionTokens = rec.PromptTokens+st.carry.prompt, rec.CompletionTokens+st.carry.completion
+			rec.CostUSD += st.carry.costUSD
+		}
 	}
 }
 

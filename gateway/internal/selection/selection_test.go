@@ -293,3 +293,23 @@ func TestAutoGoalPrecedence(t *testing.T) {
 		t.Fatal("ValidGoal")
 	}
 }
+
+// module 3.14a: the agent's cascade setting travels with the decision, whatever mode the request resolves to
+func TestDecisionCarriesTheAgentsCascade(t *testing.T) {
+	cas := keystore.Profile{ID: "a-cas", Name: "cas", Mode: "specific", FixedModel: "gpt-5", Cascade: []byte(`{"model":"gpt-5-mini"}`)}
+	s := keystore.Selection{Profiles: []keystore.Profile{cas, writer}}
+	for _, requested := range []string{"gpt-5", "default", "auto"} {
+		d, err := Resolve(requested, "cas", s, Config{AutoAvailable: true}, env())
+		if err != nil || string(d.Cascade) != `{"model":"gpt-5-mini"}` {
+			t.Errorf("%s: cascade %q err %v", requested, d.Cascade, err)
+		}
+	}
+	d, _ := Resolve("gpt-5", "writer", s, Config{}, env())
+	if len(d.Cascade) != 0 {
+		t.Errorf("an agent without a cascade carries none: %q", d.Cascade)
+	}
+	d, _ = Resolve("gpt-5", "", s, Config{}, env())
+	if len(d.Cascade) != 0 {
+		t.Errorf("no agent, no cascade: %q", d.Cascade)
+	}
+}

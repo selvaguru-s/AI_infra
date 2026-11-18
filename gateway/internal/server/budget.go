@@ -200,7 +200,7 @@ func (d Deps) budgetExceeded(w http.ResponseWriter, r *http.Request, key *keysto
 // settleSpend replaces the reservation with the real cost.
 func (d Deps) settleSpend(r *http.Request, route catalog.Route, u chat.Usage) {
 	if st := limitsOf(r); st != nil && st.spend != nil {
-		d.finishSpend(r, microsOf(providers.Cost(route, u)))
+		d.finishSpend(r, microsOf(providers.Cost(route, u))+st.carry.spend)
 	}
 }
 
@@ -213,10 +213,10 @@ func (d Deps) settleSpendApprox(r *http.Request, route catalog.Route, chunks int
 	}
 }
 
-// refundSpend returns the whole reservation: the request failed and cost nothing.
+// refundSpend returns the reservation: the request failed and cost nothing (except a rejected cascade step, already paid for).
 func (d Deps) refundSpend(r *http.Request) {
 	if st := limitsOf(r); st != nil && st.spend != nil {
-		d.finishSpend(r, 0)
+		d.finishSpend(r, st.carry.spend)
 	}
 }
 

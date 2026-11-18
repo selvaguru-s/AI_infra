@@ -12,13 +12,17 @@ import { RoutingDetail } from "@/components/routing-detail";
 import { StatCard } from "@/components/stat-card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { summarizeCascade, type CascadeRow } from "@/lib/cascade-math";
 import { failedOver, summarize, type RoutingRow } from "@/lib/routing-math";
 import { useCaseLabel } from "@/lib/usecase";
 
-export function RoutingView({ project, days, rows, total, error }: { project: { id: string; name: string } | null; days: number; rows: RoutingRow[] | null; total: number; error: string | null }) {
+export function RoutingView({ project, days, rows, total, cascade, error }: {
+  project: { id: string; name: string } | null; days: number; rows: RoutingRow[] | null; total: number; cascade: { rows: CascadeRow[]; total: number } | null; error: string | null;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState<RoutingRow | null>(null);
   const sum = rows ? summarize(rows) : null;
+  const cs = cascade && cascade.total > 0 ? summarizeCascade(cascade.rows) : null;
   const share = (n: number) => (sum && sum.requests ? `${Math.round((n / sum.requests) * 100)}%` : "0%");
 
   return (
@@ -35,6 +39,26 @@ export function RoutingView({ project, days, rows, total, error }: { project: { 
       {!project && <div className="rounded-xl border"><EmptyState icon={Shuffle} title="Select a project" hint="Routing decisions are shown per project. Choose one in the sidebar." /></div>}
       {project && rows && rows.length === 0 && (
         <div className="rounded-xl border"><EmptyState icon={Shuffle} title="No auto-routed requests yet" hint="Send a request with model “auto”, or use an agent in automatic mode, and each decision shows up here." /></div>
+      )}
+      {cs && cascade && (
+        <section className="flex flex-col gap-3" aria-labelledby="cascade-heading" data-testid="cascade-summary">
+          <div>
+            <h2 id="cascade-heading" className="text-base font-semibold">Cheaper model first</h2>
+            <p className="text-sm text-muted-foreground">Requests of agents that try a cheaper model first. A rejected cheap answer is thrown away, but it is paid for.</p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard label="Cascade requests" value={<span data-testid="cascade-total" data-value={cascade.total}>{cascade.total.toLocaleString()}</span>} />
+            <StatCard label="Cheap answer kept" value={<span data-testid="cascade-accepted" data-value={cs.accepted}>{cs.requests ? `${Math.round((cs.accepted / cs.requests) * 100)}%` : "0%"}</span>} />
+            <StatCard label="Moved to the normal model" value={<span data-testid="cascade-escalated" data-value={cs.escalated}>{cs.escalated}</span>} />
+            <StatCard label="Paid for thrown-away answers" value={<span data-testid="cascade-wasted" data-value={cs.wastedUsd}>${cs.wastedUsd < 0.01 ? cs.wastedUsd.toFixed(6) : cs.wastedUsd.toFixed(2)}</span>} />
+          </div>
+          {cs.byCheck.length > 0 && (
+            <ul className="flex flex-wrap gap-2" aria-label="Why cheap answers were rejected">
+              {cs.byCheck.map((c) => <li key={c.check} data-testid="cascade-reason" data-check={c.check} data-requests={c.requests} className="rounded-full border px-3 py-1 text-sm">{({ empty: "Empty", refusal: "Refused", json: "Not valid JSON", error: "Cheap model failed" } as Record<string, string>)[c.check] ?? c.check} · {c.requests}</li>)}
+            </ul>
+          )}
+          {cascade.total > cascade.rows.length && <p className="text-sm text-muted-foreground">Based on the newest {cascade.rows.length} of {cascade.total.toLocaleString()} requests in this period.</p>}
+        </section>
       )}
       {sum && rows && rows.length > 0 && (
         <>

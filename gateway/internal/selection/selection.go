@@ -64,6 +64,7 @@ type Decision struct {
 	RuleID    string          `json:"rule_id,omitempty"`
 	Reason    string          `json:"reason"`
 	Fallbacks []string        `json:"fallbacks,omitempty"` // the agent's fallback models that are usable (canonical names)
+	Cascade   json.RawMessage `json:"cascade,omitempty"`   // the agent's cascade setting (module 3.14a); the gateway decides whether it applies to this request
 	Steps     []Step          `json:"steps"`
 }
 
@@ -111,6 +112,7 @@ func Resolve(requested, agentHeader string, sel keystore.Selection, cfg Config, 
 	}
 	if agent != nil {
 		d.Agent = agent.Name
+		d.Cascade = agent.Cascade
 	}
 	if strings.HasPrefix(requested, "@") && !viaName {
 		if agent == nil || requested[1:] != agent.Name {

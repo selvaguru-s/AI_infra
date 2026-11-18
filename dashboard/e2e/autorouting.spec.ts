@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { chExec, chUp, deleteOrgsNamed, ensureUser, insertRows, PASSWORD, rows } from "./helpers";
 
 // Module 3.13c: the agent editor's automatic mode and limits, the Auto routing page and the tester's candidate table.
+// Module 3.14a: the agent editor's "cheaper model first" setting and the cascade summary on the Auto routing page.
 // The routing page is checked against request rows with known routing JSON; every figure expected here is computed from those seeds.
 const OWNER = "dash-owner@gateway.local";
 const ORG = "Auto routing UI e2e";
@@ -34,6 +35,23 @@ const SEEDS: Seed[] = [
 ];
 const inWindow = (hours: number) => SEEDS.filter((s) => (s.mode ?? "auto") === "auto" && s.project !== "other" && s.routing !== "" && s.hoursAgo <= hours);
 
+// cascade records (module 3.14a): requests of an agent that tries a cheap model first; every figure on the page is computed from these
+const cstep = (role: "cheap" | "strong", outcome: string, cost: number, check?: string) => ({ model: role === "cheap" ? "gpt-5-nano" : "gpt-5", role, outcome, ...(check ? { check, reason: check } : {}), cost_usd: cost, tokens: 15, latency_ms: 5 });
+const crec = (escalated: boolean, steps: object[]) => JSON.stringify({ cheap: "gpt-5-nano", strong: "gpt-5", escalated, steps });
+type CSeed = { id: string; hoursAgo: number; project?: "other"; cascade: string };
+const CSEEDS: CSeed[] = [
+  { id: "req_cs0001", hoursAgo: 1, cascade: crec(false, [cstep("cheap", "accepted", 0.00001)]) },
+  { id: "req_cs0002", hoursAgo: 2, cascade: crec(false, [cstep("cheap", "accepted", 0.00001)]) },
+  { id: "req_cs0003", hoursAgo: 3, cascade: crec(true, [cstep("cheap", "rejected", 0.00002, "refusal"), cstep("strong", "ok", 0.00007)]) },
+  { id: "req_cs0004", hoursAgo: 4, cascade: crec(true, [cstep("cheap", "rejected", 0.00003, "empty"), cstep("strong", "ok", 0.00007)]) },
+  { id: "req_cs0005", hoursAgo: 5, cascade: crec(true, [cstep("cheap", "error", 0), cstep("strong", "ok", 0.00007)]) },
+  { id: "req_cs0006", hoursAgo: 6, project: "other", cascade: crec(true, [cstep("cheap", "rejected", 0.5, "json"), cstep("strong", "ok", 0.1)]) }, // another project
+  { id: "req_cs0007", hoursAgo: 24 * 40, cascade: crec(true, [cstep("cheap", "rejected", 0.5, "json"), cstep("strong", "ok", 0.1)]) }, // older than any period
+  { id: "req_cs0008", hoursAgo: 7, cascade: "not json at all" }, // damaged: counted as a request, left out of every figure
+  { id: "req_cs0009", hoursAgo: 40, cascade: crec(false, [cstep("cheap", "accepted", 0.00001)]) }, // inside 7 days, outside 24 hours
+];
+const cInWindow = (hours: number) => CSEEDS.filter((s) => s.project !== "other" && s.hoursAgo <= hours);
+
 async function signInToOrg(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(OWNER);
@@ -47,9 +65,9 @@ async function signInToOrg(page: Page) {
   await expect(page.getByRole("combobox", { name: /Organization/ })).toContainText(ORG);
 }
 
-async function pick(page: Page, label: string | RegExp, option: string | RegExp) {
+async function pick(page: Page, label: string | RegExp, option: string | RegExp, exact = false) {
   await page.getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: option }).click();
+  await page.getByRole("option", { name: option, exact: exact && typeof option === "string" }).click();
 }
 
 test.describe.serial("auto routing UI", () => {
@@ -84,7 +102,11 @@ test.describe.serial("auto routing UI", () => {
       request_id: s.id, created_at: fmt(new Date(now - s.hoursAgo * HOUR)), org_id: orgId, project_id: s.project === "other" ? otherProjectId : projectId, key_id: "00000000-0000-0000-0000-00000000cafe",
       key_prefix: "gw_live_rt01", api: "chat", model_requested: "auto", model: s.served, provider: "openai", credential_source: "platform", status: s.status ?? 200, prompt_tokens: 40, completion_tokens: 10,
       cost_usd: "0.00010000", latency_ms: 120, attempts: 1, cache: "miss", tags: {}, source: "app", agent: s.agent ?? "", selection_mode: s.mode ?? "auto", routing: s.routing }));
-    await chExec("INSERT INTO gateway.requests SETTINGS date_time_input_format='best_effort' FORMAT JSONEachRow", lines.join("\n"));
+    const clines = CSEEDS.map((s) => JSON.stringify({
+      request_id: s.id, created_at: fmt(new Date(now - s.hoursAgo * HOUR)), org_id: orgId, project_id: s.project === "other" ? otherProjectId : projectId, key_id: "00000000-0000-0000-0000-00000000cafe",
+      key_prefix: "gw_live_rt01", api: "chat", model_requested: "gpt-5", model: "gpt-5-nano", provider: "openai", credential_source: "platform", status: 200, prompt_tokens: 40, completion_tokens: 10,
+      cost_usd: "0.00010000", latency_ms: 120, attempts: 1, cache: "miss", tags: {}, source: "app", agent: "cheap-first", selection_mode: "specific", routing: "", cascade: s.cascade }));
+    await chExec("INSERT INTO gateway.requests SETTINGS date_time_input_format='best_effort' FORMAT JSONEachRow", [...lines, ...clines].join("\n"));
   });
 
   test("the routing page equals the request log, for each period", async ({ page }) => {
@@ -190,6 +212,75 @@ test.describe.serial("auto routing UI", () => {
     await expect.poll(async () => (await rows(`model_profiles?org_id=eq.${orgId}&name=eq.auto-bot&select=mode,limits`))[0]).toEqual({ mode: "specific", limits: {} });
   });
 
+  test("an agent can try a cheaper model first; it is stored, validated, shown and switched off", async ({ page }) => {
+    await signInToOrg(page);
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Agents" }).click();
+    await page.getByRole("button", { name: "New agent" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Name", { exact: true }).fill("cheap-first");
+    await pick(page, "Model", "gpt-5", true);
+    await expect(dlg.getByText("Cheap model", { exact: true })).toHaveCount(0); // off by default
+    await dlg.getByRole("switch", { name: "Try a cheaper model first" }).click();
+    // no cheap model chosen, and the same model as the agent's own: both are explained and nothing is saved
+    await dlg.getByRole("button", { name: "Create agent" }).click();
+    await expect(dlg.getByRole("alert")).toContainText("choose the model that answers first");
+    await pick(page, "Cheap model", "gpt-5", true);
+    await dlg.getByRole("button", { name: "Create agent" }).click();
+    await expect(dlg.getByRole("alert")).toContainText("different model");
+    expect(await rows(`model_profiles?org_id=eq.${orgId}&name=eq.cheap-first&select=id`)).toHaveLength(0);
+    await pick(page, "Cheap model", "gpt-5-nano", true);
+    await dlg.getByRole("button", { name: "Create agent" }).click();
+    await expect(page.getByText("Agent created.")).toBeVisible();
+    const get = async () => ((await rows(`model_profiles?org_id=eq.${orgId}&name=eq.cheap-first&select=cascade`))[0] as { cascade: unknown }).cascade;
+    expect(await get()).toEqual({ model: "gpt-5-nano" }); // all three checks = the default, stored without a list
+    const row = page.locator('[data-testid="agent-row"][data-agent="cheap-first"]');
+    await expect(row.getByTestId("agent-cascade")).toHaveText("gpt-5-nano first, then the normal model if the answer is empty, refused or not valid JSON");
+
+    // fewer checks are stored as a list; editing shows what was saved
+    await row.getByRole("button", { name: "Edit cheap-first" }).click();
+    await expect(page.getByRole("dialog").getByRole("switch", { name: "Try a cheaper model first" })).toBeChecked();
+    await expect(page.getByRole("combobox", { name: "Cheap model" })).toContainText("gpt-5-nano");
+    await page.getByRole("dialog").getByRole("button", { name: /Use the normal model/ }).click();
+    await page.getByRole("option", { name: "Empty answer" }).click();
+    await page.getByRole("option", { name: "Not valid JSON when JSON was asked for" }).click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(get).toEqual({ model: "gpt-5-nano", checks: ["refusal"] });
+    await expect(row.getByTestId("agent-cascade")).toHaveText("gpt-5-nano first, then the normal model if the answer is refused");
+
+    // switched off: stored as {} and not shown
+    await row.getByRole("button", { name: "Edit cheap-first" }).click();
+    await page.getByRole("dialog").getByRole("switch", { name: "Try a cheaper model first" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(get).toEqual({});
+    await expect(row.getByTestId("agent-cascade")).toHaveCount(0);
+  });
+
+  test("the routing page summarizes the cascade from the request log, for each period", async ({ page }) => {
+    await signInToOrg(page);
+    for (const [days, hours] of [[7, 7 * 24], [1, 24]] as const) {
+      await page.goto(`/routing?days=${days}`);
+      await expect(page.getByRole("heading", { name: "Auto routing", level: 1 })).toBeVisible();
+      const want = cInWindow(hours);
+      const valid = want.filter((s) => s.cascade.startsWith("{")).map((s) => JSON.parse(s.cascade) as { escalated: boolean; steps: { role: string; outcome: string; check?: string; cost_usd: number }[] });
+      const rejected = valid.flatMap((r) => r.steps.filter((x) => x.role === "cheap" && x.outcome !== "accepted"));
+      const sum = page.getByTestId("cascade-summary");
+      await expect(sum, `${days} day(s)`).toBeVisible();
+      await expect(sum.getByTestId("cascade-total")).toHaveAttribute("data-value", String(want.length)); // includes the damaged record
+      await expect(sum.getByTestId("cascade-escalated")).toHaveAttribute("data-value", String(valid.filter((r) => r.escalated).length));
+      const accepted = valid.filter((r) => !r.escalated).length;
+      await expect(sum.getByTestId("cascade-accepted")).toHaveText(`${Math.round((accepted / valid.length) * 100)}%`);
+      const wasted = rejected.reduce((t, x) => t + x.cost_usd, 0);
+      await expect.poll(async () => Number(await sum.getByTestId("cascade-wasted").getAttribute("data-value"))).toBeCloseTo(wasted, 9);
+      const reasons = new Map<string, number>();
+      for (const x of rejected) { const k = x.outcome === "error" ? "error" : x.check!; reasons.set(k, (reasons.get(k) ?? 0) + 1); }
+      await expect(sum.getByTestId("cascade-reason")).toHaveCount(reasons.size);
+      for (const [k, n] of reasons) await expect(sum.locator(`[data-testid="cascade-reason"][data-check="${k}"]`)).toHaveAttribute("data-requests", String(n));
+    }
+  });
+
   test("Why this model? scores the candidates for a sample prompt", async ({ page }) => {
     await signInToOrg(page);
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Model rules" }).click();
@@ -226,15 +317,19 @@ test.describe.serial("auto routing UI", () => {
         const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
         expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${what} ${theme}: ${v.id} ${v.nodes[0]?.target?.join(" ")} ${(v.nodes[0]?.html ?? "").slice(0, 160)}`)).toEqual([]);
       };
+      await expect(page.getByTestId("cascade-summary")).toBeVisible();
       await scan("routing page");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await page.getByRole("button", { name: "Details of request req_rt0001" }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
+      await page.waitForTimeout(600); // the dialog is still fading in: axe would measure a half-transparent colour
       await scan("routing details");
       await page.keyboard.press("Escape");
       await page.goto("/agents");
       await page.getByRole("button", { name: "New agent" }).click();
       await pick(page, "This agent uses", /Automatic/);
+      await page.getByRole("switch", { name: "Try a cheaper model first" }).click();
+      await expect(page.getByRole("combobox", { name: "Cheap model" })).toBeVisible();
       await expect(page.getByRole("listbox")).toHaveCount(0); // the dropdown has finished closing
       await page.waitForTimeout(600);
       await scan("agent editor");

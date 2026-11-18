@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireCap } from "@/lib/data";
 import { can } from "@/lib/roles";
+import { cascadeToJson, validateCascade, type CascadeForm } from "@/lib/agent-cascade";
 import { limitsToJson, validateLimits, type Limits } from "@/lib/agent-limits";
 import type { ActionResult } from "./actions";
 
@@ -22,6 +23,7 @@ export type AgentInput = {
   name: string; description: string; projectOnly: boolean; mode: (typeof MODES)[number]; fixedModel: string;
   goal: (typeof GOALS)[number]; locked: boolean; fallbacks: string[]; keyIds: string[];
   limits: Limits; // auto mode only: price caps, latency cap, allowed models (module 3.13c)
+  cascade: CascadeForm; // cheap model first (module 3.14a)
 };
 
 function dbError(message: string | undefined): string {
@@ -40,12 +42,15 @@ export async function saveAgent(id: string | null, input: AgentInput): Promise<A
   if (input.fallbacks.length > 5 || input.fallbacks.some((f) => !MODEL.test(f))) return { ok: false, error: "Up to 5 backup models." };
   const limitsError = input.mode === "auto" ? validateLimits(input.limits) : null;
   if (limitsError) return { ok: false, error: limitsError };
+  const cascadeError = validateCascade(input.cascade, input.mode === "specific" ? input.fixedModel : null);
+  if (cascadeError) return { ok: false, error: cascadeError };
   if (input.description.length > 500) return { ok: false, error: "Description: up to 500 characters." };
   if (input.projectOnly && !ctx.project) return { ok: false, error: "Select a project first." };
   const row = {
     name, description: input.description.trim() || null, mode: input.mode, fixed_model: input.mode === "specific" ? input.fixedModel : null,
     goal: input.goal, locked: input.locked, fallbacks: input.fallbacks, project_id: input.projectOnly ? ctx.project!.id : null,
     limits: input.mode === "auto" ? limitsToJson(input.limits) : {}, // limits only mean something in auto mode
+    cascade: cascadeToJson(input.cascade),
   };
   const supabase = await createClient();
   let agentId = id;

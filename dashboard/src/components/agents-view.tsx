@@ -10,12 +10,13 @@ import { MultiPick } from "@/components/multi-pick";
 import { FlashAlert, type Flash } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { CHECKS, cascadeFromJson, describeCascade, emptyCascade, type CascadeForm } from "@/lib/agent-cascade";
 import { describeLimits, emptyLimits, limitsFromJson, type Limits } from "@/lib/agent-limits";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export type AgentRow = {
   id: string; name: string; description: string | null; project_id: string | null; mode: "default" | "specific" | "auto";
-  fixed_model: string | null; goal: string; fallbacks: string[]; locked: boolean; limits?: unknown;
+  fixed_model: string | null; goal: string; fallbacks: string[]; locked: boolean; limits?: unknown; cascade?: unknown;
 };
 export type KeyOption = { id: string; name: string; prefix: string; profile_id: string | null };
 
@@ -28,7 +29,7 @@ export function describeAgent(a: Pick<AgentRow, "mode" | "fixed_model" | "goal">
   return "The default model";
 }
 
-const empty = (): AgentInput => ({ name: "", description: "", projectOnly: false, mode: "specific", fixedModel: "", goal: "balanced", locked: false, fallbacks: [], keyIds: [], limits: emptyLimits() });
+const empty = (): AgentInput => ({ name: "", description: "", projectOnly: false, mode: "specific", fixedModel: "", goal: "balanced", locked: false, fallbacks: [], keyIds: [], limits: emptyLimits(), cascade: emptyCascade() });
 
 export function AgentsView({ agents, models, keys, projects, project, canManage }: {
   agents: AgentRow[]; models: string[]; keys: KeyOption[]; projects: { id: string; name: string }[]; project: { id: string; name: string } | null; canManage: boolean;
@@ -40,6 +41,7 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
   const [confirmDelete, setConfirmDelete] = useState<AgentRow | null>(null);
   const set = (patch: Partial<AgentInput>) => dlg && setDlg({ ...dlg, input: { ...dlg.input, ...patch } });
   const setLimit = (patch: Partial<Limits>) => dlg && setDlg({ ...dlg, input: { ...dlg.input, limits: { ...dlg.input.limits, ...patch } } });
+  const setCascade = (patch: Partial<CascadeForm>) => dlg && setDlg({ ...dlg, input: { ...dlg.input, cascade: { ...dlg.input.cascade, ...patch } } });
   const keysOf = (id: string) => keys.filter((k) => k.profile_id === id);
   const modelItems = models.map((m) => [m, m] as const);
 
@@ -48,7 +50,7 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
     setDlg(a ? {
       id: a.id,
       input: { name: a.name, description: a.description ?? "", projectOnly: !!a.project_id, mode: a.mode, fixedModel: a.fixed_model ?? "",
-        goal: (a.goal as AgentInput["goal"]) ?? "balanced", locked: a.locked, fallbacks: a.fallbacks ?? [], keyIds: keysOf(a.id).map((k) => k.id), limits: limitsFromJson(a.limits) },
+        goal: (a.goal as AgentInput["goal"]) ?? "balanced", locked: a.locked, fallbacks: a.fallbacks ?? [], keyIds: keysOf(a.id).map((k) => k.id), limits: limitsFromJson(a.limits), cascade: cascadeFromJson(a.cascade) },
     } : { id: null, input: empty() });
   }
 
@@ -88,6 +90,7 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
                 <TableCell>
                   {describeAgent(a)}
                   {a.mode === "auto" && describeLimits(limitsFromJson(a.limits)) && <div className="text-xs text-muted-foreground" data-testid="agent-limits">{describeLimits(limitsFromJson(a.limits))}</div>}
+                  {describeCascade(cascadeFromJson(a.cascade)) && <div className="text-xs text-muted-foreground" data-testid="agent-cascade">{describeCascade(cascadeFromJson(a.cascade))}</div>}
                 </TableCell>
                 <TableCell>{a.locked ? <Tone tone="warn">Locked</Tone> : <span className="text-muted-foreground">No</span>}</TableCell>
                 <TableCell>{a.fallbacks?.length ? a.fallbacks.join(", ") : <span className="text-muted-foreground">None</span>}</TableCell>
@@ -134,6 +137,17 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
                 <MultiPick label="Only choose among these models" value={dlg.input.limits.allowedModels} onChange={(v) => setLimit({ allowedModels: v })} items={modelItems} none="Any model your key may use" max={100} />
               </fieldset>
             )}
+            <fieldset className="flex flex-col gap-3 rounded-lg border p-3">
+              <legend className="px-1 text-sm font-medium">Cheaper model first</legend>
+              <SwitchField label="Try a cheaper model first" checked={dlg.input.cascade.enabled} onChange={(v) => setCascade({ enabled: v })}
+                description="The cheap model answers first. If its answer fails a check, the request runs once more on the model above, and you pay for both calls. Streaming requests skip this." />
+              {dlg.input.cascade.enabled && (
+                <>
+                  <SimpleSelect label="Cheap model" value={dlg.input.cascade.model} onChange={(v) => setCascade({ model: v })} items={[["", "Choose a model"], ...modelItems]} showLabel />
+                  <MultiPick label="Use the normal model when the cheap answer is" value={dlg.input.cascade.checks} onChange={(v) => setCascade({ checks: v as CascadeForm["checks"] })} items={CHECKS.map(([k, l]) => [k, l] as const)} none="Choose at least one check" />
+                </>
+              )}
+            </fieldset>
             <SwitchField label="Lock: ignore the model written in the code" checked={dlg.input.locked} onChange={(v) => set({ locked: v })}
               description="When locked, every request of this agent uses the choice above, whatever the code asks for. That is how you switch models without a code change." />
             <MultiPick label="Backup models (tried if the model fails)" value={dlg.input.fallbacks} onChange={(v) => set({ fallbacks: v })} items={modelItems} none="None" max={5} />

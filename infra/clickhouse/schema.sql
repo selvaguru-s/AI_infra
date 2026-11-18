@@ -68,6 +68,7 @@ ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS selection_mode LowCardinal
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS selection_reason String DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS saved_tokens UInt32 DEFAULT 0;
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS rule_id String DEFAULT '';
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS cascade String DEFAULT '' CODEC(ZSTD(3)); -- 3.14a: the cascade outcome (JSON): cheap model first, escalated to the strong one or not, cost per step
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS routing String DEFAULT '' CODEC(ZSTD(3)); -- 3.13b: the auto router decision (JSON) of requests sent with model auto
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS use_case LowCardinality(String) DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS difficulty UInt8 DEFAULT 0;

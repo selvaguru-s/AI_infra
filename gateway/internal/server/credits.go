@@ -80,7 +80,7 @@ func (d Deps) reserveCredits(w http.ResponseWriter, r *http.Request, cands []rou
 // settleCredits replaces the reservation with the real charge.
 func (d Deps) settleCredits(r *http.Request, won routeAttempt, u chat.Usage) {
 	if st := limitsOf(r); st != nil && st.credit != nil {
-		d.finishCredit(r, st.credit.pricing.Billed(microsOf(providers.Cost(won.route, u)), won.source == providers.SourceBYOK))
+		d.finishCredit(r, st.credit.pricing.Billed(microsOf(providers.Cost(won.route, u)), won.source == providers.SourceBYOK)+st.carry.billed)
 	}
 }
 
@@ -92,10 +92,10 @@ func (d Deps) settleCreditsApprox(r *http.Request, won routeAttempt, chunks int)
 	}
 }
 
-// refundCredits releases the whole reservation: the request failed and costs nothing.
+// refundCredits releases the reservation: the request failed and costs nothing (except a rejected cascade step, already charged).
 func (d Deps) refundCredits(r *http.Request) {
 	if st := limitsOf(r); st != nil && st.credit != nil {
-		d.finishCredit(r, 0)
+		d.finishCredit(r, st.carry.billed)
 	}
 }
 

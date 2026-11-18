@@ -121,6 +121,9 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/usecase_e2e.py
 # Auto routing (3.13b): goals, limits, sticky sessions, failover to the next candidate, vision, the decision in the request log.
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/auto_e2e.py
 
+# Cascade (3.14a): the cheap model answers first; a failed check costs a second call on the strong model; calls counted at the mock.
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/cascade_e2e.py
+
 # Logs (2.3): body-storage switch + retention job (skipped when ClickHouse is not running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/logs_e2e.py
 
