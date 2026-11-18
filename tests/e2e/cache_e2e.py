@@ -14,7 +14,9 @@ def check(ok, msg):
     fails += 0 if ok else 1
 
 def upstream():
-    return json.load(urllib.request.urlopen(MOCK + "/_stats"))["requests"]
+    """Requests that reached the mock, without the background embedding calls of the use-case classifier (module 3.11b): they are not answers."""
+    s = json.load(urllib.request.urlopen(MOCK + "/_stats"))
+    return s["requests"] - s.get("embedding_requests", 0)
 
 def settle():
     time.sleep(1.8)

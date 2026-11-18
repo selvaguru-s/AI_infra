@@ -118,17 +118,26 @@ $VENV/bin/python tests/e2e/scores_e2e.py
 
 # Use-case labels (3.11b): rules, embeddings, all three APIs, the system-prompt cache, language, difficulty, no label on failures.
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/usecase_e2e.py
+# A gateway for the auto-routing family (3.13 / 3.14) with EVERY provider configured: the catalog is Azure first and auto only considers models with a
+# usable route, so on the BYOK gateway above (no Azure, no Google, no DeepSeek) a model like gpt-4.1 would silently drop out of the ranking.
+GATEWAY_ADDR=:8094 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 CLICKHOUSE_URL=http://localhost:8123 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
+  ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 GOOGLE_API_KEY=mock GOOGLE_BASE_URL=http://127.0.0.1:9001 DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
+  AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-auto.log 2>&1 &
+sleep 2.5
 # Auto routing (3.13b): goals, limits, sticky sessions, failover to the next candidate, vision, the decision in the request log.
-GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/auto_e2e.py
+GATEWAY_URL=http://localhost:8094 $VENV/bin/python tests/e2e/auto_e2e.py
 
 # Cascade (3.14a): the cheap model answers first; a failed check costs a second call on the strong model; calls counted at the mock.
-GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/cascade_e2e.py
+GATEWAY_URL=http://localhost:8094 $VENV/bin/python tests/e2e/cascade_e2e.py
 
 # Canary split and exploration (3.14b): ~10% of 1,000 requests use a split rule, opt-in exploration of the runner-up, tags in ClickHouse.
-GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/experiment_e2e.py
+GATEWAY_URL=http://localhost:8094 $VENV/bin/python tests/e2e/experiment_e2e.py
 
 # Weekly model suggestions (3.14b-2): the real worker over seeded traffic and scores; saving equals an independent computation; statuses survive reruns.
 $VENV/bin/python tests/e2e/suggestions_e2e.py
+
+# Suggestion alert (3.14b-2): real alertworker + Supabase + signed webhook: one alert per batch, resolves when the suggestions are looked at.
+$VENV/bin/python tests/e2e/suggestion_alert_e2e.py
 
 # Logs (2.3): body-storage switch + retention job (skipped when ClickHouse is not running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/logs_e2e.py

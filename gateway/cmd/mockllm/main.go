@@ -44,7 +44,7 @@ import (
 	"time"
 )
 
-var started, completed, cancelled, requests atomic.Int64
+var started, completed, cancelled, requests, embedRequests atomic.Int64
 
 // modelCalls counts the chat requests that reached the mock per model name (cascade tests count calls here, not at the gateway).
 var modelCalls sync.Map // string -> *atomic.Int64
@@ -417,7 +417,7 @@ func main() {
 	mux.HandleFunc("POST /openai/deployments/{deployment}/chat/completions", chatHandler) // Azure OpenAI, classic API
 	mux.HandleFunc("POST /v1beta/models/", geminiHandler)
 	mux.HandleFunc("GET /_stats", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"streams_started": started.Load(), "streams_completed": completed.Load(), "streams_cancelled": cancelled.Load(), "requests": requests.Load(), "models": modelCounts()})
+		json.NewEncoder(w).Encode(map[string]any{"streams_started": started.Load(), "streams_completed": completed.Load(), "streams_cancelled": cancelled.Load(), "requests": requests.Load(), "embedding_requests": embedRequests.Load(), "models": modelCounts()})
 	})
 	// MOCK_FAIL=<status> (e.g. 500, 429, 503) makes every API request fail with that status: simulates a
 	// provider outage for failover tests. /_stats still works and counts the requests that arrived.

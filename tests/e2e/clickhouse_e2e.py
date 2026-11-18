@@ -77,6 +77,8 @@ env = {**os.environ, "CLICKHOUSE_URL": CH}
 for i in (1, 2):  # twice: it must be repeatable
     r = subprocess.run([BIN, "backfill"], env=env, capture_output=True, text=True, timeout=300)
     check(r.returncode == 0, f"backfill run {i} exits cleanly")
+    if r.returncode != 0:
+        print((r.stdout + r.stderr)[-600:])
 # a backfill re-inserts rows the live worker already delivered: the raw table collapses them at merge time, the rollups must be rebuilt
 r = subprocess.run(["scripts/ch-rebuild-rollups.sh"], capture_output=True, text=True, timeout=300)
 check(r.returncode == 0 and "rebuilt requests_hourly" in r.stdout, "rollups rebuilt from the deduplicated raw table after the backfill")
