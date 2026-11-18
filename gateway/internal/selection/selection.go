@@ -45,6 +45,7 @@ type Config struct {
 	PlatformDefault  string // the last link of the default chain ("" = none)
 	AutoAvailable    bool   // false when the gateway has no auto router configured
 	GoalHeader       string // the x-gateway-goal header (module 3.13b); applies unless the agent is locked or was named with "@"
+	Roll             int    // 0-99, one number per request (a hash of the request id): a rule with a split of N% applies when Roll < N (module 3.14b)
 }
 
 // Step is one line of the explanation ("Why this model?").
@@ -62,6 +63,7 @@ type Decision struct {
 	Agent     string          `json:"agent,omitempty"`
 	Limits    json.RawMessage `json:"limits,omitempty"` // the agent's auto-mode limits (price caps, max latency, allowed models) when the mode is auto
 	RuleID    string          `json:"rule_id,omitempty"`
+	SplitPct  int             `json:"split_pct,omitempty"` // set when the rule that applied is a canary split (module 3.14b)
 	Reason    string          `json:"reason"`
 	Fallbacks []string        `json:"fallbacks,omitempty"` // the agent's fallback models that are usable (canonical names)
 	Cascade   json.RawMessage `json:"cascade,omitempty"`   // the agent's cascade setting (module 3.14a); the gateway decides whether it applies to this request
@@ -126,22 +128,34 @@ func Resolve(requested, agentHeader string, sel keystore.Selection, cfg Config, 
 	if viaName {
 		want, explicit = "", false
 		add("rules", "skipped: \"@%s\" asks for the agent's own choice", agent.Name)
-	} else if r := matchRule(want, sel.Rules, cfg, agent); r != nil {
-		d.RuleID = r.ID
-		switch r.Action {
-		case "model":
-			want = r.Target
-			add("rules", "rule %s: %s -> %s (%s scope)", short(r.ID), r.Pattern, r.Target, r.Scope)
-		case "default":
-			want = ModeDefault
-			add("rules", "rule %s: %s -> default (%s scope)", short(r.ID), r.Pattern, r.Scope)
-		case "auto":
-			want, goal = ModeAuto, r.Goal
-			add("rules", "rule %s: %s -> auto, goal %s (%s scope)", short(r.ID), r.Pattern, orDefault(r.Goal, "balanced"), r.Scope)
-		}
-		d.Reason = fmt.Sprintf("rule %s", short(r.ID))
 	} else {
-		add("rules", "no rule matched")
+		r, skipped := matchRule(want, sel.Rules, cfg, agent)
+		for _, sk := range skipped {
+			add("rules", "rule %s: %s is a %d%% split and this request is not in it", short(sk.ID), sk.Pattern, sk.SplitPct)
+		}
+		if r == nil {
+			add("rules", "no rule matched")
+		} else {
+			d.RuleID = r.ID
+			if r.SplitPct > 0 && r.SplitPct < 100 {
+				d.SplitPct = r.SplitPct
+			}
+			switch r.Action {
+			case "model":
+				want = r.Target
+				add("rules", "rule %s: %s -> %s (%s scope%s)", short(r.ID), r.Pattern, r.Target, r.Scope, splitNote(r))
+			case "default":
+				want = ModeDefault
+				add("rules", "rule %s: %s -> default (%s scope)", short(r.ID), r.Pattern, r.Scope)
+			case "auto":
+				want, goal = ModeAuto, r.Goal
+				add("rules", "rule %s: %s -> auto, goal %s (%s scope)", short(r.ID), r.Pattern, orDefault(r.Goal, "balanced"), r.Scope)
+			}
+			d.Reason = fmt.Sprintf("rule %s", short(r.ID))
+			if d.SplitPct > 0 {
+				d.Reason = fmt.Sprintf("rule %s (canary %d%%)", short(r.ID), d.SplitPct)
+			}
+		}
 	}
 
 	// 4. lock (and "@name"): the agent's own mode replaces the request
@@ -260,8 +274,11 @@ func resolveDefault(d *Decision, agent *keystore.Profile, sel keystore.Selection
 
 // matchRule returns the first enabled rule matching want, scopes in the order key, agent, project, org.
 // sel.Rules is already sorted by priority (keystore.buildSelection).
-func matchRule(want string, rules []keystore.Rule, cfg Config, agent *keystore.Profile) *keystore.Rule {
+// A rule with a split (1-99%) applies only when cfg.Roll < split_pct; the splits that matched the pattern but were left out are returned too,
+// so the explanation can say so.
+func matchRule(want string, rules []keystore.Rule, cfg Config, agent *keystore.Profile) (*keystore.Rule, []*keystore.Rule) {
 	name := strings.ToLower(want)
+	var skipped []*keystore.Rule
 	for _, scope := range []string{"key", "agent", "project", "org"} {
 		for i := range rules {
 			r := &rules[i]
@@ -282,10 +299,21 @@ func matchRule(want string, rules []keystore.Rule, cfg Config, agent *keystore.P
 					continue
 				}
 			}
-			return r
+			if r.SplitPct > 0 && r.SplitPct < 100 && cfg.Roll >= r.SplitPct {
+				skipped = append(skipped, r) // a canary split this request is not part of: the next rule decides
+				continue
+			}
+			return r, skipped
 		}
 	}
-	return nil
+	return nil, skipped
+}
+
+func splitNote(r *keystore.Rule) string {
+	if r.SplitPct > 0 && r.SplitPct < 100 {
+		return fmt.Sprintf(", canary: %d%% of matching requests", r.SplitPct)
+	}
+	return ""
 }
 
 // Glob matches name against pattern where '*' is any run of characters (including '/', unlike path.Match).

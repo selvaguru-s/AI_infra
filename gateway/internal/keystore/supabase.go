@@ -15,7 +15,7 @@ import (
 const selectCols = "id,org_id,project_id,name,environment,prefix,monthly_budget_usd,daily_budget_usd,rpm,tpm,allowed_models,ip_allowlist,default_tags,system_purpose,expires_at,revoked_at," +
 	"credential_mode,byok_fallback_to_platform,profile_id,projects(credential_mode,byok_fallback_to_platform,cache_settings,routing_settings)," +
 	"orgs(credential_mode,byok_fallback_to_platform,store_bodies,default_model,org_billing(enforced,markup_pct,byok_fee_pct),tag_budgets(tag_key,tag_value,monthly_budget_usd)," +
-	"model_profiles(id,project_id,name,mode,fixed_model,goal,limits,fallbacks,locked,cascade),model_rules(id,scope,scope_id,pattern,action,target,goal,priority,enabled))"
+	"model_profiles(id,project_id,name,mode,fixed_model,goal,limits,fallbacks,locked,cascade),model_rules(id,scope,scope_id,pattern,action,target,goal,priority,enabled,split_pct))"
 
 type modeFields struct {
 	Mode     *string `json:"credential_mode"`
@@ -155,7 +155,7 @@ func (s *SupabaseSource) ProjectSelection(ctx context.Context, orgID, projectID 
 	q := url.Values{}
 	q.Set("id", "eq."+projectID)
 	q.Set("org_id", "eq."+orgID)
-	q.Set("select", "routing_settings,orgs(default_model,model_profiles(id,project_id,name,mode,fixed_model,goal,limits,fallbacks,locked,cascade),model_rules(id,scope,scope_id,pattern,action,target,goal,priority,enabled))")
+	q.Set("select", "routing_settings,orgs(default_model,model_profiles(id,project_id,name,mode,fixed_model,goal,limits,fallbacks,locked,cascade),model_rules(id,scope,scope_id,pattern,action,target,goal,priority,enabled,split_pct))")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL+"/rest/v1/projects?"+q.Encode(), nil)
 	if err != nil {
 		return Selection{}, err

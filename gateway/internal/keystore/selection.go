@@ -34,6 +34,7 @@ type Rule struct {
 	Goal     string `json:"goal"`
 	Priority int    `json:"priority"`
 	Enabled  bool   `json:"enabled"`
+	SplitPct int    `json:"split_pct"` // module 3.14b: 1-99 = a canary share of the matching requests; 0 or 100 = all of them
 }
 
 // Selection is everything the resolver needs for one key.

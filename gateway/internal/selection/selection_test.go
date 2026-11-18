@@ -313,3 +313,40 @@ func TestDecisionCarriesTheAgentsCascade(t *testing.T) {
 		t.Errorf("no agent, no cascade: %q", d.Cascade)
 	}
 }
+
+// module 3.14b: a rule with a split applies only to requests whose roll is below the split; the explanation names the skipped split
+func TestSplitRuleThresholdAndFallThrough(t *testing.T) {
+	canary := keystore.Rule{ID: "c0ffee00-1", Scope: "org", Pattern: "gpt-5", Action: "model", Target: "gpt-5-mini", Enabled: true, SplitPct: 10, Priority: 1}
+	plain := keystore.Rule{ID: "d00d0000-2", Scope: "org", Pattern: "gpt-*", Action: "model", Target: "gpt-4o", Enabled: true, Priority: 2}
+	s := keystore.Selection{Rules: []keystore.Rule{canary, plain}}
+	for roll, want := range map[int]string{0: "gpt-5-mini", 9: "gpt-5-mini", 10: "gpt-4o", 55: "gpt-4o", 99: "gpt-4o"} {
+		d, err := Resolve("gpt-5", "", s, Config{Roll: roll}, env())
+		if err != nil || d.Model != want {
+			t.Errorf("roll %d: %s %v, want %s", roll, d.Model, err, want)
+		}
+		if (roll < 10) != (d.SplitPct == 10) {
+			t.Errorf("roll %d: SplitPct %d", roll, d.SplitPct)
+		}
+		skipped := false
+		for _, st := range d.Steps {
+			skipped = skipped || strings.Contains(st.Result, "not in it")
+		}
+		if skipped != (roll >= 10) {
+			t.Errorf("roll %d: the skipped split is explained: %v", roll, d.Steps)
+		}
+	}
+	// a split of 100 (or an old rule without the field) is a normal rule at any roll
+	for _, pct := range []int{0, 100} {
+		r := canary
+		r.SplitPct = pct
+		d, _ := Resolve("gpt-5", "", keystore.Selection{Rules: []keystore.Rule{r}}, Config{Roll: 99}, env())
+		if d.Model != "gpt-5-mini" || d.SplitPct != 0 {
+			t.Errorf("split %d: %+v", pct, d)
+		}
+	}
+	// a split alone, skipped: the requested model stands
+	d, _ := Resolve("gpt-5", "", keystore.Selection{Rules: []keystore.Rule{canary}}, Config{Roll: 50}, env())
+	if d.Model != "gpt-5" || d.RuleID != "" {
+		t.Errorf("%+v", d)
+	}
+}

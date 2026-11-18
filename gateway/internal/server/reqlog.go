@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"hash/fnv"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -184,4 +185,20 @@ func rootSpan(tr *trace.Trace, rec *reqlog.Record, r *http.Request, start, end t
 		status = "error"
 	}
 	return reqlog.Span{SpanID: tr.RootID, ParentID: tr.ParentID, Name: r.Method + " " + r.URL.Path, StartUS: start.UnixMicro(), DurUS: max(end.Sub(start).Microseconds(), 0), Status: status, Attrs: a}
+}
+
+// addTag sets a gateway tag on the request record (module 3.14b: experiment=canary / experiment=explore).
+func addTag(rec *reqlog.Record, k, v string) {
+	if rec.Tags == nil {
+		rec.Tags = map[string]string{}
+	}
+	rec.Tags[k] = v
+}
+
+// rollOf maps a request id to a number 0-99, different for every salt, so "10% of requests" is a property of the id (testable, and the
+// same id always lands on the same side). FNV-1a is fast and spreads sequential ids well enough for a percentage.
+func rollOf(requestID, salt string) int {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(salt + ":" + requestID))
+	return int(h.Sum32() % 100)
 }

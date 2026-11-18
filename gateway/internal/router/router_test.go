@@ -294,3 +294,11 @@ func TestExpectedOutput(t *testing.T) {
 		}
 	}
 }
+
+func TestParseLimitsExplorePct(t *testing.T) {
+	for in, want := range map[string]float64{`{}`: 0, `{"explore_pct":2}`: 2, `{"explore_pct":-3}`: 0, `{"explore_pct":500}`: MaxExplorePct, `{"explore_pct":"x"}`: 0} {
+		if got := ParseLimits(json.RawMessage(in)).ExplorePct; got != want {
+			t.Errorf("%s: %v, want %v", in, got, want)
+		}
+	}
+}

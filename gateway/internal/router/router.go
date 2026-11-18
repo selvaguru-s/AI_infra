@@ -77,7 +77,11 @@ type Limits struct {
 	MaxOutputPrice float64  `json:"max_output_price"` // USD per 1M tokens; 0 = no cap
 	MaxLatencyMs   float64  `json:"max_latency_ms"`   // 0 = no cap
 	AllowedModels  []string `json:"allowed_models"`   // empty = any
+	ExplorePct     float64  `json:"explore_pct"`      // module 3.14b: share of requests (0-10 %) sent to the runner-up to learn how good it is; 0 = off (opt-in)
 }
+
+// MaxExplorePct caps exploration: it is a learning tool, never a way to move a large share of traffic.
+const MaxExplorePct = 10
 
 // ParseLimits reads the profile's limits JSON; empty or invalid input means no limits. Negative numbers are ignored.
 func ParseLimits(raw json.RawMessage) Limits {
@@ -94,6 +98,10 @@ func ParseLimits(raw json.RawMessage) Limits {
 	if !(l.MaxLatencyMs > 0) {
 		l.MaxLatencyMs = 0
 	}
+	if !(l.ExplorePct > 0) {
+		l.ExplorePct = 0
+	}
+	l.ExplorePct = min(l.ExplorePct, MaxExplorePct)
 	return l
 }
 

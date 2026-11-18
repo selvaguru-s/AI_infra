@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/selva/ai-gateway/gateway/internal/catalog"
+	"github.com/selva/ai-gateway/gateway/internal/gwctx"
 	"github.com/selva/ai-gateway/gateway/internal/keystore"
 	"github.com/selva/ai-gateway/gateway/internal/providers"
 	"github.com/selva/ai-gateway/gateway/internal/router"
@@ -118,6 +119,7 @@ type routingRecord struct {
 	Ranked     []rankedRecord  `json:"ranked"`
 	Dropped    []router.Drop   `json:"dropped,omitempty"`
 	Limits     json.RawMessage `json:"limits,omitempty"`
+	Explored   bool            `json:"explored,omitempty"` // module 3.14b: this request was an exploration: the runner-up was chosen on purpose
 }
 
 type rankedRecord struct {
@@ -167,12 +169,12 @@ func (d Deps) attemptsFor(ctx context.Context, key *keystore.KeyInfo, m *catalog
 
 // autoPlan is the router's answer for one request, before sessions are applied.
 type autoPlan struct {
-	task, source          string
-	difficulty            int
-	cls                   usecase.Result
-	promptTok, outTok     int
-	res                   router.Result
-	took                  time.Duration
+	task, source      string
+	difficulty        int
+	cls               usecase.Result
+	promptTok, outTok int
+	res               router.Result
+	took              time.Duration
 }
 
 // planAuto detects the task, builds the candidates and runs the scoring engine. It touches no request state, so the live path
@@ -331,8 +333,14 @@ func (d Deps) routeAuto(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 	} else if sid = firstUserKey(api, body, sysHash); sid != "" {
 		sessionBy = "conversation"
 	}
+	// exploration (module 3.14b, opt-in per agent): a small share of requests goes to the runner-up so its quality gets measured. It never
+	// touches sessions: the conversation keeps its model, and the explored answer does not move it.
+	explored := false
+	if pct := router.ParseLimits(dec.Limits).ExplorePct; pct > 0 && len(res.Ranked) >= 2 && float64(rollOf(gwctx.RequestID(r.Context()), "explore")) < pct {
+		explored, chosen, sticky = true, res.Ranked[1].Model, false
+	}
 	var skey string
-	if d.Auto.Sessions != nil && sid != "" {
+	if !explored && d.Auto.Sessions != nil && sid != "" {
 		skey = routing.SessionKey(key.OrgID, key.ProjectID, dec.Agent, dec.Goal, sid)
 		if prev, ok := d.Auto.Sessions.Get(r.Context(), skey); ok && prev != res.Chosen {
 			for _, s := range res.Ranked {
@@ -353,9 +361,18 @@ func (d Deps) routeAuto(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 	}
 
 	applyAuto(dec, plan, chosen, sticky, sessionBy)
+	if explored {
+		dec.Reason += ", exploration (runner-up)"
+		dec.Steps = append(dec.Steps, selection.Step{Step: "explore", Result: fmt.Sprintf("this request goes to the runner-up %s (ahead: %s) so its quality can be measured", chosen, res.Chosen)})
+	}
 	if rec != nil {
-		if b, err := json.Marshal(recordOf(plan, dec, chosen, sticky, sessionBy)); err == nil {
+		rr := recordOf(plan, dec, chosen, sticky, sessionBy)
+		rr.Explored = explored
+		if b, err := json.Marshal(rr); err == nil {
 			rec.Routing = string(b)
+		}
+		if explored { // judged by a quality monitor filtered on experiment=explore
+			addTag(rec, "experiment", "explore")
 		}
 	}
 	sp.End("ok", "chosen", chosen, "task", plan.task, "candidates", fmt.Sprint(len(res.Ranked)), "sticky", fmt.Sprint(sticky))
