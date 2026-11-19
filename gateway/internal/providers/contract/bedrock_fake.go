@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/selva/ai-gateway/gateway/internal/bedrock"
 )
 
 // Bedrock is a fake of the Amazon Bedrock runtime Converse API (bearer-token auth): POST /model/{modelId}/converse.
-// Streaming (converse-stream, AWS event-stream framing) answers 501 until module 1.21b.
+// converse-stream answers with REAL AWS event-stream frames (CRCs included), built by bedrock.EventFrame.
 type Bedrock struct{}
 
 var bedrockErrType = map[int]string{400: "ValidationException", 401: "UnrecognizedClientException", 403: "AccessDeniedException", 404: "ResourceNotFoundException",
@@ -54,7 +56,7 @@ func (Bedrock) Handler(sc *Script, obs *Observed, key string) http.Handler {
 			return
 		}
 		if method == "converse-stream" {
-			bedrockError(w, 501, "NotImplemented", "streaming is not part of this module", "")
+			bedrockStream(w, r, sc, obs)
 			return
 		}
 		content := []any{}
@@ -86,4 +88,42 @@ func bedrockError(w http.ResponseWriter, status int, errType, msg, retryAfter st
 	}
 	w.Header().Set("x-amzn-ErrorType", errType+":http://internal.amazon.com/coral/com.amazon.bedrock/")
 	writeJSON(w, status, map[string]any{"message": msg})
+}
+
+func bedrockStream(w http.ResponseWriter, r *http.Request, sc *Script, obs *Observed) {
+	w.Header().Set("Content-Type", "application/vnd.amazon.eventstream")
+	w.Header().Set("x-amzn-RequestId", "bedrock-req-1")
+	fl := w.(http.Flusher)
+	send := func(frame []byte) { _, _ = w.Write(frame); fl.Flush() }
+	ev := func(typ string, v any) { b, _ := json.Marshal(v); send(bedrock.EventFrame(typ, b)) }
+	ev("messageStart", map[string]any{"role": "assistant"})
+	for i, p := range pieces(sc) {
+		if sc.StreamErrAfter > 0 && i == sc.StreamErrAfter {
+			b, _ := json.Marshal(map[string]any{"message": "upstream says: boom"})
+			send(bedrock.ExceptionFrame("serviceUnavailableException", b))
+			return
+		}
+		ev("contentBlockDelta", map[string]any{"contentBlockIndex": 0, "delta": map[string]any{"text": p}})
+		if sc.Hang {
+			hang(r, obs)
+			return
+		}
+	}
+	if sc.Truncate {
+		return
+	}
+	stop := "end_turn"
+	if sc.ToolName != "" {
+		a, b := half(toolArgs(sc)) // the arguments arrive as partial JSON strings
+		ev("contentBlockStart", map[string]any{"contentBlockIndex": 1, "start": map[string]any{"toolUse": map[string]any{"toolUseId": "tooluse_up1", "name": sc.ToolName}}})
+		ev("contentBlockDelta", map[string]any{"contentBlockIndex": 1, "delta": map[string]any{"toolUse": map[string]any{"input": a}}})
+		ev("contentBlockDelta", map[string]any{"contentBlockIndex": 1, "delta": map[string]any{"toolUse": map[string]any{"input": b}}})
+		ev("contentBlockStop", map[string]any{"contentBlockIndex": 1})
+		stop = "tool_use"
+	}
+	ev("messageStop", map[string]any{"stopReason": stop})
+	if !sc.OmitUsage {
+		ev("metadata", map[string]any{"usage": map[string]any{"inputTokens": sc.Prompt - sc.Cached, "outputTokens": sc.Completion, "totalTokens": sc.Prompt + sc.Completion,
+			"cacheReadInputTokens": sc.Cached, "cacheWriteInputTokens": 0}, "metrics": map[string]any{"latencyMs": 5}})
+	}
 }

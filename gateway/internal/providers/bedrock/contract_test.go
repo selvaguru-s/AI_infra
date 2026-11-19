@@ -8,7 +8,7 @@ import (
 )
 
 func TestContractBedrock(t *testing.T) {
-	contract.Run(t, contract.Case{Name: "bedrock", APIKey: "ABSK-bedrock-secret", NoStreaming: true,
+	contract.Run(t, contract.Case{Name: "bedrock", APIKey: "ABSK-bedrock-secret",
 		New:      func() providers.Provider { return New() },
 		Upstream: contract.Bedrock{}})
 }

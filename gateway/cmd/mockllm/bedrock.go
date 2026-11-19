@@ -2,15 +2,19 @@ package main
 
 // Fake Amazon Bedrock runtime (Converse API, bearer-token auth): POST /model/<modelId>/converse.
 // Same [[mock:...]] directives as the other mocks (400/401/429/500/503, tool=NAME, words, delay, cached).
-// 401 mimics Bedrock: HTTP 403 AccessDeniedException. converse-stream answers 501 until module 1.21b.
+// 401 mimics Bedrock: HTTP 403 AccessDeniedException. /converse-stream answers with real AWS event-stream frames
+// (streamerr=N sends an exception frame after N words, drop=N cuts the connection).
 
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	bedrockfmt "github.com/selva/ai-gateway/gateway/internal/bedrock"
 )
 
 func bedrockError(w http.ResponseWriter, code int, errType, msg string) {
@@ -32,8 +36,8 @@ func bedrockHandler(w http.ResponseWriter, r *http.Request) {
 		bedrockError(w, 403, "AccessDeniedException", "missing bearer token")
 		return
 	}
-	if method != "converse" {
-		bedrockError(w, 501, "NotImplemented", "mock: only /converse exists in this version")
+	if method != "converse" && method != "converse-stream" {
+		http.NotFound(w, r)
 		return
 	}
 	var req map[string]any
@@ -72,7 +76,7 @@ func bedrockHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	nWords, cached, tool := 0, 0, ""
+	nWords, cached, tool, streamErr, drop := 0, 0, "", -1, -1
 	delay := 30 * time.Millisecond
 	for _, m := range directive.FindAllStringSubmatch(text, -1) {
 		d := m[1]
@@ -101,6 +105,10 @@ func bedrockHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		case strings.HasPrefix(d, "cached="):
 			cached, _ = strconv.Atoi(strings.TrimPrefix(d, "cached="))
+		case strings.HasPrefix(d, "streamerr="):
+			streamErr, _ = strconv.Atoi(strings.TrimPrefix(d, "streamerr="))
+		case strings.HasPrefix(d, "drop="):
+			drop, _ = strconv.Atoi(strings.TrimPrefix(d, "drop="))
 		case strings.HasPrefix(d, "tool="):
 			tool = strings.TrimPrefix(d, "tool=")
 		}
@@ -124,6 +132,57 @@ func bedrockHandler(w http.ResponseWriter, r *http.Request) {
 			reply += " [saw image]"
 		}
 	}
+	prompt := words(clean) + words(system) + 4
+	if method == "converse-stream" {
+		started.Add(1)
+		w.Header().Set("Content-Type", "application/vnd.amazon.eventstream")
+		w.Header().Set("x-amzn-RequestId", "mock-"+strconv.FormatInt(time.Now().UnixNano(), 36))
+		fl := w.(http.Flusher)
+		send := func(frame []byte) { w.Write(frame); fl.Flush() }
+		ev := func(typ string, v any) { b, _ := json.Marshal(v); send(bedrockfmt.EventFrame(typ, b)) }
+		ev("messageStart", map[string]any{"role": "assistant"})
+		if tool == "" {
+			for i, tok := range strings.Fields(reply) {
+				select {
+				case <-r.Context().Done():
+					cancelled.Add(1)
+					log.Printf("bedrock stream cancelled by client after %d chunks", i)
+					return
+				case <-time.After(delay):
+				}
+				if i == drop {
+					panic(http.ErrAbortHandler)
+				}
+				if i == streamErr {
+					b, _ := json.Marshal(map[string]any{"message": "mock: overloaded"})
+					send(bedrockfmt.ExceptionFrame("serviceUnavailableException", b))
+					return
+				}
+				t := tok
+				if i > 0 {
+					t = " " + tok
+				}
+				ev("contentBlockDelta", map[string]any{"contentBlockIndex": 0, "delta": map[string]any{"text": t}})
+			}
+			ev("contentBlockStop", map[string]any{"contentBlockIndex": 0})
+		} else {
+			ev("contentBlockStart", map[string]any{"contentBlockIndex": 0, "start": map[string]any{"toolUse": map[string]any{"toolUseId": "tooluse_mock", "name": tool}}})
+			for _, part := range []string{`{"city":`, `"Paris"}`} {
+				ev("contentBlockDelta", map[string]any{"contentBlockIndex": 0, "delta": map[string]any{"toolUse": map[string]any{"input": part}}})
+			}
+			ev("contentBlockStop", map[string]any{"contentBlockIndex": 0})
+		}
+		stopReason := "end_turn"
+		if tool != "" {
+			stopReason = "tool_use"
+		}
+		ev("messageStop", map[string]any{"stopReason": stopReason})
+		out := words(reply) + 1
+		ev("metadata", map[string]any{"usage": map[string]any{"inputTokens": max(prompt-cached, 0), "outputTokens": out, "totalTokens": prompt + out, "cacheReadInputTokens": cached, "cacheWriteInputTokens": 0},
+			"metrics": map[string]any{"latencyMs": 30}})
+		completed.Add(1)
+		return
+	}
 	time.Sleep(delay)
 	content, stop := []any{}, "end_turn"
 	if tool != "" {
@@ -133,7 +192,6 @@ func bedrockHandler(w http.ResponseWriter, r *http.Request) {
 	if reply != "" {
 		content = append([]any{map[string]any{"text": reply}}, content...)
 	}
-	prompt := words(clean) + words(system) + 4
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("x-amzn-RequestId", "mock-"+strconv.FormatInt(time.Now().UnixNano(), 36))
 	json.NewEncoder(w).Encode(map[string]any{
