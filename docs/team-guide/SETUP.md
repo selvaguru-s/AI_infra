@@ -100,6 +100,14 @@ scripts/operator.sh remove you@example.com
 
 Operators are ordinary sign-in users listed in `public.platform_admins`; they need no organization and should be separate from customer accounts. The operator app uses its own session cookie (`sb-admin`).
 
+### Using the operator admin app (http://localhost:3100)
+
+For the platform owner only; customers never see it and the customer dashboard has no link to it.
+- **Catalog:** providers, offers (one row per model and provider with its own price and failover order), models, aliases, and the change history with Undo. A save is live for the gateways within about a minute. Removing something means switching it off; nothing is deleted.
+- **Pricing:** platform markup and fees, per-organization overrides, credit adjustments, model quality scores, and **Check models** (compares our catalog with what each provider really lists; report only).
+- It needs `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `GATEWAY_URL` (`admin/.env.example`; `dev-up.sh` sets them). It uses the publishable key as the signed-in operator and never the service key.
+- A customer account that signs in there sees only "This account is not an operator". Details: `admin/README.md`.
+
 ### Fill the demo data (optional, for seeing every page working)
 
 ```bash
