@@ -75,6 +75,9 @@ wait_up 8095 8096 8097 8098
 GATEWAY_URL=http://localhost:8095 $VENV/bin/python tests/e2e/bedrock_e2e.py
 GATEWAY_URL=http://localhost:8098 BR_FAILOVER_URL=http://localhost:8096 BR_NOCRED_URL=http://localhost:8097 $VENV/bin/python tests/e2e/bedrock_catalog_e2e.py
 
+# Provider pin (catalog admin, session D): "provider/model" or X-Gateway-Provider picks which provider serves a model; failover stays inside it.
+GATEWAY_URL=http://localhost:8098 PIN_FAILOVER_URL=http://localhost:8096 $VENV/bin/python tests/e2e/provider_pin_e2e.py
+
 # Platform-admin catalog check against the providers' model lists: its own mock (:9094, controlled lists) and two gateways:
 # :8099 with platform keys for OpenAI, Anthropic, Google and Bedrock; :8100 where the Anthropic key is rejected and Google has no key.
 MOCK_ADDR=:9094 /tmp/mockllm-bin >/tmp/mockllm-lists.log 2>&1 &

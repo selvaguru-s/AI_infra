@@ -102,6 +102,7 @@ type limitState struct {
 	auto        *autoReq            // the request body, for the auto router (module 3.13b); set by chat, messages and responses
 	carry       cascadeCarry        // what an earlier, rejected cascade step already consumed (module 3.14a)
 	cascade     *cascadeRun         // the cascade of this request, if one ran (module 3.14a)
+	pin         string              // the provider the caller chose ("bedrock/model" or X-Gateway-Provider): only its routes are tried (session D)
 }
 
 func limitsOf(r *http.Request) *limitState {

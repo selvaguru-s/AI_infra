@@ -1,6 +1,7 @@
 // Sources: every header below is set or read in gateway/internal/server/*.go (grep of Header().Set / Header.Get), decisions.md 1.13 (route trail), 1.15 (limits), 1.16 (budgets),
 // 1.17 (cache), 2.6 (trace), 3.3 (selection), 3.4 (semantic cache), 3.7b (prompts), 3.13b (goal, session), 3.14a (cascade); error codes from writeErrorCode calls and selection/autoroute.
 import { HeadersInFlow } from "@/components/docs/diagrams";
+import Link from "next/link";
 import { Callout } from "@/components/docs/callout";
 
 export default function Headers() {
@@ -13,6 +14,7 @@ export default function Headers() {
         <thead><tr><th>Header</th><th>Value and effect</th></tr></thead>
         <tbody>
           <tr><td><code>Authorization</code> or <code>x-api-key</code></td><td>Your gateway API key (<code>Bearer &lt;key&gt;</code> or the bare key).</td></tr>
+          <tr><td><code>X-Gateway-Provider</code></td><td>Serve this request from ONE provider only, for example <code>bedrock</code> or <code>openai</code> (the same as writing <code>provider/model</code> as the model name). There is no failover to another provider. See <Link href="/docs/developers/model-selection">Model selection</Link>.</td></tr>
           <tr><td><code>X-Agent</code></td><td>Name of an agent to use for this request. An unknown name is a 400 <code>agent_not_found</code>. A key that already has an agent ignores this header.</td></tr>
           <tr><td><code>x-gateway-goal</code></td><td>For <code>model: &quot;auto&quot;</code>: <code>cost</code>, <code>balanced</code>, <code>quality</code> or <code>speed</code>. An invalid value is ignored (the explanation says so), not rejected. A locked agent keeps its own goal.</td></tr>
           <tr><td><code>X-Gateway-Session-Id</code></td><td>Keeps one conversation on the same model for 30 minutes when using <code>auto</code>. Also recorded for tracing. Without it, a hash of the system prompt and first user message is used.</td></tr>
@@ -34,6 +36,7 @@ export default function Headers() {
           <tr><td><code>x-gateway-trace-id</code></td><td>The trace id (open the request in Logs to see the timeline).</td></tr>
           <tr><td><code>x-model-requested</code> / <code>x-model-used</code></td><td>What the caller asked for, and the model that really answered (they differ when a rule, agent, <code>auto</code> or a backup model decided).</td></tr>
           <tr><td><code>x-gateway-provider</code></td><td>The provider route that answered.</td></tr>
+          <tr><td><code>x-gateway-provider-requested</code></td><td>Only when you chose a provider: the provider you asked for (the answer always comes from it).</td></tr>
           <tr><td><code>x-gateway-credential</code></td><td><code>platform</code> (our account) or <code>byok</code> (your own key).</td></tr>
           <tr><td><code>x-gateway-route-attempts</code>, <code>x-gateway-route-trail</code></td><td>How many routes were tried, and what happened on each, for example <code>openai=server_error,azure-openai=ok</code>. Outcomes: <code>ok</code>, <code>rate_limited</code>, <code>server_error</code>, <code>timeout</code>, <code>network_error</code>, <code>auth_error</code>, <code>unsupported_request</code>, <code>client_error</code>, <code>circuit_open</code>.</td></tr>
           <tr><td><code>x-gateway-cost-usd</code></td><td>The provider list price of this request, equal to the cost in the log. When an agent tries a cheaper model first, it also includes a rejected cheap attempt (you pay for both calls).</td></tr>
@@ -83,6 +86,7 @@ export default function Headers() {
         <thead><tr><th>Status</th><th><code>code</code></th><th>What it means and what to do</th></tr></thead>
         <tbody>
           <tr><td>400</td><td><code>invalid_request</code>, <code>invalid_prompt</code>, <code>invalid_prompt_reference</code></td><td>The request is malformed (or a stored prompt could not be filled). The message says what is wrong.</td></tr>
+          <tr><td>400</td><td><code>unknown_provider</code>, <code>conflicting_provider</code>, <code>provider_not_offered</code>, <code>provider_not_supported_with_auto</code>, <code>provider_not_supported_here</code></td><td>A provider choice that cannot be honoured: the name is not a provider the gateway can call, the model name and the header ask for different providers, that provider does not offer the model (the message lists the ones that do), or the model is chosen automatically.</td></tr>
           <tr><td>400</td><td><code>agent_not_found</code>, <code>agent_conflict</code></td><td>An unknown <code>X-Agent</code> or <code>@name</code>, or <code>@other</code> on a key that already has an agent.</td></tr>
           <tr><td>400</td><td><code>no_default_model</code>, <code>auto_not_available</code>, <code>auto_no_model</code>, <code>auto_not_supported</code></td><td>No usable default model is configured; <code>auto</code> is switched off, has no candidate that fits, or is used on an endpoint that does not support it.</td></tr>
           <tr><td>400</td><td><code>unsupported_feature</code>, <code>model_not_supported</code>, <code>byok_key_required</code></td><td>The model cannot do what the request needs (tools, images, chat), or your access mode needs a provider key of your own.</td></tr>

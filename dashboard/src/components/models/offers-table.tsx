@@ -1,0 +1,98 @@
+"use client";
+
+import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ProviderBadge } from "@/components/admin/provider-badge";
+import { CopyName } from "@/components/models/copy-name";
+import { TableFrame } from "@/components/form";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { pageNumbers, pinName, type Offer } from "@/lib/models-list";
+
+// (kept in sync with lib/catalog.ts; duplicated because that module is server-only)
+const CAP: Record<string, string> = { streaming: "Streaming", tools: "Tools", vision: "Vision", json: "JSON", reasoning: "Reasoning", embeddings: "Embeddings" };
+const price = (usd: number | null) => (usd === null || !Number.isFinite(usd) ? "—" : usd === 0 ? "Free" : `$${usd < 0.1 ? usd.toFixed(3) : usd.toFixed(2)}`);
+const tokens = (n: number | null) => (n === null ? "—" : n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${Math.round(n / 1000)}K` : String(n));
+const href = (id: string) => `/models/${id.split("/").map(encodeURIComponent).join("/")}`;
+
+/** A small asterisk after a price that has not been checked against the provider's official price list. */
+function Unverified({ ok }: { ok: boolean }) {
+  if (ok) return null;
+  return <span title="Price not verified yet" className="text-[color:var(--warning-text)]">*<span className="sr-only"> (price not verified)</span></span>;
+}
+
+export function OffersTable({ offers, page, pages, total, onPage }: { offers: Offer[]; page: number; pages: number; total: number; onPage: (p: number) => void }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <TableFrame>
+        <Table aria-label="Models by provider offer">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Provider</TableHead>
+              <TableHead>Model</TableHead>
+              <TableHead className="text-right">Input</TableHead>
+              <TableHead className="text-right">Output</TableHead>
+              <TableHead className="text-right">Cache read</TableHead>
+              <TableHead className="text-right">Context</TableHead>
+              <TableHead>Capabilities</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {offers.map(({ key, model: m, route: r, order }) => {
+              const caps = Object.keys(CAP).filter((k) => m.capabilities[k]);
+              return (
+                <TableRow key={key} data-offer={`${r.provider}/${m.id}`}>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <ProviderBadge badge={r.providerBadge} />
+                      <div>
+                        <div className="font-medium">{r.providerName}</div>
+                        <div className="text-xs text-muted-foreground">{order} · {r.region}</div>
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-1.5">
+                      <Link href={href(m.id)} className="font-medium hover:underline">{m.name}</Link>
+                      {m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span className="font-mono text-xs text-muted-foreground">{pinName({ model: m, route: r })}</span>
+                      <CopyName text={pinName({ model: m, route: r })} label={`Copy ${pinName({ model: m, route: r })}, the model name that uses ${r.providerName}`} />
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right font-mono">{price(r.input)}<Unverified ok={r.priceVerified} /></TableCell>
+                  <TableCell className="text-right font-mono">{price(r.output)}<Unverified ok={r.priceVerified} /></TableCell>
+                  <TableCell className="text-right font-mono">{price(r.cached)}</TableCell>
+                  <TableCell className="text-right font-mono">{tokens(m.context)}</TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1">
+                      {caps.slice(0, 3).map((c) => (<Badge key={c} variant="secondary">{CAP[c]}</Badge>))}
+                      {caps.length > 3 && <Badge variant="outline">+{caps.length - 3}</Badge>}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableFrame>
+      {pages > 1 && (
+        <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground" aria-live="polite">Page {page} of {pages} · {total} offers</p>
+          <ul className="flex flex-wrap items-center gap-1">
+            <li><Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page"><ChevronLeft aria-hidden className="size-4" />Previous</Button></li>
+            {pageNumbers(page, pages).map((n, i) => (
+              <li key={`${n}-${i}`}>
+                {n === "…" ? <span aria-hidden className="px-2 text-muted-foreground">…</span>
+                  : <Button variant={n === page ? "default" : "outline"} size="sm" aria-label={`Page ${n}`} aria-current={n === page ? "page" : undefined} onClick={() => onPage(n)}>{n}</Button>}
+              </li>
+            ))}
+            <li><Button variant="outline" size="sm" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Next page">Next<ChevronRight aria-hidden className="size-4" /></Button></li>
+          </ul>
+        </nav>
+      )}
+    </div>
+  );
+}

@@ -75,6 +75,11 @@ func (d Deps) lookupModelFor(w http.ResponseWriter, r *http.Request, key *keysto
 // lookupModelInner runs model selection (module 3.3: agents, rules, lock, defaults) and returns the model to route to.
 // need, if set, is what the endpoint requires of a model (chat, embeddings): the default chain skips models without it.
 func (d Deps) lookupModelInner(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, name string, need func(*catalog.Model) bool) (*catalog.Model, bool) {
+	pin, name, perr := d.splitProvider(r, key.OrgID, name) // "bedrock/model" or X-Gateway-Provider (session D)
+	if perr != nil {
+		writeErrorCode(w, r, perr.Status, kindBadRequest, perr.Code, perr.Message)
+		return nil, false
+	}
 	dec, serr := d.selectModel(key.OrgID, key.ID, key.ProjectID, key.AllowedModels, key.Selection, name, strings.TrimSpace(r.Header.Get("X-Agent")), strings.ToLower(strings.TrimSpace(r.Header.Get("x-gateway-goal"))), rollOf(gwctx.RequestID(r.Context()), "canary"), need)
 	if serr == nil && dec.Mode == selection.ModeAuto && dec.Model == "" {
 		serr = d.routeAuto(w, r, key, &dec) // module 3.13b: the router picks the model for this request
@@ -88,10 +93,30 @@ func (d Deps) lookupModelInner(w http.ResponseWriter, r *http.Request, key *keys
 		writeErrorCode(w, r, serr.Status, kind, serr.Code, serr.Message)
 		return nil, false
 	}
+	if pin != "" && dec.Mode == selection.ModeAuto {
+		perr = errPinWithAuto()
+	}
+	if perr != nil {
+		writeErrorCode(w, r, perr.Status, kindBadRequest, perr.Code, perr.Message)
+		return nil, false
+	}
 	model, ok := d.Models.Resolve(key.OrgID, dec.Model)
 	if !ok { // the catalog changed between the two lookups: extremely rare
 		writeErrorCode(w, r, http.StatusNotFound, kindNotFound, "model_not_found", fmt.Sprintf("The model '%s' does not exist or you do not have access to it.", dec.Model))
 		return nil, false
+	}
+	if pin != "" {
+		if perr = checkPin(model, pin); perr != nil {
+			writeErrorCode(w, r, perr.Status, kindBadRequest, perr.Code, perr.Message)
+			return nil, false
+		}
+		st := limitsOf(r)
+		if st == nil { // never silently ignore a pin: an endpoint without request state cannot honour it
+			writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "provider_not_supported_here", "Choosing a provider is not supported on this endpoint.")
+			return nil, false
+		}
+		st.pin = pin
+		w.Header().Set("x-gateway-provider-requested", pin)
 	}
 	return model, true
 }

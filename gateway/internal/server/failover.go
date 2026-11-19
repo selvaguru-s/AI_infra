@@ -82,7 +82,11 @@ func (d Deps) candidates(ctx context.Context, key *keystore.KeyInfo, m *catalog.
 // attemptsOf expands one model's catalog routes into the usable (route, credential) pairs for this key.
 func (d Deps) attemptsOf(ctx context.Context, key *keystore.KeyInfo, mm *catalog.Model, ok accept) []routeAttempt {
 	var out []routeAttempt
+	pin := pinOf(ctx)
 	for _, rt := range mm.Routes {
+		if pin != "" && rt.Provider != pin { // the caller chose the provider: failover stays inside it
+			continue
+		}
 		p := d.Providers.Get(rt.Provider)
 		if p == nil || (ok != nil && !ok(p)) {
 			continue

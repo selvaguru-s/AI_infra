@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { CodeExamples } from "@/components/models/code-examples";
 import { CopyButton } from "@/components/models/copy-button";
 import { TableFrame, Tone } from "@/components/form";
+import { CopyName } from "@/components/models/copy-name";
 import { CAPABILITY_LABEL, fmtPrice, fmtTokens, idFromSegments, loadCatalog } from "@/lib/catalog";
 import { MIN_REQUESTS, orgModelUsage, routeStats } from "@/lib/model-stats";
 
@@ -109,13 +110,14 @@ export default async function ModelPage({ params }: Props) {
       <Section
         id="providers"
         title="Providers"
-        description={`Requests go to the first healthy provider; if it fails, the gateway retries the next one automatically. Prices per 1M tokens${catalog.viewer.signedIn ? " for your organization" : ""}. Performance is measured on our own traffic over the last 24 hours (shown once a route has ${MIN_REQUESTS}+ requests).`}
+        description={`Requests go to the first healthy provider; if it fails, the gateway retries the next one automatically. To use one provider only, write its name before the model (for example ${m.routes[0]?.provider ?? "openai"}/${m.id}) or send the header X-Gateway-Provider; then there is no failover to another provider. Prices per 1M tokens${catalog.viewer.signedIn ? " for your organization" : ""}. Performance is measured on our own traffic over the last 24 hours (shown once a route has ${MIN_REQUESTS}+ requests).`}
       >
         <TableFrame>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Provider</TableHead>
+                <TableHead>Use only this provider</TableHead>
                 <TableHead className="text-right">Input</TableHead>
                 <TableHead className="text-right">Output</TableHead>
                 <TableHead className="text-right">Cache read</TableHead>
@@ -133,6 +135,12 @@ export default async function ModelPage({ params }: Props) {
                       <div className="font-medium">{r.providerName}</div>
                       <div className="text-xs text-muted-foreground">{r.priority === 1 ? "tried first" : `fallback #${r.priority - 1}`} · {r.region}{r.trainsOnData ? " · may train on data" : ""}</div>
                       {!r.priceVerified && <Tone tone="warn" className="mt-1">Price not verified</Tone>}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1">
+                        <span className="font-mono text-xs">{r.provider}/{m.id}</span>
+                        <CopyName text={`${r.provider}/${m.id}`} label={`Copy ${r.provider}/${m.id}, the model name that uses only ${r.providerName}`} />
+                      </div>
                     </TableCell>
                     <TableCell className="text-right font-mono">{fmtPrice(r.input)}</TableCell>
                     <TableCell className="text-right font-mono">{fmtPrice(r.output)}</TableCell>

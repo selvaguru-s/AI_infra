@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { LayoutGrid, Rows3, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -9,8 +9,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { EmptyState } from "@/components/empty-state";
+import { OffersTable } from "@/components/models/offers-table";
 import { TableFrame } from "@/components/form";
 import type { CatalogModel } from "@/lib/catalog";
+import { OFFER_SORTS, PAGE_SIZE, filterOffers, offerStats, offersOf, paginate, sortOffers, type OfferSort } from "@/lib/models-list";
 
 // (kept in sync with lib/catalog.ts; duplicated because that module is server-only)
 const CAP: Record<string, string> = { streaming: "Streaming", tools: "Tools", vision: "Vision", json: "JSON", reasoning: "Reasoning", embeddings: "Embeddings" };
@@ -35,16 +37,30 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
   const [stage, setStage] = useState<"all" | "ga" | "preview">("all");
   const [sort, setSort] = useState<Sort>("name");
   const [view, setView] = useState<"table" | "grid">("table");
+  const [mode, setMode] = useState<"offers" | "models">("offers"); // one row per provider offer (default) or one row per model
+  const [provider, setProvider] = useState("all");
+  const [offerSort, setOfferSort] = useState<OfferSort>("model");
+  const [page, setPage] = useState(1);
 
   const vendors = useMemo(() => [...new Set(models.map((m) => m.vendor ?? "Other"))].sort(), [models]);
-  const providers = useMemo(() => new Set(models.flatMap((m) => m.routes.map((r) => r.provider))), [models]);
+  const offers = useMemo(() => offersOf(models), [models]);
+  const providerList = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const o of offers) seen.set(o.route.provider, o.route.providerName);
+    return [...seen].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [offers]);
+  const filter = useMemo(() => ({ q, vendor, stage, caps: want, provider }), [q, vendor, stage, want, provider]);
+  const shownOffers = useMemo(() => sortOffers(filterOffers(offers, filter), offerSort), [offers, filter, offerSort]);
+  const paged = paginate(shownOffers, page, PAGE_SIZE);
+  useEffect(() => setPage(1), [q, vendor, stage, want, provider, offerSort, mode]); // a new filter or sort starts at page 1
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const list = models.filter((m) =>
       (!needle || [m.id, m.name, m.vendor ?? "", m.family ?? ""].some((s) => s.toLowerCase().includes(needle))) &&
       want.every((c) => m.capabilities[c]) &&
       (vendor === "all" || (m.vendor ?? "Other") === vendor) &&
-      (stage === "all" || m.lifecycle === stage));
+      (stage === "all" || m.lifecycle === stage) &&
+      (provider === "all" || m.routes.some((r) => r.provider === provider)));
     const by: Record<Sort, (a: CatalogModel, b: CatalogModel) => number> = {
       name: (a, b) => a.name.localeCompare(b.name),
       input: (a, b) => a.fromInput - b.fromInput,
@@ -53,26 +69,21 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
       newest: (a, b) => (b.released ?? "").localeCompare(a.released ?? ""),
     };
     return [...list].sort(by[sort]);
-  }, [models, q, want, vendor, stage, sort]);
+  }, [models, q, want, vendor, stage, sort, provider]);
 
-  const stats: [string, number][] = [
-    ["Models", models.length],
-    ["Providers", providers.size],
-    ["Vision", models.filter((m) => m.capabilities.vision).length],
-    ["Tool calling", models.filter((m) => m.capabilities.tools).length],
-    ["Reasoning", models.filter((m) => m.capabilities.reasoning).length],
-  ];
+  const stats = offerStats(models, offers);
 
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Models</h1>
         <p className="max-w-2xl text-muted-foreground">
-          Every model you can call through one API key. Filter by capability, compare prices and context sizes, then use the model ID in any OpenAI or Anthropic SDK.
+          Every model you can call through one API key, and every provider that offers it with that provider&apos;s own price. Use the plain model name to let the gateway try providers in its own order,
+          or write <span className="font-mono">provider/model</span> to choose one.
         </p>
       </div>
 
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-5" aria-label="Catalog totals">
         {stats.map(([label, n]) => (
           <div key={label} className="bg-background p-4">
             <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -102,25 +113,47 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
               <SelectItem value="preview">Preview</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
-            <SelectTrigger aria-label="Sort by" className="w-40"><SelectValue /></SelectTrigger>
-            <SelectContent>{SORTS.map(([v, l]) => (<SelectItem key={v} value={v}>{l}</SelectItem>))}</SelectContent>
+          <Select value={provider} onValueChange={setProvider}>
+            <SelectTrigger aria-label="Provider" className="w-44"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All providers</SelectItem>
+              {providerList.map(([id, name]) => (<SelectItem key={id} value={id}>{name}</SelectItem>))}
+            </SelectContent>
           </Select>
-          <ToggleGroup type="single" value={view} onValueChange={(v) => v && setView(v as "table" | "grid")} variant="outline" aria-label="View">
-            <ToggleGroupItem value="table" aria-label="Table view"><Rows3 className="size-4" /></ToggleGroupItem>
-            <ToggleGroupItem value="grid" aria-label="Grid view"><LayoutGrid className="size-4" /></ToggleGroupItem>
+          {mode === "offers" ? (
+            <Select value={offerSort} onValueChange={(v) => setOfferSort(v as OfferSort)}>
+              <SelectTrigger aria-label="Sort by" className="w-40"><SelectValue /></SelectTrigger>
+              <SelectContent>{OFFER_SORTS.map(([v, l]) => (<SelectItem key={v} value={v}>{l}</SelectItem>))}</SelectContent>
+            </Select>
+          ) : (
+            <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
+              <SelectTrigger aria-label="Sort by" className="w-40"><SelectValue /></SelectTrigger>
+              <SelectContent>{SORTS.map(([v, l]) => (<SelectItem key={v} value={v}>{l}</SelectItem>))}</SelectContent>
+            </Select>
+          )}
+          <ToggleGroup type="single" value={mode} onValueChange={(v) => v && setMode(v as "offers" | "models")} variant="outline" aria-label="List by">
+            <ToggleGroupItem value="offers" className="px-3">By provider offer</ToggleGroupItem>
+            <ToggleGroupItem value="models" className="px-3">By model</ToggleGroupItem>
           </ToggleGroup>
+          {mode === "models" && (
+            <ToggleGroup type="single" value={view} onValueChange={(v) => v && setView(v as "table" | "grid")} variant="outline" aria-label="View">
+              <ToggleGroupItem value="table" aria-label="Table view"><Rows3 className="size-4" /></ToggleGroupItem>
+              <ToggleGroupItem value="grid" aria-label="Grid view"><LayoutGrid className="size-4" /></ToggleGroupItem>
+            </ToggleGroup>
+          )}
         </div>
         <ToggleGroup type="multiple" value={want} onValueChange={setWant} variant="outline" size="sm" className="flex-wrap justify-start" aria-label="Capabilities">
           {Object.entries(CAP).map(([k, l]) => (<ToggleGroupItem key={k} value={k} className="px-3">{l}</ToggleGroupItem>))}
         </ToggleGroup>
         <p className="text-sm text-muted-foreground" aria-live="polite">
-          {shown.length} {shown.length === 1 ? "model" : "models"} · prices per 1M tokens{signedIn ? ", for your organization" : ""} · <span aria-hidden>*</span> price not verified yet
+          {mode === "offers" ? `${shownOffers.length} ${shownOffers.length === 1 ? "offer" : "offers"}` : `${shown.length} ${shown.length === 1 ? "model" : "models"}`} · prices per 1M tokens{signedIn ? ", for your organization" : ""} · <span aria-hidden>*</span> price not verified yet
         </p>
       </div>
 
-      {shown.length === 0 ? (
+      {(mode === "offers" ? shownOffers.length : shown.length) === 0 ? (
         <EmptyState icon={Search} title="No models match" hint="Clear a filter or try another search." />
+      ) : mode === "offers" ? (
+        <OffersTable offers={paged.items} page={paged.page} pages={paged.pages} total={paged.total} onPage={setPage} />
       ) : view === "table" ? (
         <TableFrame>
           <Table>

@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ensureUser, PASSWORD, rows } from "./helpers";
 
@@ -34,13 +35,16 @@ test.describe.serial("models catalog", () => {
     expect(res?.status()).toBe(200);
     await expect(page.getByRole("heading", { level: 1, name: "Models" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Log in" })).toBeVisible();
-    const row = page.getByRole("row", { name: /GPT-5 gpt-5 · OpenAI/ });
-    await expect(row).toContainText(money(1.25 * (1 + (await defaultMarkup()) / 100))); // gpt-5 costs us $1.25 per 1M input tokens
+    const price = money(1.25 * (1 + (await defaultMarkup()) / 100)); // gpt-5 costs us $1.25 per 1M input tokens
+    await expect(page.locator('[data-offer="openai/gpt-5"]')).toContainText(price); // the default view: one row per provider offer
+    await page.getByRole("radio", { name: "By model" }).click();
+    await expect(page.getByRole("row", { name: /GPT-5 gpt-5 · OpenAI/ })).toContainText(price);
     await expect(page.getByText(/provider_model_id|ft:/)).toHaveCount(0);
   });
 
   test("search, capability filters, sorting and the grid view", async ({ page }) => {
     await page.goto("/models");
+    await page.getByRole("radio", { name: "By model" }).click();
     await page.getByLabel("Search models").fill("gemini");
     await expect(page.getByText(/^2 models/)).toBeVisible();
     await page.getByLabel("Search models").fill("");
@@ -57,7 +61,7 @@ test.describe.serial("models catalog", () => {
 
   test("the detail page: stats, providers with failover order, code examples, related models", async ({ page }) => {
     await page.goto("/models");
-    await page.getByRole("link", { name: "GPT-5", exact: true }).click();
+    await page.getByRole("link", { name: "GPT-5", exact: true }).first().click();
     await expect(page).toHaveURL(/\/models\/gpt-5$/);
     await expect(page.getByRole("heading", { level: 1, name: "GPT-5" })).toBeVisible();
     await expect(page.getByTestId("model-id")).toHaveText("gpt-5");
@@ -104,5 +108,90 @@ test.describe.serial("models catalog", () => {
     await page.getByRole("option", { name: "Preview", exact: true }).click();
     await expect(page.getByRole("link", { name: "GPT-6 Sol" })).toBeVisible();
     await expect(page.getByRole("link", { name: "GPT-5", exact: true })).toHaveCount(0);
+  });
+
+  test("by provider offer: one row per provider with its own price, filters, sorting, paging, copy", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/models");
+    await expect(page.getByRole("radio", { name: "By provider offer" })).toBeChecked();
+    // the same model appears once per provider, each with that provider's name and the name that picks it
+    for (const [id, name] of [["azure-openai/gpt-5", "Azure OpenAI"], ["openai/gpt-5", "OpenAI"], ["anthropic/claude-sonnet-5-5", "Anthropic"], ["bedrock/claude-sonnet-5-5", "Amazon Bedrock"], ["bedrock/amazon-nova-pro", "Amazon Bedrock"]] as const) {
+      await page.getByLabel("Search models").fill(id.split("/")[1]);
+      const row = page.locator(`[data-offer="${id}"]`);
+      await expect(row).toBeVisible();
+      await expect(row).toContainText(name);
+      await expect(row).toContainText(id);
+    }
+    await page.getByLabel("Search models").fill("gpt-5");
+    await expect(page.locator('[data-offer="azure-openai/gpt-5"]')).toContainText("tried first");
+    await expect(page.locator('[data-offer="openai/gpt-5"]')).toContainText("fallback #1");
+    // a model offered by only one provider has only one row
+    await page.getByLabel("Search models").fill("amazon-nova-pro");
+    await expect(page.locator("[data-offer]")).toHaveCount(1);
+
+    // stats and the provider filter
+    await page.getByLabel("Search models").fill("");
+    const stats = page.getByRole("group", { name: "Catalog totals" }).or(page.locator('dl[aria-label="Catalog totals"]'));
+    await expect(stats).toContainText("Offers");
+    await page.getByRole("combobox", { name: "Provider" }).click();
+    await page.getByRole("option", { name: "Amazon Bedrock" }).click();
+    const bedrockRows = await page.locator("[data-offer]").evaluateAll((els) => els.map((e) => e.getAttribute("data-offer")!));
+    expect(bedrockRows.length).toBeGreaterThanOrEqual(10);
+    expect(bedrockRows.every((r) => r.startsWith("bedrock/"))).toBe(true);
+    await page.getByRole("combobox", { name: "Provider" }).click();
+    await page.getByRole("option", { name: "All providers" }).click();
+
+    // sorting by input price: the cheapest offer first
+    await page.getByRole("combobox", { name: "Sort by" }).click();
+    await page.getByRole("option", { name: "Input price" }).click();
+    const prices = await page.locator("[data-offer]").evaluateAll((els) => els.map((e) => Number((e.querySelectorAll("td")[2].textContent ?? "").replace(/[^0-9.]/g, ""))));
+    expect(prices).toEqual([...prices].sort((a, b) => a - b));
+    await page.getByRole("combobox", { name: "Sort by" }).click();
+    await page.getByRole("option", { name: "Model" }).click();
+
+    // paging: 50 offers a page
+    const total = ((await rows("model_routes?enabled=eq.true&select=id,models!inner(owner_org_id,enabled)&models.owner_org_id=is.null&models.enabled=eq.true&limit=2000")) as unknown[]).length;
+    const pages = Math.max(1, Math.ceil(total / 50));
+    if (pages > 1) {
+      await expect(page.getByText(new RegExp(`Page 1 of ${pages}`))).toBeVisible();
+      await expect(page.locator("[data-offer]")).toHaveCount(50);
+      const first = await page.locator("[data-offer]").first().getAttribute("data-offer");
+      await page.getByRole("button", { name: "Next page" }).click();
+      await expect(page.getByText(new RegExp(`Page 2 of ${pages}`))).toBeVisible();
+      expect(await page.locator("[data-offer]").first().getAttribute("data-offer")).not.toBe(first);
+      await expect(page.getByRole("button", { name: "Page 2" })).toHaveAttribute("aria-current", "page");
+      await page.getByRole("button", { name: "Previous page" }).click();
+      await expect(page.getByText(new RegExp(`Page 1 of ${pages}`))).toBeVisible();
+    }
+
+    // copy: the name that picks this provider ends up on the clipboard
+    await page.getByLabel("Search models").fill("claude-sonnet-5-5");
+    await page.getByRole("button", { name: /^Copy bedrock\/claude-sonnet-5-5/ }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Copied" })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("bedrock/claude-sonnet-5-5");
+
+    // the model's own page lists the same names
+    await page.goto("/models/claude-sonnet-5-5");
+    const providers = page.getByRole("region", { name: "Providers" });
+    await expect(providers.getByRole("row", { name: /^Anthropic tried first/ })).toContainText("anthropic/claude-sonnet-5-5");
+    await expect(providers.getByRole("row", { name: /^Amazon Bedrock fallback #1/ })).toContainText("bedrock/claude-sonnet-5-5");
+    await expect(providers.getByRole("button", { name: /^Copy bedrock\/claude-sonnet-5-5/ })).toBeVisible();
+  });
+
+  test("the offers list is accessible in light and dark and fits a phone", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto("/models");
+    await expect(page.locator("[data-offer]").first()).toBeVisible();
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((t) => document.documentElement.classList.toggle("dark", t === "dark"), theme);
+      await page.waitForTimeout(500); // colours transition between themes: scan the settled page
+      const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${theme}: ${v.id} ${v.nodes[0]?.target?.join(" ")}`)).toEqual([]);
+    }
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator("[data-offer]").first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 });

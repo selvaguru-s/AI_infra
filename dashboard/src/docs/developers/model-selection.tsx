@@ -23,6 +23,16 @@ x-selection-reason: agent support-bot is locked
 x-model-requested: gpt-4o
 x-model-used: claude-haiku-5-5`;
 
+const byProvider = `# the provider is the part before the first slash
+curl ${GATEWAY}/v1/chat/completions \\
+  -H "Authorization: Bearer $GATEWAY_API_KEY" -H "Content-Type: application/json" \\
+  -d '{"model": "bedrock/claude-sonnet-5-5", "messages": [{"role": "user", "content": "Hello"}]}'
+
+# or a header (the model name stays plain)
+curl ${GATEWAY}/v1/chat/completions \\
+  -H "Authorization: Bearer $GATEWAY_API_KEY" -H "X-Gateway-Provider: bedrock" -H "Content-Type: application/json" \\
+  -d '{"model": "claude-sonnet-5-5", "messages": [{"role": "user", "content": "Hello"}]}'`;
+
 export default function ModelSelection() {
   return (
     <>
@@ -91,6 +101,20 @@ export default function ModelSelection() {
         </tbody>
       </table>
       <p>Changes made in the dashboard reach every gateway within about a minute.</p>
+
+      <h2>Choosing the provider</h2>
+      <p>
+        A model can be offered by several providers (for example Claude by Anthropic and by Amazon Bedrock, or Llama by Azure and by Bedrock). The Models page lists every offer with that provider&apos;s own price.
+        By default the gateway tries the providers in the order an administrator set (the first healthy one answers, the next is tried if it fails). To use one provider only, name it:
+      </p>
+      <CodeBlock title="Two ways to choose a provider" lang="bash" code={byProvider} />
+      <ul>
+        <li><strong>Prefix.</strong> <code>&quot;bedrock/claude-sonnet-5-5&quot;</code>: the part before the first slash is the provider id (<code>openai</code>, <code>azure-openai</code>, <code>anthropic</code>, <code>bedrock</code>, <code>google</code>, <code>deepseek</code>). A model or alias whose real name contains a slash is never read this way, and a prefix that is not a provider is an ordinary <code>model_not_found</code>.</li>
+        <li><strong>Header.</strong> <code>X-Gateway-Provider: bedrock</code>. If you send both, they must agree (<code>conflicting_provider</code> otherwise).</li>
+        <li><strong>No failover.</strong> Only that provider is tried; if it fails you get its error, never an answer from another provider. The response header <code>x-gateway-provider-requested</code> echoes your choice.</li>
+        <li><strong>Which model is unchanged.</strong> Agents, rules and locks still decide the MODEL; the provider choice only restricts who serves it. A provider that does not offer the chosen model is a 400 <code>provider_not_offered</code> that lists the providers that do. It cannot be combined with automatic model choice (<code>provider_not_supported_with_auto</code>).</li>
+        <li><strong>Everywhere.</strong> It works the same on chat completions, the Anthropic <code>/v1/messages</code> format, responses and embeddings, streaming included.</li>
+      </ul>
 
       <h2>Try it</h2>
       <CodeBlock title="Three ways to use an agent" lang="bash" code={bySelection} />
