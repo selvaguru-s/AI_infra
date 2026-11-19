@@ -31,6 +31,7 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/otel"
 	"github.com/selva/ai-gateway/gateway/internal/providers"
 	anthropicprov "github.com/selva/ai-gateway/gateway/internal/providers/anthropic"
+	bedrockprov "github.com/selva/ai-gateway/gateway/internal/providers/bedrock"
 	googleprov "github.com/selva/ai-gateway/gateway/internal/providers/google"
 	openaiprov "github.com/selva/ai-gateway/gateway/internal/providers/openai"
 	"github.com/selva/ai-gateway/gateway/internal/ratelimit"
@@ -128,7 +129,7 @@ func main() {
 	defer stopBG()
 	go models.Run(bg)
 
-	registry := providers.NewRegistry(openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")), anthropicprov.New(), googleprov.New())
+	registry := providers.NewRegistry(openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")), anthropicprov.New(), googleprov.New(), bedrockprov.New())
 	// platform-paid embeddings for the intelligence features (3.1b); used by the semantic cache, classifier and router
 	embedder := &embed.Embedder{Models: models, Providers: registry, Creds: creds, RDB: rdb, Log: logger}
 

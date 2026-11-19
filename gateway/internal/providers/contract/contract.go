@@ -63,6 +63,8 @@ type Case struct {
 	New      func() providers.Provider
 	Upstream Upstream
 	APIKey   string
+	// NoStreaming skips the stream scenarios for an adapter that cannot stream yet (it must report SupportsStreaming() == false).
+	NoStreaming bool
 }
 
 const modelID = "model-x"
@@ -241,6 +243,9 @@ func Run(t *testing.T, c Case) {
 			_, err := p.Chat(context.Background(), c.call(t, cred, simpleReq))
 			check(t, err, tc)
 		})
+		if c.NoStreaming {
+			continue
+		}
 		t.Run("stream/open error/"+tc.name, func(t *testing.T) {
 			sc := &Script{Status: tc.status, ErrMessage: "upstream says: boom"}
 			if tc.status == 429 {
@@ -311,6 +316,12 @@ func Run(t *testing.T, c Case) {
 		})
 	}
 
+	if c.NoStreaming {
+		if sc, ok := c.New().(providers.StreamCapable); !ok || sc.SupportsStreaming() {
+			t.Error("an adapter run with NoStreaming must implement StreamCapable and report false, so the gateway skips it for stream:true")
+		}
+		return
+	}
 	drain := func(st providers.ChatStream) (chunks []*providers.StreamChunk, err error) {
 		for {
 			ch, e := st.Next()

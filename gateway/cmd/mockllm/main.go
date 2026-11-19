@@ -416,6 +416,7 @@ func main() {
 	mux.HandleFunc("POST /openai/v1/chat/completions", chatHandler)                       // Azure OpenAI, v1 API
 	mux.HandleFunc("POST /openai/deployments/{deployment}/chat/completions", chatHandler) // Azure OpenAI, classic API
 	mux.HandleFunc("POST /v1beta/models/", geminiHandler)
+	mux.HandleFunc("POST /model/", bedrockHandler) // Amazon Bedrock Converse
 	mux.HandleFunc("GET /_stats", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"streams_started": started.Load(), "streams_completed": completed.Load(), "streams_cancelled": cancelled.Load(), "requests": requests.Load(), "embedding_requests": embedRequests.Load(), "models": modelCounts()})
 	})

@@ -21,11 +21,12 @@ import (
 type Credential struct {
 	APIKey  string
 	BaseURL string // optional override (mock servers, regional endpoints, a tenant's Azure endpoint)
+	Region  string // AWS region (Bedrock): the runtime endpoint is built from it when BaseURL is empty
 }
 
 // String and GoString keep the secret out of logs and error messages if a Credential is ever printed.
 func (c Credential) String() string {
-	return "Credential{key: [redacted], base_url: " + c.BaseURL + "}"
+	return "Credential{key: [redacted], base_url: " + c.BaseURL + ", region: " + c.Region + "}"
 }
 func (c Credential) GoString() string { return c.String() }
 
