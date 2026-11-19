@@ -102,3 +102,106 @@ describe("order, filters and counts", () => {
     expect(priceText(null)).toBe("—");
   });
 });
+
+import {
+  actionWord, canUndo, capabilityList, changedFields, emptyModelForm, isCurrentState, modelPatch, modelToForm, orderText, showValue, validateAliasForm, validateModelForm,
+  type AdminModel, type Change,
+} from "./catalog-admin";
+
+const model = (o: Partial<AdminModel> = {}): AdminModel => ({
+  id: "m1", public_name: "gpt-x", display_name: "GPT X", vendor: "Acme", family: "gpt", description: "d", released_at: "2026-01-02", status: "active", lifecycle: "ga", version: null,
+  capabilities: { chat: true, tools: true, vision: false }, context_length: 128000, max_output_tokens: 4096, max_input_tokens: null, input_modalities: ["text", "image"], output_modalities: ["text"],
+  training_cutoff: null, enabled: true, ...o,
+});
+
+describe("model form", () => {
+  const ok = { ...emptyModelForm(), name: "gpt-y", displayName: "GPT Y", context: "128000" };
+  it("accepts a normal model and explains each mistake in plain words", () => {
+    expect(validateModelForm(ok, true)).toBeNull();
+    expect(validateModelForm({ ...ok, name: "Has Space" }, true)).toMatch(/lowercase/);
+    expect(validateModelForm({ ...ok, name: "with/slash" }, true)).toMatch(/slashes/);
+    expect(validateModelForm({ ...ok, displayName: " " }, true)).toMatch(/display name/);
+    for (const bad of ["", "0", "abc", "1.5", "-3"]) expect(validateModelForm({ ...ok, context: bad }, true), `context ${bad}`).toMatch(/context size/);
+    expect(validateModelForm({ ...ok, maxOutput: "x" }, true)).toMatch(/Maximum input and output/);
+    expect(validateModelForm({ ...ok, released: "31/03/2026" }, true)).toMatch(/2026-03-31/);
+    expect(validateModelForm({ ...ok, inputs: [] }, true)).toMatch(/at least one input/);
+    expect(validateModelForm({ ...ok, description: "x".repeat(1001) }, true)).toMatch(/1000/);
+  });
+  it("does not check the name when editing, and optional numbers may stay empty", () => {
+    expect(validateModelForm({ ...ok, name: "", maxInput: "", maxOutput: "" }, false)).toBeNull();
+  });
+  it("builds a complete patch: empty text becomes null, every capability is sent as true or false", () => {
+    const p = modelPatch({ ...ok, vendor: " Acme ", family: "", capabilities: { chat: true, vision: true }, maxOutput: "4096" });
+    expect(p).toMatchObject({ display_name: "GPT Y", vendor: "Acme", family: null, context_length: 128000, max_output_tokens: 4096, max_input_tokens: null, enabled: true, lifecycle: "ga" });
+    expect(p.capabilities).toEqual({ chat: true, streaming: false, tools: false, vision: true, json: false, reasoning: false, embeddings: false });
+    expect(p).not.toHaveProperty("name");
+  });
+  it("fills the form from a model and lists its capabilities", () => {
+    const f = modelToForm(model());
+    expect(f).toMatchObject({ name: "gpt-x", context: "128000", maxInput: "", maxOutput: "4096", released: "2026-01-02", inputs: ["text", "image"] });
+    expect(capabilityList(model())).toEqual(["chat", "tools"]);
+  });
+});
+
+describe("alias form", () => {
+  it("checks the alias only when new, and needs a model", () => {
+    expect(validateAliasForm("gpt-nick", "gpt-x", true)).toBeNull();
+    expect(validateAliasForm("Bad Alias", "gpt-x", true)).toMatch(/lowercase/);
+    expect(validateAliasForm("a/b", "gpt-x", true)).toMatch(/slashes/);
+    expect(validateAliasForm("", "gpt-x", false)).toBeNull();
+    expect(validateAliasForm("gpt-nick", "", true)).toMatch(/model/);
+  });
+});
+
+describe("history in plain words", () => {
+  const ch = (o: Partial<Change>): Change => ({ id: 1, at: "2026-01-01T00:00:00Z", actor_email: "a@b.c", entity: "route", row_id: "r1", label: "gpt-x on openai", action: "update", before: null, after: null, note: null, ...o });
+  it("lists the fields that really changed and ignores bookkeeping columns", () => {
+    const c = ch({
+      before: { id: "r1", input_price: 1, output_price: 2, enabled: true, verified_at: "2026-01-01", updated_at: "t1", price_updated_by: "u" },
+      after: { id: "r1", input_price: 4, output_price: 2, enabled: true, verified_at: null, updated_at: "t2", price_updated_by: "v" },
+    });
+    expect(changedFields(c)).toEqual([{ field: "Input price", from: "$1", to: "$4" }, { field: "Price checked", from: "Yes", to: "No" }]);
+  });
+  it("shows switches, lists, objects and empties readably", () => {
+    expect(showValue("enabled", true)).toBe("On");
+    expect(showValue("enabled", false)).toBe("Off");
+    expect(showValue("cached_input_price", null)).toBe("—");
+    expect(showValue("input_modalities", ["text", "image"])).toBe("text, image");
+    expect(showValue("capabilities", { chat: true, vision: false, tools: true })).toBe("chat, tools");
+    expect(showValue("capabilities", { chat: false })).toBe("none");
+    expect(showValue("context_length", 128000)).toBe("128,000");
+    expect(showValue("display_name", "")).toBe("—");
+    const c = ch({ entity: "model", before: { capabilities: { chat: true } }, after: { capabilities: { chat: true, tools: true } } });
+    expect(changedFields(c)).toEqual([{ field: "Capabilities", from: "chat", to: "chat, tools" }]);
+  });
+  it("describes actions and provider orders", () => {
+    expect(actionWord("insert")).toBe("Created");
+    expect(actionWord("disable")).toBe("Switched off");
+    expect(actionWord("reorder")).toBe("Provider order changed");
+    expect(orderText({ order: [{ id: "1", provider: "azure-openai" }, { id: "2", provider: "openai" }] })).toBe("azure-openai → openai");
+    expect(orderText(null)).toBe("—");
+  });
+  it("allows undo only while the item is still in the state that entry left it in", () => {
+    const row = (price: number, extra: Record<string, unknown> = {}) => ({ id: "r1", input_price: price, enabled: true, updated_at: `t${price}`, ...extra });
+    const a = ch({ id: 5, before: row(1), after: row(2) });              // price 1 -> 2
+    const b = ch({ id: 9, before: row(2), after: row(3) });              // price 2 -> 3
+    const other = ch({ id: 12, row_id: "r2", after: row(99) });
+    expect(canUndo([b, a], b)).toBe(true);                                // the newest entry is always the current state
+    expect(canUndo([b, a], a)).toBe(false);                               // a newer change moved the row on: undo that one first
+    expect(isCurrentState([other, b, a], a)).toBe(false);                 // other items do not matter
+    const c = ch({ id: 15, before: row(3), after: row(2), note: "undo of change #9" }); // b was undone: the row is back to what a left
+    expect(canUndo([c, b, a], a)).toBe(true);
+    expect(canUndo([c, b, a], b)).toBe(false);
+    expect(canUndo([c, b, a], c)).toBe(true);
+    expect(canUndo([ch({ id: 1, row_id: "x" })], ch({ id: 1, row_id: "x" }))).toBe(true);
+    expect(canUndo([ch({ id: 2, action: "delete" })], ch({ id: 2, action: "delete" }))).toBe(false);
+  });
+  it("compares provider orders for reorder entries and ignores bookkeeping columns", () => {
+    const re = (id: number, order: string[]) => ch({ id, entity: "model", row_id: "m1", action: "reorder", after: { order: order.map((p) => ({ id: p, provider: p })) } });
+    expect(canUndo([re(8, ["b", "a"]), re(3, ["a", "b"])], re(3, ["a", "b"]))).toBe(false);
+    expect(canUndo([re(9, ["a", "b"]), re(8, ["b", "a"]), re(3, ["a", "b"])], re(3, ["a", "b"]))).toBe(true);
+    const x = ch({ id: 1, after: { id: "r", input_price: 1, updated_at: "A" } });
+    const y = ch({ id: 2, after: { id: "r", input_price: 1, updated_at: "B" } });
+    expect(canUndo([y, x], x)).toBe(true);                                // only a bookkeeping column differs
+  });
+});

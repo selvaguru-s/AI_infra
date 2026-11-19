@@ -24,6 +24,10 @@ async function cleanup() {
   }
   await svc("DELETE", `model_routes?provider=eq.${PROV}`);
   await svc("DELETE", `providers?id=eq.${PROV}`);
+  // the history is permanent by design; the throwaway entries of this spec (including the deletes above) are removed so a real admin never sees them
+  await svc("DELETE", `catalog_changes?label=like.${MODEL}*`);
+  await svc("DELETE", `catalog_changes?label=like.E2E%20Prov*`);
+  await svc("DELETE", `catalog_changes?label=like.${PROV}*`);
 }
 
 async function signIn(page: Page) {

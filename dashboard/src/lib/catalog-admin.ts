@@ -10,7 +10,19 @@ export type AdminRoute = {
   input_price: number | string; output_price: number | string; cached_input_price: number | string | null;
   region: string; trains_on_data: boolean; enabled: boolean; verified_at: string | null;
 };
-export type AdminModel = { id: string; public_name: string; display_name: string; vendor: string | null; enabled: boolean };
+export const CAPABILITIES = ["chat", "streaming", "tools", "vision", "json", "reasoning", "embeddings"] as const;
+export const MODALITIES = ["text", "image", "audio", "video", "embedding", "file"] as const;
+export type AdminModel = {
+  id: string; public_name: string; display_name: string; vendor: string | null; family: string | null; description: string | null; released_at: string | null;
+  status: "active" | "deprecated"; lifecycle: "ga" | "preview"; version: string | null; capabilities: Record<string, boolean>;
+  context_length: number; max_output_tokens: number | null; max_input_tokens: number | null; input_modalities: string[]; output_modalities: string[];
+  training_cutoff: string | null; enabled: boolean;
+};
+/** One entry of the change history (platform_list_changes). */
+export type Change = {
+  id: number; at: string; actor_email: string | null; entity: "provider" | "model" | "route" | "alias"; row_id: string; label: string;
+  action: "insert" | "update" | "enable" | "disable" | "reorder" | "delete"; before: Record<string, unknown> | null; after: Record<string, unknown> | null; note: string | null;
+};
 export type AdminCatalog = { providers: Provider[]; models: AdminModel[]; routes: AdminRoute[]; aliases: { alias: string; model: string; enabled: boolean }[] };
 
 export const PROVIDER_ID = /^[a-z0-9_-]{1,40}$/;
@@ -128,3 +140,120 @@ export function offerCounts(routes: AdminRoute[]): Record<string, { total: numbe
 }
 
 export const priceText = (v: number | string | null): string => (v === null ? "—" : `$${Number(v)}`);
+
+
+// ---------------------------------------------------------------- models
+export const MODEL_NAME = /^[a-z0-9][a-z0-9._-]{0,98}$/;
+export type ModelForm = {
+  name: string; displayName: string; vendor: string; family: string; description: string; released: string; version: string; cutoff: string;
+  context: string; maxInput: string; maxOutput: string; lifecycle: "ga" | "preview"; status: "active" | "deprecated";
+  capabilities: Record<string, boolean>; inputs: string[]; outputs: string[]; enabled: boolean;
+};
+export const emptyModelForm = (): ModelForm => ({
+  name: "", displayName: "", vendor: "", family: "", description: "", released: "", version: "", cutoff: "", context: "", maxInput: "", maxOutput: "", lifecycle: "ga", status: "active",
+  capabilities: { chat: true, streaming: true }, inputs: ["text"], outputs: ["text"], enabled: true,
+});
+export const modelToForm = (m: AdminModel): ModelForm => ({
+  name: m.public_name, displayName: m.display_name, vendor: m.vendor ?? "", family: m.family ?? "", description: m.description ?? "", released: m.released_at ?? "", version: m.version ?? "",
+  cutoff: m.training_cutoff ?? "", context: String(m.context_length), maxInput: m.max_input_tokens === null ? "" : String(m.max_input_tokens),
+  maxOutput: m.max_output_tokens === null ? "" : String(m.max_output_tokens), lifecycle: m.lifecycle, status: m.status, capabilities: { ...m.capabilities }, inputs: [...m.input_modalities],
+  outputs: [...m.output_modalities], enabled: m.enabled,
+});
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const whole = (v: string, optional: boolean): boolean => (v.trim() === "" ? optional : /^\d+$/.test(v.trim()) && Number(v) >= 1 && Number(v) <= 100_000_000);
+
+export function validateModelForm(f: ModelForm, isNew: boolean): string | null {
+  if (isNew && !MODEL_NAME.test(f.name.trim())) return "The name is lowercase letters, digits, . _ and - (no spaces, no slashes), for example gpt-6-mini. It cannot be changed later.";
+  if (f.displayName.trim().length < 1 || f.displayName.trim().length > 100) return "Give the model a display name (1-100 characters).";
+  if (!whole(f.context, false)) return "The context size is a whole number of tokens, for example 128000.";
+  if (!whole(f.maxInput, true) || !whole(f.maxOutput, true)) return "Maximum input and output are whole numbers of tokens, or empty when unknown.";
+  for (const d of [f.released, f.cutoff]) if (d.trim() !== "" && !DATE.test(d.trim())) return "Dates are written like 2026-03-31.";
+  if (f.description.length > 1000) return "The description is at most 1000 characters.";
+  if (f.inputs.length === 0 || f.outputs.length === 0) return "Choose at least one input type and one output type.";
+  return null;
+}
+
+const txt = (v: string): string | null => (v.trim() === "" ? null : v.trim());
+const num = (v: string): number | null => (v.trim() === "" ? null : Number(v));
+/** The JSON patch for platform_save_model. The name is never in the patch (it is the key). */
+export function modelPatch(f: ModelForm): Record<string, unknown> {
+  return {
+    display_name: f.displayName.trim(), vendor: txt(f.vendor), family: txt(f.family), description: txt(f.description), released_at: txt(f.released), version: txt(f.version),
+    training_cutoff: txt(f.cutoff), context_length: Number(f.context), max_input_tokens: num(f.maxInput), max_output_tokens: num(f.maxOutput), lifecycle: f.lifecycle, status: f.status,
+    capabilities: Object.fromEntries(CAPABILITIES.map((c) => [c, !!f.capabilities[c]])), input_modalities: f.inputs, output_modalities: f.outputs, enabled: f.enabled,
+  };
+}
+
+export const capabilityList = (m: AdminModel): string[] => CAPABILITIES.filter((c) => m.capabilities?.[c]);
+
+// ---------------------------------------------------------------- aliases
+export const ALIAS = /^[a-z0-9][a-z0-9._-]{0,98}$/;
+export function validateAliasForm(alias: string, model: string, isNew: boolean): string | null {
+  if (isNew && !ALIAS.test(alias.trim())) return "The alias is lowercase letters, digits, . _ and - (no spaces, no slashes).";
+  if (model === "") return "Choose the model this alias points to.";
+  return null;
+}
+
+// ---------------------------------------------------------------- history
+const NOISE = new Set(["updated_at", "updated_by", "price_updated_by", "created_at", "id", "model_id"]);
+const FIELD_LABEL: Record<string, string> = {
+  display_name: "Name", vendor: "Vendor", family: "Family", description: "Description", released_at: "Release date", status: "Status", lifecycle: "Stage", version: "Version",
+  capabilities: "Capabilities", context_length: "Context size", max_output_tokens: "Maximum output", max_input_tokens: "Maximum input", input_modalities: "Inputs", output_modalities: "Outputs",
+  training_cutoff: "Knowledge cutoff", enabled: "On", provider_model_id: "Provider's model id", input_price: "Input price", output_price: "Output price", cached_input_price: "Cache read price",
+  region: "Region", trains_on_data: "May train on data", verified_at: "Price checked", badge: "Badge", website: "Website", notes: "Notes", sort: "List order", priority: "Priority",
+};
+export type FieldChange = { field: string; from: string; to: string };
+
+/** One value in plain words (prices keep their dollar sign, switches say On/Off, a checked mark says Yes/No). */
+export function showValue(field: string, v: unknown): string {
+  if (v === null || v === undefined || v === "") return "—";
+  if (field === "verified_at") return "Yes";
+  if (typeof v === "boolean") return v ? "On" : "Off";
+  if (field.endsWith("_price")) return `$${Number(v)}`;
+  if (Array.isArray(v)) return v.length === 0 ? "—" : v.join(", ");
+  if (typeof v === "object") return Object.entries(v as Record<string, unknown>).filter(([, x]) => x === true).map(([k]) => k).join(", ") || "none";
+  if (typeof v === "number") return v.toLocaleString("en-US");
+  return String(v);
+}
+
+/** What changed between the two rows of a history entry, field by field, ignoring bookkeeping columns. */
+export function changedFields(c: Pick<Change, "before" | "after">): FieldChange[] {
+  const a = c.before ?? {}, b = c.after ?? {};
+  const out: FieldChange[] = [];
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (NOISE.has(k)) continue;
+    if (JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null)) continue;
+    const bothChecked = k === "verified_at";
+    out.push({ field: FIELD_LABEL[k] ?? k, from: bothChecked ? (a[k] ? "Yes" : "No") : showValue(k, a[k]), to: bothChecked ? (b[k] ? "Yes" : "No") : showValue(k, b[k]) });
+  }
+  return out;
+}
+
+const ACTION_WORD: Record<Change["action"], string> = { insert: "Created", update: "Changed", enable: "Switched on", disable: "Switched off", reorder: "Provider order changed", delete: "Deleted" };
+export const actionWord = (a: Change["action"]): string => ACTION_WORD[a];
+
+/** "azure-openai → openai → bedrock" for a reorder entry. */
+export function orderText(side: Record<string, unknown> | null): string {
+  const order = (side?.order as { provider?: string }[] | undefined) ?? [];
+  return order.map((o) => o.provider ?? "?").join(" → ") || "—";
+}
+
+/** The state a change left a row in: the row itself, without bookkeeping columns (a reorder: the provider order). */
+function stateOf(c: Change): string {
+  if (c.action === "reorder") return JSON.stringify(c.after?.order ?? null);
+  const row = { ...(c.after ?? {}) };
+  for (const k of ["updated_at", "updated_by", "price_updated_by"]) delete row[k];
+  return JSON.stringify(Object.entries(row).sort(([x], [y]) => x.localeCompare(y)));
+}
+
+/**
+ * An entry can be undone only while its item is still in the state that entry left it in (the database refuses otherwise). The newest entry of
+ * an item always holds that item's current state, so this compares the two: after a newer change has itself been undone the older one becomes undoable again.
+ */
+export function isCurrentState(list: Change[], c: Change): boolean {
+  let newest = c;
+  for (const o of list) if (o.entity === c.entity && o.row_id === c.row_id && o.id > newest.id) newest = o;
+  return newest.id === c.id || stateOf(newest) === stateOf(c);
+}
+export const canUndo = (list: Change[], c: Change): boolean => c.action !== "delete" && isCurrentState(list, c);

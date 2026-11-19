@@ -8,6 +8,7 @@ GW = os.environ.get("GATEWAY_URL", "http://localhost:8101")
 KEY = os.environ["GATEWAY_KEY"]
 MODEL, ALIAS = "e2e-gw-model", "e2e-gw-nickname"
 fails = 0
+STARTED = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
 
 
 def check(ok, msg):
@@ -51,6 +52,11 @@ def cleanup():
         svc("DELETE", f"/rest/v1/model_routes?model_id=eq.{m[0]['id']}")
         svc("DELETE", f"/rest/v1/models?id=eq.{m[0]['id']}")
     svc("PATCH", "/rest/v1/providers?id=eq.bedrock", {"enabled": True})
+    # the history is permanent by design; this test's own entries are removed so a real admin never sees them
+    svc("DELETE", f"/rest/v1/catalog_changes?label=like.{MODEL}*")
+    svc("DELETE", f"/rest/v1/catalog_changes?label=like.{ALIAS}*")
+    # the Bedrock switch-off/on of step 5 (provider entries are labelled by display name, so only this run's entries are removed)
+    svc("DELETE", f"/rest/v1/catalog_changes?entity=eq.provider&row_id=eq.bedrock&at=gte.{STARTED}")
 
 
 admin_jwt, admin_id = supa.ensure_user("catalog-admin-e2e@gateway.local")

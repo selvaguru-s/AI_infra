@@ -9,7 +9,10 @@ import { ORG_COOKIE, PROJECT_COOKIE, requireCap } from "@/lib/data";
 import { logDetail, traceSpans, type LogDetail, type SpanRow } from "@/lib/logs";
 import { can, isRole } from "@/lib/roles";
 import type { CatalogReport } from "@/lib/catalog-check";
-import { offerPatch, providerPatch, validateOfferForm, validateProviderForm, type OfferForm, type ProviderForm } from "@/lib/catalog-admin";
+import {
+  modelPatch, offerPatch, providerPatch, validateAliasForm, validateModelForm, validateOfferForm, validateProviderForm,
+  type Change, type ModelForm, type OfferForm, type ProviderForm,
+} from "@/lib/catalog-admin";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -850,4 +853,55 @@ export async function reorderOffers(model: string, routeIds: string[]): Promise<
   if (error) return fail(error, "Could not change the order.");
   revalidateCatalog();
   return { ok: true, message: "Order saved. Gateways pick it up within about a minute." };
+}
+
+/** Create or change a model (platform admins only). The name is the key and never changes. */
+export async function saveModel(isNew: boolean, form: ModelForm): Promise<ActionResult> {
+  const bad = validateModelForm(form, isNew);
+  if (bad) return { ok: false, error: bad };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_model", { p_name: form.name.trim(), p_data: modelPatch(form) });
+  if (error) return fail(error, "Could not save the model.");
+  revalidateCatalog();
+  return { ok: true, message: LIVE };
+}
+
+/** Switch a whole model on or off (its offers stay as they are). */
+export async function setModelEnabled(name: string, enabled: boolean): Promise<ActionResult> {
+  if (!/^[a-z0-9][a-z0-9._-]{0,98}$/.test(name)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_model", { p_name: name, p_data: { enabled } });
+  if (error) return fail(error, "Could not change the model.");
+  revalidateCatalog();
+  return { ok: true, message: enabled ? "Model switched on. Gateways pick it up within about a minute." : "Model switched off. Customers can no longer use it within about a minute." };
+}
+
+/** Add an alias, point it at another model, or switch it on or off. */
+export async function saveAlias(isNew: boolean, alias: string, model: string, enabled: boolean): Promise<ActionResult> {
+  const bad = validateAliasForm(alias, model, isNew);
+  if (bad) return { ok: false, error: bad };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_alias", { p_alias: alias.trim(), p_model: model, p_enabled: enabled });
+  if (error) return fail(error, "Could not save the alias.");
+  revalidateCatalog();
+  return { ok: true, message: LIVE };
+}
+
+/** Undo one change from the history. The database refuses (with a plain message) when the row was changed again afterwards. */
+export async function undoChange(id: number): Promise<ActionResult> {
+  if (!Number.isInteger(id) || id < 1) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_undo_change", { p_id: id });
+  if (error) return fail(error, "Could not undo that change.");
+  revalidateCatalog();
+  return { ok: true, message: "Undone. Gateways pick it up within about a minute." };
+}
+
+/** The next page of the history (older than `before`). Platform admins only: the database function checks it. */
+export async function listChanges(before: number): Promise<{ ok: true; changes: Change[] } | { ok: false; error: string }> {
+  if (!Number.isInteger(before) || before < 1) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("platform_list_changes", { p_limit: 50, p_before: before });
+  if (error) return fail(error, "Could not load the history.");
+  return { ok: true, changes: (data ?? []) as Change[] };
 }
