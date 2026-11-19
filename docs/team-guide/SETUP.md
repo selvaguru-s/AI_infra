@@ -1,0 +1,147 @@
+# Setup guide: install and run the project on a new machine
+
+This gets a teammate from an empty laptop to the whole product running locally (customer dashboard, operator admin app, gateway, workers) with a mock LLM, so **no real provider keys and no Docker are needed**. Allow about 45 minutes the first time.
+
+The system has these running parts:
+
+| Part | Where | Port | What it is |
+|---|---|---|---|
+| Customer dashboard | `dashboard/` | 3000 | Next.js 15 app for customers (also the public Models, Docs and Status pages) |
+| Operator admin app | `admin/` | 3100 | Separate Next.js app for the platform owner only (catalog, pricing). See `admin/README.md` |
+| Gateway | `gateway/` | 8086 (dev) | Go service: the OpenAI/Anthropic-compatible API, routing, limits, budgets, caches |
+| Workers | `gateway/cmd/*` | none | Go processes: log, billing, alert, status, eval, monitor, score, suggestion workers |
+| Mock LLM | `gateway/cmd/mockllm` | 9001 | Fake provider used in dev and tests (stands in for OpenAI, Anthropic, Google, DeepSeek, Azure, Bedrock) |
+| Postgres, Auth, Vault | **hosted Supabase** | cloud | Tenancy, keys, catalog, billing, RLS. There is no local database |
+| Redis | local | 6379 | Rate limits, budgets, caches, log streams |
+| ClickHouse | local binary | 8123 | Request logs and analytics (binary is not in git) |
+| Jaeger (optional) | local binary | 16686 | Trace viewer (binary is not in git) |
+
+## 1. Install the tools
+
+| Tool | Version used | Notes |
+|---|---|---|
+| Go | 1.27 (`gateway/go.mod`) | https://go.dev/dl |
+| Node.js + npm | 20.x or newer | dashboard and admin app (some packages warn about Node 22; it works on 20) |
+| Python | 3.13 | only for the e2e test scripts and the tiny `ml/` stub |
+| Redis | 7 or 8 | `redis-server` and `redis-cli` on the PATH |
+| PostgreSQL client | 17 | only `psql` (used by the migration, test and operator scripts) |
+| `jq`, `curl` | any | used by scripts |
+| Google Chrome | any recent | Playwright drives the system Chrome (no browser download) |
+
+On Ubuntu: `sudo apt install redis-server postgresql-client jq curl` and install Go, Node and Chrome from their sites.
+
+## 2. Get the code and install dependencies
+
+```bash
+git clone <your repo url> AI_infra && cd AI_infra
+
+# dashboard and operator admin app
+(cd dashboard && npm ci)
+(cd admin && npm ci)
+
+# python environments (e2e scripts and the ml stub)
+python3 -m venv tests/e2e/.venv && tests/e2e/.venv/bin/pip install -r tests/e2e/requirements.txt
+python3 -m venv ml/.venv && ml/.venv/bin/pip install -r ml/requirements.txt
+
+# go modules download on first build
+(cd gateway && go build ./...)
+```
+
+## 3. Create your Supabase project (the only cloud dependency)
+
+1. Create a free project at https://supabase.com (any region). Use a **separate project for development**; the tests create and delete data in it.
+2. Copy `.env.example` to `.env` (it is git-ignored, never commit it) and fill the four Supabase values from the project settings:
+   - `SUPABASE_URL` (Project URL)
+   - `SUPABASE_PUBLISHABLE_KEY` (the publishable / anon key)
+   - `SUPABASE_SECRET_KEY` (service key; server side and tests only, never in `NEXT_PUBLIC_*`)
+   - `SUPABASE_DB_URL` (the Postgres connection string, use the pooler URL if direct connections are blocked)
+3. The migrations create the extensions `vector` (pgvector) and `pg_cron` themselves; if `make db-migrate` complains about permissions, enable them once in the Supabase dashboard (Database > Extensions) and rerun. The Vault is on by default. Email sign-up works with the default settings; for local use you can turn off "Confirm email".
+4. Apply the migrations (41 files in `supabase/migrations`, tracked in `public.schema_migrations`, safe to re-run):
+   ```bash
+   make db-migrate
+   make db-seed        # model catalog (providers, models, prices are PLACEHOLDERS until checked)
+   ```
+5. Check tenant isolation: `make test-rls` (about 5 minutes; every SQL runs in a rolled-back transaction).
+
+Leave all provider keys in `.env` empty. `make dev-up` points every provider at the mock LLM.
+
+## 4. ClickHouse (analytics) and Jaeger (optional)
+
+The logs, usage, quality and status pages read from ClickHouse. The single binary is not in git (about 890 MB with data):
+
+1. Download the official single binary from https://clickhouse.com (for example `curl https://clickhouse.com/ | sh`, which creates a `clickhouse` file) and put it at `infra/clickhouse/clickhouse` (`chmod +x`). The project was built against ClickHouse 26.10.
+2. `scripts/dev-up.sh` starts it and applies `infra/clickhouse/schema.sql` automatically.
+
+Without the binary the stack still starts, but the Logs, Usage, Quality, Status, Alerts and several workers have nothing to read. Jaeger (trace UI) is optional: put the Jaeger v2 binary in `infra/jaeger/bin/jaeger` and `dev-up` starts it on http://localhost:16686.
+
+## 5. Start everything
+
+```bash
+scripts/dev-up.sh          # or: make dev-up   (runs in the foreground; use nohup ... & if you want the terminal back)
+pkill -x scoreworker       # only needed before the demo seed and some tests (it rewrites score rows)
+```
+
+It builds all Go binaries into `/tmp/gw-dev/`, starts Redis if needed, the mock LLM, the gateway on :8086, the workers, ClickHouse, the dashboard on :3000 and the operator app on :3100. Logs are in `/tmp/gw-dev/`. Stop it with `scripts/dev-down.sh`.
+
+| What | URL | Login |
+|---|---|---|
+| Customer dashboard | http://localhost:3000 | register on the login page, or use the demo user `dash-owner@gateway.local` / `E2e-Passw0rd-fixed-9x` once it exists (`make seed-demo` or the tests create it) |
+| Public pages | http://localhost:3000/models, /docs, /status | none |
+| Operator admin app | http://localhost:3100 | an operator account, see below |
+| Gateway API | http://localhost:8086/v1 | an API key created in the dashboard (Keys page) |
+
+### Create your operator login (for the admin app)
+
+```bash
+scripts/operator.sh add you@example.com      # asks for a password (12+ characters); creates the user if missing
+scripts/operator.sh list
+scripts/operator.sh remove you@example.com
+```
+
+Operators are ordinary sign-in users listed in `public.platform_admins`; they need no organization and should be separate from customer accounts. The operator app uses its own session cookie (`sb-admin`).
+
+### Fill the demo data (optional, for seeing every page working)
+
+```bash
+make seed-demo     # needs ClickHouse; creates org "Demo: cheaper models" with prompts, datasets, an eval, monitors, ~620 requests
+```
+
+### Try the API
+
+Create a key in the dashboard (Keys page), then:
+
+```bash
+curl http://localhost:8086/v1/chat/completions \
+  -H "Authorization: Bearer $GATEWAY_API_KEY" -H "Content-Type: application/json" \
+  -d '{"model":"gpt-5","messages":[{"role":"user","content":"Hello"}]}'
+```
+
+The answer comes from the mock LLM. Use `provider/model` (for example `bedrock/claude-sonnet-5-5`) or the header `X-Gateway-Provider` to choose a provider.
+
+## 6. Run the tests
+
+| Command | What it covers | Notes |
+|---|---|---|
+| `cd gateway && go vet ./... && go test -race ./...` | all Go unit tests | fast |
+| `cd dashboard && npx tsc --noEmit && npx vitest run` | customer app types and unit tests | |
+| `make admin-test` | operator app types and unit tests | |
+| `make test-rls` | cross-tenant isolation + every SQL test | ~5 min, hits your Supabase project, rolls back |
+| `make e2e` | the whole real stack with the SDKs against a mock provider (~870 checks) | **stop the dev stack first**; ~7-10 min |
+| `make dashboard-e2e` | Playwright browser tests of the customer app | builds first; needs the dev stack |
+| `make admin-e2e` | Playwright tests of the operator app | needs the dev stack (customer app and gateway) |
+
+Playwright needs `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` exported; the make targets do it from `.env`. Never run `next build` while `dev-up` is running in the same app folder.
+
+## 7. Troubleshooting
+
+- **A page shows "URL and Key are required" / every page 500s**: the dashboard or admin app was started without `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Use `dev-up.sh` or export them.
+- **Port already in use** (3000, 3100, 8086, 9001, 8123): an old stack is running. `scripts/dev-down.sh`, then check `ss -ltnp`.
+- **e2e fails in odd ways after an aborted run**: a stray `/tmp/billingworker-bin` or mock LLM is still running. Kill it by pid (`pgrep -fa "[b]illingworker"`), never `pkill -f` with a pattern that also appears in your own command line (it kills your shell).
+- **`make e2e` stops with a DNS / name-resolution error**: the hosted Supabase was briefly unreachable; just rerun.
+- **Logs and Usage pages are empty**: ClickHouse is not running or no traffic exists yet (send a request, or `make seed-demo`).
+- **The `ClickHouse binary not found` message**: see section 4.
+- Everything else known is in the "Gotchas" part of `docs/team-guide/DEVELOPMENT.md` and the Notes log at the end of `PROGRESS.md`.
+
+## 8. Going to production (not done yet)
+
+This repository is built and tested for development against a mock provider. Before real traffic: real provider keys (OpenAI, Anthropic, Google, DeepSeek, Azure, Bedrock) and a first run of **Check models** in the operator app to verify model ids and prices; Redis with persistence (AOF); a real payment provider (the billing uses a dummy one; Razorpay is on hold); the operator app on its own host name behind a VPN or IP allow-list; a CI secret `SUPABASE_DB_URL_TEST` for the RLS job; rotating any key that was ever pasted into chat.

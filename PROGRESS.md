@@ -1,7 +1,6 @@
 # Progress Tracker
 
-**NEXT: Phase 3 Intelligence, submodule 3.14a (3.1a-3.13c done; plan: `docs/plans/2026-11-16-phase3-intelligence.md`, one submodule per session, copy the session prompt from that file). Phase order changed 2026-11-16: 3 Intelligence -> 4 Security (guardrails last) -> 5 Own-model. Razorpay 2.9 ON HOLD. Bedrock/Vertex deferred. START THE APP: `make dev-up` (dashboard :3000, gateway :8086 with mock Azure). Commits so far: ecfebde baseline, b782fce HeroUI version, 2d963ed shadcn redesign + public Models, d033fba provider-key autofill fix, b589c37 Azure main provider.**
-**State when last stopped (2026-11-16):** nothing in progress. Done: modules through 2.8, the shadcn black-and-white redesign (all pages, HeroUI removed), the public Models catalog, and Azure as the main provider (GPT routes Azure first with OpenAI fallback, 31 Azure chat models, Azure-style model details, "Price not verified" placeholders with an admin price editor). Every test suite is green (Go, RLS + catalog SQL, Azure e2e, 26 vitest, 61 Playwright on a production build). Details in the Notes log at the bottom.
+**STATE (2026-11-19): Phases 0-3 are COMPLETE, plus Bedrock, the catalog check, the catalog admin with provider offers and provider pinning (A-D, committed), and the separate operator admin app (session E1 built, see the checklist below). NEXT: operator app session E2 (remove the old admin pages from the customer dashboard; plan `docs/plans/2026-11-19-operator-admin-app.md`), then ask the user what else (first real keys + Check models, billing-worker fix for deleted orgs, Phase 4 Security). Razorpay 2.9 ON HOLD, Vertex 1.22 deferred. START THE APP: `scripts/dev-up.sh` (dashboard :3000, operator app :3100, gateway :8086 with mock providers). New teammate? Read `docs/team-guide/SETUP.md`, `docs/team-guide/DEVELOPMENT.md`, `CLAUDE.md`, `docs/team-guide/PROMPTS.md`.**
 
 ## How to resume (any new session)
 1. Read this file, then the module's section in `ROADMAP.md`.
@@ -83,6 +82,19 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - [x] 3.13c Auto router UI (2026-11-18; agent editor auto mode + limits, /routing decisions page, tester candidate scores; autorouting.spec 6; committed efebd38)
 - [x] 3.14a Cascade (2026-11-18; agent `cascade` setting, cheap model first + checks + one escalation on /v1/chat/completions, both calls billed, per-step record; cascade_e2e.py 30; agent editor fields + cascade summary on /routing; autorouting.spec 8; no quick judge; committed 5f350f6)
 - [x] 3.14b Exploration, suggestions, canary (2026-11-18; split in two with the user: 3.14b-1 = rule split % + opt-in exploration, committed 679a439; 3.14b-2 = weekly suggestion job + alert type + 'Try on 10%' trials with Apply/discard + UI for split % and explore %, committed 8b90390; RLS guard fix 2597d47; trials.spec 6/6 re-run after the fix)
+
+## Catalog and operator tools (2026-11-19; plans: docs/plans/2026-11-19-catalog-admin-and-provider-offers.md, docs/plans/2026-11-19-operator-admin-app.md)
+- [x] C.0 Catalog check: platform admin compares our model catalog with what OpenAI, Anthropic, Google and Bedrock really list (report only) (commit 2be96cc)
+- [x] C.A Catalog admin A: providers + catalog_changes tables (migration 41), platform-admin functions, gateway skips switched-off providers (1e03688)
+- [x] C.B Catalog admin B: Providers and Offers tabs (5929a32)
+- [x] C.C Catalog admin C: Models, Aliases, History with undo (cfc51a2)
+- [x] C.D Public Models page one row per provider offer + `provider/model` and `X-Gateway-Provider` pin in the gateway (fbc1074)
+- [x] E.1 Operator admin app `admin/` (port 3100, own session cookie, operator logins via scripts/operator.sh; Catalog + Pricing + Check models; 16 Playwright + 28 vitest) (2026-11-19; UNCOMMITTED until the user says)
+- [ ] E.2 Remove the old admin pages, buttons and tests from `dashboard/`, reword docs, full `make e2e` + customer Playwright
+- [ ] First real-key run (Azure, Bedrock, OpenAI...) starting with Check models; verify model ids and prices
+- [ ] Billing worker retries usage of deleted organizations (fixes the flaky billing e2e)
+- [ ] Azure deployments check, scheduled catalog check, catalog-check add/fix buttons
+- [ ] Phase 3 gaps: cascade on /v1/messages and /v1/responses, quick judge, auto-created trial monitors, warning when request bodies are not stored
 
 ## Phase 4: Security (guardrails last; order: 4.7, 4.5, 4.1-4.4, 4.6)
 - [ ] 4.1 Guardrail service skeleton
@@ -542,3 +554,8 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - Dashboard: `/models` default "By provider offer" (rows, provider filter, sorting, 50 per page with page numbers, copy of the pinned name, stats incl. offers) + "By model"; detail page: "Use only this provider" column with copy; docs (Model selection, Headers and errors, Choosing models). vitest `models-list.test.ts` 7 (165 total); Playwright `models.spec` 7 (updated for the new default + offers list, provider filter, sorting, paging, copy, axe light + dark, 390 px) and docs 10 pass.
 - e2e `provider_pin_e2e.py` (24 checks on the real stack and catalog: unpinned order unchanged; pin by prefix, header and both; Llama to Bedrock, gpt-5 to OpenAI; streaming and /v1/messages; the error cases; with Anthropic and Azure dead, an unpinned Claude request fails over to Bedrock but one pinned to Anthropic is an error with NO move to Bedrock). Full `make e2e` = **870 checks, exit 0**.
 - Not re-run: full-site a11y/responsive scans; no migration in session D.
+
+**2026-11-19, operator admin app SESSION E1 DONE (UNCOMMITTED; E2 = remove the old pages from the customer dashboard).**
+- New top-level `admin/` Next.js app on :3100 (own session cookie `sb-admin`): `/catalog` (Providers, Offers, Models, Aliases, History with undo), `/pricing` (markup, credit, quality scores, Check models), `/login`, `/not-operator`. `scripts/operator.sh add|list|remove` (+ `make-platform-admin.sh` kept as alias), `scripts/dev-up.sh` starts it, `make admin-test` / `make admin-e2e`.
+- Dev: operator login `operator@gateway.local` / `E2e-Passw0rd-fixed-9x`; the admin row of the customer demo user `dash-owner@gateway.local` was removed.
+- Verified: tsc clean; vitest 28 (catalog-admin + catalog-check); Playwright 16 passed, 1 skipped by design (history paging needs 51+ changes); new specs: customer account refused, signed-out redirects + noindex, wrong password, operator and customer sessions never mix (cookie names), pricing (markup, credit via ledger, quality score), axe light + dark and 390 px on Catalog, Models/Aliases/History, Pricing, Check models. `next build` succeeds. Customer app untouched in E1 (its own old admin pages and tests still exist until E2).
