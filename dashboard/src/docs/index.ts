@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import HowItWorks from "./guides/how-it-works";
+import IntelligenceOverview from "./guides/intelligence-overview";
 import ControlCosts from "./guides/control-costs";
 import SeeingWhatHappens from "./guides/seeing-what-happens";
 import Caching from "./guides/caching";
@@ -26,6 +27,7 @@ import LimitsAndFailover from "./developers/limits-and-failover";
 export const CONTENT: Record<string, Record<string, ComponentType>> = {
   guides: {
     "how-it-works": HowItWorks,
+    "intelligence-overview": IntelligenceOverview,
     "control-costs": ControlCosts,
     "seeing-what-happens": SeeingWhatHappens,
     caching: Caching,

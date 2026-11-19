@@ -13,6 +13,7 @@ export const AUDIENCES: Record<Audience, { title: string; blurb: string; cta: st
 export const DOCS: DocEntry[] = [
   // ---- Guides (plain words)
   { audience: "guides", slug: "how-it-works", title: "How AI Gateway works", summary: "One door to every AI model: what happens to a request, and where the savings come from.", pair: "quickstart" },
+  { audience: "guides", slug: "intelligence-overview", title: "The Intelligence tools, all nine", summary: "Agents, Model rules, Auto routing, Prompts, Datasets, Evaluations, Quality, Savings and Recommendations explained in one page, with a typical path from start to finish." },
   { audience: "guides", slug: "control-costs", title: "Control costs", summary: "API keys, spending limits, customer tags and alerts, so one app or one customer can never surprise you." },
   { audience: "guides", slug: "seeing-what-happens", title: "Seeing what happens", summary: "Logs, usage, traces and the public status page: where to look when you want to know what your apps did.", pair: "architecture" },
   { audience: "guides", slug: "caching", title: "Caching", summary: "Pay once for an answer you would otherwise buy again: exact repeats, same-meaning questions, and provider caching.", pair: "caching" },
