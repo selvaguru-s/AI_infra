@@ -33,6 +33,9 @@ dashboard-e2e:
 dev-up:
 	./scripts/dev-up.sh
 
+seed-demo:  ## fill the demo org with example data (needs make dev-up for ClickHouse)
+	./scripts/seed-demo.sh
+
 dev-down:
 	./scripts/dev-down.sh
 
