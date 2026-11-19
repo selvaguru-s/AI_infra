@@ -1,0 +1,201 @@
+"use server";
+
+// Every action here runs AS THE SIGNED-IN OPERATOR (publishable key + their own session): the database functions check
+// is_platform_admin() themselves and answer 42501 to anyone else, so nothing in this file is trusted to keep out customers.
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import type { CatalogReport } from "@/lib/catalog-check";
+import {
+  modelPatch, offerPatch, providerPatch, validateAliasForm, validateModelForm, validateOfferForm, validateProviderForm,
+  type Change, type ModelForm, type OfferForm, type ProviderForm,
+} from "@/lib/catalog-admin";
+
+export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const GATEWAY_URL = process.env.GATEWAY_URL ?? "http://localhost:8086";
+
+/** Ends the operator session (only this app's cookie: a customer session on the other app is not touched). */
+export async function signOut(): Promise<void> {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect("/login");
+}
+
+/** Database messages are written for people (e.g. "an organization must keep at least one owner"); anything odd stays generic. */
+function fail(error: { message?: string; code?: string } | null, fallback: string): { ok: false; error: string } {
+  const known = ["23514", "23505", "42501", "P0001", "54000", "22023"];
+  const msg = error?.code && known.includes(error.code) && error.message ? error.message : fallback;
+  return { ok: false, error: msg };
+}
+
+/** Platform admin: compare our model catalog with what each provider lists (read only). The gateway does the work and re-checks the role. */
+export async function checkCatalog(): Promise<{ ok: true; report: CatalogReport } | { ok: false; error: string }> {
+  const supabase = await createClient();
+  const { data: sess } = await supabase.auth.getSession();
+  const token = sess.session?.access_token;
+  if (!token) return { ok: false, error: "Your session expired. Sign in again." };
+  let res: Response;
+  try {
+    res = await fetch(`${GATEWAY_URL}/admin/v1/catalog-check`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: "{}", cache: "no-store" });
+  } catch {
+    return { ok: false, error: "The gateway is not reachable right now." };
+  }
+  const body = (await res.json().catch(() => null)) as (CatalogReport & { error?: { message?: string } }) | null;
+  if (!res.ok || !body || !Array.isArray(body.providers)) return { ok: false, error: body?.error?.message ?? "The check could not run." };
+  return { ok: true, report: { checked_at: body.checked_at, providers: body.providers } };
+}
+
+export type PlatformSettings = { markup: number; byok: number; free: number; min: number; max: number; enforce: boolean };
+
+export async function savePlatformSettings(s: PlatformSettings): Promise<ActionResult> {
+  const nums = [s.markup, s.byok, s.free, s.min, s.max];
+  if (nums.some((n) => !Number.isFinite(n) || n < 0) || s.markup > 500 || s.byok > 100 || s.min <= 0 || s.max < s.min) return { ok: false, error: "Check the numbers: markup 0-500%, fee 0-100%, minimum above zero, maximum at least the minimum." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_set_settings", { p_markup: s.markup, p_byok: s.byok, p_free: s.free, p_min: s.min, p_max: s.max, p_enforce: s.enforce });
+  if (error) return fail(error, "Could not save the settings.");
+  revalidatePath("/pricing");
+  return { ok: true, message: "Saved. Gateways pick up new prices within 30 seconds." };
+}
+
+export async function saveOrgPricing(orgId: string, markup: number | null, byok: number | null, enforced: boolean): Promise<ActionResult> {
+  if (!UUID.test(orgId) || [markup, byok].some((n) => n !== null && (!Number.isFinite(n) || n < 0 || n > 500))) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_set_org", { p_org: orgId, p_markup: markup, p_byok: byok, p_enforced: enforced });
+  if (error) return fail(error, "Could not save.");
+  revalidatePath("/pricing");
+  return { ok: true, message: "Organization pricing saved." };
+}
+
+export async function grantCredit(orgId: string, usd: number, note: string): Promise<ActionResult> {
+  if (!UUID.test(orgId) || !Number.isFinite(usd) || usd === 0 || Math.abs(usd) > 100000) return { ok: false, error: "Enter a non-zero amount (at most $100,000)." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_grant", { p_org: orgId, p_usd: usd, p_note: note.trim().slice(0, 200) });
+  if (error) return fail(error, "Could not adjust the credit.");
+  revalidatePath("/pricing");
+  return { ok: true, message: `${usd > 0 ? "Added" : "Removed"} $${Math.abs(usd).toFixed(2)}.` };
+}
+
+const SCORE_TASKS = ["general", "tool_use", "vision", "extraction", "classification", "code", "creative", "qa", "reasoning", "rewriting", "summarization", "translation", "other"];
+/** Platform admin: set our baseline quality (0..1) of a model for a task. Saving marks it verified and moves every organization's blend. */
+export async function saveModelScore(model: string, task: string, quality: number, note: string): Promise<ActionResult> {
+  if (!/^[a-z0-9][a-z0-9._/-]{0,99}$/.test(model) || !SCORE_TASKS.includes(task)) return { ok: false, error: "Invalid request." };
+  if (!Number.isFinite(quality) || quality < 0 || quality > 1) return { ok: false, error: "Quality is a number between 0 and 1." };
+  if (note.length > 300) return { ok: false, error: "The note is at most 300 characters." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_set_score", { p_model: model, p_task: task, p_quality: quality, p_verified: true, p_note: note });
+  if (error) return fail(error, "Could not save the score.");
+  revalidatePath("/pricing");
+  return { ok: true, message: "Score saved and marked as verified." };
+}
+
+// ---------------------------------------------------------------- platform admin: catalog (providers and provider offers)
+
+const ADMIN_PATHS = ["/catalog", "/pricing"];
+const revalidateCatalog = () => ADMIN_PATHS.forEach((p) => revalidatePath(p));
+const LIVE = "Saved. Gateways pick it up within about a minute.";
+
+/** Create or change a provider (platform admins only: the database function checks the role as the signed-in user). */
+export async function saveProvider(isNew: boolean, form: ProviderForm): Promise<ActionResult> {
+  const bad = validateProviderForm(form, isNew);
+  if (bad) return { ok: false, error: bad };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_provider", { p_id: form.id.trim(), p_data: providerPatch(form, isNew) });
+  if (error) return fail(error, "Could not save the provider.");
+  revalidateCatalog();
+  return { ok: true, message: LIVE };
+}
+
+/** Switch a provider on or off without touching its other fields. */
+export async function setProviderEnabled(id: string, enabled: boolean): Promise<ActionResult> {
+  if (!/^[a-z0-9_-]{1,40}$/.test(id)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_provider", { p_id: id, p_data: { enabled } });
+  if (error) return fail(error, "Could not change the provider.");
+  revalidateCatalog();
+  return { ok: true, message: enabled ? "Provider switched on. Gateways pick it up within about a minute." : "Provider switched off. Its offers stop being served within about a minute." };
+}
+
+/** Add an offer (routeId null) or change one offer by its id. */
+export async function saveOffer(routeId: string | null, form: OfferForm): Promise<ActionResult> {
+  if (routeId !== null && !UUID.test(routeId)) return { ok: false, error: "Invalid request." };
+  const bad = validateOfferForm(form, routeId === null);
+  if (bad) return { ok: false, error: bad };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_route", { p_route: routeId, p_data: offerPatch(form, routeId === null) });
+  if (error) return fail(error, "Could not save the offer.");
+  revalidateCatalog();
+  return { ok: true, message: LIVE };
+}
+
+/** Switch one offer on or off. */
+export async function setOfferEnabled(routeId: string, enabled: boolean): Promise<ActionResult> {
+  if (!UUID.test(routeId)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_route", { p_route: routeId, p_data: { enabled } });
+  if (error) return fail(error, "Could not change the offer.");
+  revalidateCatalog();
+  return { ok: true, message: enabled ? "Offer switched on. Gateways pick it up within about a minute." : "Offer switched off. It stops being served within about a minute." };
+}
+
+/** Set the failover order of one model's offers: the first id is tried first. Every offer of the model must be listed exactly once. */
+export async function reorderOffers(model: string, routeIds: string[]): Promise<ActionResult> {
+  if (!/^[a-z0-9][a-z0-9._-]{0,98}$/.test(model) || routeIds.length === 0 || routeIds.length > 50 || !routeIds.every((i) => UUID.test(i))) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_reorder_routes", { p_model: model, p_route_ids: routeIds });
+  if (error) return fail(error, "Could not change the order.");
+  revalidateCatalog();
+  return { ok: true, message: "Order saved. Gateways pick it up within about a minute." };
+}
+
+/** Create or change a model (platform admins only). The name is the key and never changes. */
+export async function saveModel(isNew: boolean, form: ModelForm): Promise<ActionResult> {
+  const bad = validateModelForm(form, isNew);
+  if (bad) return { ok: false, error: bad };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_model", { p_name: form.name.trim(), p_data: modelPatch(form) });
+  if (error) return fail(error, "Could not save the model.");
+  revalidateCatalog();
+  return { ok: true, message: LIVE };
+}
+
+/** Switch a whole model on or off (its offers stay as they are). */
+export async function setModelEnabled(name: string, enabled: boolean): Promise<ActionResult> {
+  if (!/^[a-z0-9][a-z0-9._-]{0,98}$/.test(name)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_model", { p_name: name, p_data: { enabled } });
+  if (error) return fail(error, "Could not change the model.");
+  revalidateCatalog();
+  return { ok: true, message: enabled ? "Model switched on. Gateways pick it up within about a minute." : "Model switched off. Customers can no longer use it within about a minute." };
+}
+
+/** Add an alias, point it at another model, or switch it on or off. */
+export async function saveAlias(isNew: boolean, alias: string, model: string, enabled: boolean): Promise<ActionResult> {
+  const bad = validateAliasForm(alias, model, isNew);
+  if (bad) return { ok: false, error: bad };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_alias", { p_alias: alias.trim(), p_model: model, p_enabled: enabled });
+  if (error) return fail(error, "Could not save the alias.");
+  revalidateCatalog();
+  return { ok: true, message: LIVE };
+}
+
+/** Undo one change from the history. The database refuses (with a plain message) when the row was changed again afterwards. */
+export async function undoChange(id: number): Promise<ActionResult> {
+  if (!Number.isInteger(id) || id < 1) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_undo_change", { p_id: id });
+  if (error) return fail(error, "Could not undo that change.");
+  revalidateCatalog();
+  return { ok: true, message: "Undone. Gateways pick it up within about a minute." };
+}
+
+/** The next page of the history (older than `before`). Platform admins only: the database function checks it. */
+export async function listChanges(before: number): Promise<{ ok: true; changes: Change[] } | { ok: false; error: string }> {
+  if (!Number.isInteger(before) || before < 1) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("platform_list_changes", { p_limit: 50, p_before: before });
+  if (error) return fail(error, "Could not load the history.");
+  return { ok: true, changes: (data ?? []) as Change[] };
+}

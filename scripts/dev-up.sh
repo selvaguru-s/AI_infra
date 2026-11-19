@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts the whole product locally (mock LLM, no real provider keys): Redis, mock LLM :9001, gateway :8086,
-# log worker, dashboard :3000. Logs in /tmp/gw-dev/. Stop with scripts/dev-down.sh.
+# log worker, dashboard :3000, operator admin app :3100. Logs in /tmp/gw-dev/. Stop with scripts/dev-down.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f .env ] && { set -a; . ./.env; set +a; }
@@ -25,6 +25,8 @@ if [ -x infra/clickhouse/clickhouse ]; then
 fi
 /tmp/gw-dev/billingworker >/tmp/gw-dev/billingworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids
 (cd dashboard && BILLING_DUMMY_SECRET=${BILLING_DUMMY_SECRET:-dev-dummy-secret} NEXT_PUBLIC_SUPABASE_URL=$SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY npx next dev -p 3000 >/tmp/gw-dev/dashboard.log 2>&1 & echo $! >>/tmp/gw-dev/pids)
+# operator admin app (separate from the customer dashboard: own folder, own port, own session cookie)
+(cd admin && GATEWAY_URL=http://localhost:8086 NEXT_PUBLIC_SUPABASE_URL=$SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY npx next dev -p 3100 >/tmp/gw-dev/admin.log 2>&1 & echo $! >>/tmp/gw-dev/pids)
 # status worker (module 2.7): publishes the public platform status (GET /status.json, page http://localhost:3000/status)
 if [ -x infra/clickhouse/clickhouse ]; then
   REDIS_URL=redis://localhost:6379 CLICKHOUSE_URL=http://localhost:8123 /tmp/gw-dev/statusworker >/tmp/gw-dev/statusworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids
@@ -45,4 +47,6 @@ if [ -x infra/clickhouse/clickhouse ]; then
 fi
 for i in $(seq 1 40); do curl -fs localhost:3000/login >/dev/null 2>&1 && break; sleep 1; done
 echo "Dashboard: http://localhost:3000   (login: dash-owner@gateway.local / E2e-Passw0rd-fixed-9x)"
+for i in $(seq 1 40); do curl -fs localhost:3100/login >/dev/null 2>&1 && break; sleep 1; done
+echo "Operator:  http://localhost:3100   (operator accounts: scripts/operator.sh add|list|remove)"
 echo "Gateway:   http://localhost:8086/v1   Mock LLM: :9001   Logs: /tmp/gw-dev/"

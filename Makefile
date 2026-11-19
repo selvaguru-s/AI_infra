@@ -30,6 +30,13 @@ dashboard-test:
 dashboard-e2e:
 	@set -a; . ./.env; set +a; cd dashboard && NEXT_PUBLIC_SUPABASE_URL=$$SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$$SUPABASE_PUBLISHABLE_KEY npx next build >/dev/null && BILLING_DUMMY_SECRET=$${BILLING_DUMMY_SECRET:-dev-dummy-secret} NEXT_PUBLIC_SUPABASE_URL=$$SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$$SUPABASE_PUBLISHABLE_KEY npx playwright test
 
+# Operator admin app (admin/, port 3100): unit tests, typecheck, and the real-browser UI test against the Supabase in .env.
+admin-test:
+	cd admin && npx tsc --noEmit && npx vitest run
+
+admin-e2e:
+	@set -a; . ./.env; set +a; cd admin && NEXT_PUBLIC_SUPABASE_URL=$$SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$$SUPABASE_PUBLISHABLE_KEY npx next build >/dev/null && NEXT_PUBLIC_SUPABASE_URL=$$SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$$SUPABASE_PUBLISHABLE_KEY npx playwright test
+
 dev-up:
 	./scripts/dev-up.sh
 
