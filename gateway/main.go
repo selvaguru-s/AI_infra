@@ -79,7 +79,10 @@ func main() {
 			}
 		}
 		admin = &server.AdminConfig{SupabaseURL: cfg.SupabaseURL, PublishableKey: cfg.SupabasePublishableKey, ServiceKey: cfg.SupabaseSecretKey,
-			Validators: validators, Endpoint: func(p string) string { u, _ := platformCreds.EndpointOverride(p); return u }}
+			Validators: validators, Endpoint: func(p string) string { u, _ := platformCreds.EndpointOverride(p); return u },
+			// the platform-admin catalog check lists models with OUR keys, only at providers whose list shows ids (Azure lists deployments, not models)
+			Listers:      map[string]providers.ModelLister{"openai": openaiprov.New(), "anthropic": anthropicprov.New(), "google": googleprov.New(), "bedrock": bedrockprov.New()},
+			PlatformCred: func(ctx context.Context, p string) (providers.Credential, bool) { return platformCreds.Get(ctx, "", "", p) }}
 	} else {
 		logger.Warn("SUPABASE_PUBLISHABLE_KEY not set: the admin API (/admin/v1) is disabled")
 	}

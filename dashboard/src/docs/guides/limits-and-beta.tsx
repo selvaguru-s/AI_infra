@@ -21,6 +21,7 @@ export default function LimitsAndBeta() {
       <h2>Stand-ins for now</h2>
       <ul>
         <li><strong>Payments</strong> use a test payment provider. Prepaid credit, the ledger and markup work as described; real card payments are not connected yet.</li>
+        <li><strong>The model list and the provider ids</strong> were written by hand. A platform admin can press <em>Check models</em> on Platform pricing to compare them with what OpenAI, Anthropic, Google and Bedrock really list (it has only run against simulated providers so far). It never checks prices: providers do not publish them through their API, so prices are entered by hand and marked until verified.</li>
         <li><strong>Amazon Bedrock</strong> (Claude, Llama, Mistral Large and Amazon Nova) has been tested with a simulated provider only, not with a real AWS account. Its model ids and prices are placeholders until checked against AWS, and it does not pass through provider prompt caching, embeddings or JSON-mode requests.</li>
         <li><strong>Azure OpenAI</strong> is the main route for GPT models in the catalog, but it has been tested with a simulated provider, not yet with a real Azure account.</li>
       </ul>

@@ -75,6 +75,17 @@ wait_up 8095 8096 8097 8098
 GATEWAY_URL=http://localhost:8095 $VENV/bin/python tests/e2e/bedrock_e2e.py
 GATEWAY_URL=http://localhost:8098 BR_FAILOVER_URL=http://localhost:8096 BR_NOCRED_URL=http://localhost:8097 $VENV/bin/python tests/e2e/bedrock_catalog_e2e.py
 
+# Platform-admin catalog check against the providers' model lists: its own mock (:9094, controlled lists) and two gateways:
+# :8099 with platform keys for OpenAI, Anthropic, Google and Bedrock; :8100 where the Anthropic key is rejected and Google has no key.
+MOCK_ADDR=:9094 /tmp/mockllm-bin >/tmp/mockllm-lists.log 2>&1 &
+GATEWAY_ADDR=:8099 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9094 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9094 GOOGLE_API_KEY=mock GOOGLE_BASE_URL=http://127.0.0.1:9094 \
+  BEDROCK_API_KEY=mock BEDROCK_REGION=us-east-1 BEDROCK_BASE_URL=http://127.0.0.1:9094 /tmp/gateway-bin >/tmp/gateway-catalogcheck.log 2>&1 &
+GATEWAY_ADDR=:8100 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9094 ANTHROPIC_API_KEY=mock-BADKEY ANTHROPIC_BASE_URL=http://127.0.0.1:9094 \
+  BEDROCK_API_KEY=mock BEDROCK_REGION=us-east-1 BEDROCK_BASE_URL=http://127.0.0.1:9094 /tmp/gateway-bin >/tmp/gateway-catalogcheck2.log 2>&1 &
+sleep 2
+wait_up 8099 8100
+GATEWAY_URL=http://localhost:8099 STATUS_GATEWAY_URL=http://localhost:8100 MOCK_URL=http://127.0.0.1:9094 $VENV/bin/python tests/e2e/catalog_check_e2e.py
+
 # BYOK + access modes against the REAL Supabase (Auth, Vault, RLS) with 1s key/credential cache TTLs.
 SEMANTIC_CACHE_TIMEOUT_MS=3000 CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=e2e-dummy-secret DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 PROMPT_LABEL_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 BEDROCK_BASE_URL=http://127.0.0.1:9001 \
   ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway-byok.log 2>&1 &

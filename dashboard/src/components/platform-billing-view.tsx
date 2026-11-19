@@ -5,6 +5,7 @@ import { grantCredit, saveOrgPricing, savePlatformSettings, saveModelScore, save
 import { money } from "@/components/billing-view";
 import { Dialog } from "@/components/dialog";
 import { FlashAlert, type Flash } from "@/components/notice";
+import { CatalogCheckCard } from "@/components/catalog-check-card";
 import { PageHeader } from "@/components/page-header";
 import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@/components/form";
 import { Button } from "@/components/ui/button";
@@ -77,6 +78,7 @@ export function PlatformBillingView({ settings, orgs, routes, scores }: { settin
         </TableFrame>
       </section>
 
+      <CatalogCheckCard />
       <ModelPrices routes={routes} />
       <ModelScores scores={scores} />
 

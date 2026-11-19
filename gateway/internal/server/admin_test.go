@@ -30,6 +30,8 @@ type fakeSupabase struct {
 	create   string
 	crCode   int
 	markCode int
+	isAdmin  string // JSON returned by is_platform_admin
+	adminCode int
 }
 
 type rpcCall struct {
@@ -38,7 +40,7 @@ type rpcCall struct {
 }
 
 func newFakeSupabase() *fakeSupabase {
-	return &fakeSupabase{canMng: "true", canCode: 200, crCode: 200, markCode: 204,
+	return &fakeSupabase{canMng: "true", canCode: 200, crCode: 200, markCode: 204, isAdmin: "true", adminCode: 200,
 		create: `[{"id":"cred-123","provider":"openai","key_hint":"…9f3a","base_url":null}]`}
 }
 
@@ -76,6 +78,9 @@ func (f *fakeSupabase) handler() http.Handler {
 		case "can_manage_provider_credentials":
 			w.WriteHeader(f.canCode)
 			w.Write([]byte(f.canMng))
+		case "is_platform_admin":
+			w.WriteHeader(f.adminCode)
+			w.Write([]byte(f.isAdmin))
 		case "create_provider_credential":
 			w.WriteHeader(f.crCode)
 			w.Write([]byte(f.create))

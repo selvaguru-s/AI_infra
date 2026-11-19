@@ -216,7 +216,6 @@ func bedrockModelsHandler(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", "2")
 		bedrockError(w, 429, "ThrottlingException", "mock: this key is rate limited")
 	default:
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"modelSummaries": []any{}})
+		bedrockFoundationModels(w)
 	}
 }

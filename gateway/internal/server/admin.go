@@ -27,6 +27,8 @@ type AdminConfig struct {
 	ServiceKey     string                            // only used to mark a credential validated
 	Validators     map[string]providers.KeyValidator // provider name -> key check
 	Endpoint       func(provider string) string      // provider endpoint override (mock servers); "" = provider default
+	Listers        map[string]providers.ModelLister   // provider name -> model list (the platform-admin catalog check)
+	PlatformCred   func(ctx context.Context, provider string) (providers.Credential, bool) // the PLATFORM key of a provider (env); tenants' keys are never used
 	HC             *http.Client
 
 	mu      sync.Mutex
@@ -50,7 +52,11 @@ func (a *AdminConfig) client() *http.Client {
 
 // allow is a per-org rate limit: key validation calls a provider with a user-supplied secret, so it
 // must not be usable as a bulk key-testing service.
-func (a *AdminConfig) allow(org string) bool {
+func (a *AdminConfig) allow(org string) bool { return a.allowN(org, adminAttemptsPerMinute) }
+
+// allowN is allow with its own limit (the catalog check lists models at every provider, so it gets a much lower one).
+func (a *AdminConfig) allowN(bucket string, limit int) bool {
+	org := bucket
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.buckets == nil {
@@ -66,7 +72,7 @@ func (a *AdminConfig) allow(org string) bool {
 			kept = append(kept, t)
 		}
 	}
-	if len(kept) >= adminAttemptsPerMinute {
+	if len(kept) >= limit {
 		a.buckets[org] = kept
 		return false
 	}

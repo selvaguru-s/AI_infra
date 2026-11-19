@@ -418,6 +418,8 @@ func main() {
 	mux.HandleFunc("POST /v1beta/models/", geminiHandler)
 	mux.HandleFunc("POST /model/", bedrockHandler) // Amazon Bedrock Converse
 	mux.HandleFunc("GET /foundation-models", bedrockModelsHandler)
+	mux.HandleFunc("GET /inference-profiles", bedrockProfilesHandler)
+	mux.HandleFunc("POST /_models", setLists)
 	mux.HandleFunc("GET /_stats", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"streams_started": started.Load(), "streams_completed": completed.Load(), "streams_cancelled": cancelled.Load(), "requests": requests.Load(), "embedding_requests": embedRequests.Load(), "models": modelCounts()})
 	})
@@ -458,15 +460,13 @@ func modelsHandler(w http.ResponseWriter, r *http.Request) {
 			antError(w, 401, "authentication_error", "invalid x-api-key")
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"data":[],"has_more":false}`))
+		anthropicList(w, r)
 	case r.Header.Get("x-goog-api-key") != "": // Gemini: bad key is HTTP 400
 		if strings.Contains(r.Header.Get("x-goog-api-key"), "BADKEY") {
 			gemError(w, 400, "INVALID_ARGUMENT", "API key not valid. Please pass a valid API key.", map[string]any{"reason": "API_KEY_INVALID"})
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"models":[]}`))
+		googleList(w, r)
 	default: // OpenAI / DeepSeek (Bearer) and Azure (api-key)
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if tok == "" {
@@ -476,7 +476,6 @@ func modelsHandler(w http.ResponseWriter, r *http.Request) {
 			apiError(w, 401, "invalid_request_error", "invalid_api_key", "Incorrect API key provided")
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"object":"list","data":[]}`))
+		openaiList(w)
 	}
 }
