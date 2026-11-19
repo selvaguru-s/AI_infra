@@ -69,13 +69,12 @@ The catalog (`models`, `model_routes` = one provider offer per model with its ow
 
 ## 8. Where things stand (checklist summary; details in PROGRESS.md)
 
-Done: Phase 0-1 (tenancy, gateway, all providers incl. Azure and Bedrock, failover, BYOK, limits, budgets, caches, logs, dashboard), Phase 2 (ClickHouse, usage, alerts, tracing, status page, prepaid billing with a dummy payment provider), Phase 3 Intelligence (feedback, agents and model rules, semantic cache, savings, prompts, datasets, evals, quality monitors, use-case classifier, task scores, advisor, auto-router, cascade, exploration/suggestions/canary), public docs and demo seed, the catalog admin with provider offers and provider pinning, and the separate operator app (session E1).
+Done: Phase 0-1 (tenancy, gateway, all providers incl. Azure and Bedrock, failover, BYOK, limits, budgets, caches, logs, dashboard), Phase 2 (ClickHouse, usage, alerts, tracing, status page, prepaid billing with a dummy payment provider), Phase 3 Intelligence (feedback, agents and model rules, semantic cache, savings, prompts, datasets, evals, quality monitors, use-case classifier, task scores, advisor, auto-router, cascade, exploration/suggestions/canary), public docs and demo seed, the catalog admin with provider offers and provider pinning, and the separate operator app (sessions E1 and E2: the operator tools live only in `admin/`).
 
 Open, in the order we suggest:
-1. **Operator app session E2**: remove the old admin pages, buttons and tests from `dashboard/` and reword the docs (plan: `docs/plans/2026-11-19-operator-admin-app.md`, section Session E2).
-2. First **real keys** (Azure, Bedrock, OpenAI...), then Check models and verify prices.
-3. Product fixes: billing worker retrying deleted orgs; Azure deployments check; scheduled catalog check; Phase 3 gaps (cascade on `/v1/messages`, quick judge).
-4. Phase 4 Security (platform security 4.7, security policies 4.5, guardrails 4.1-4.4, review queue 4.6), Phase 5 Own-model pipeline, 1.22 Vertex AI adapter, 2.9 Razorpay (on hold).
+1. First **real keys** (Azure, Bedrock, OpenAI...), then Check models and verify prices.
+2. Product fixes: billing worker retrying deleted orgs; Azure deployments check; scheduled catalog check; Phase 3 gaps (cascade on `/v1/messages`, quick judge).
+3. Phase 4 Security (platform security 4.7, security policies 4.5, guardrails 4.1-4.4, review queue 4.6), Phase 5 Own-model pipeline, 1.22 Vertex AI adapter, 2.9 Razorpay (on hold).
 
 ## 9. Starting a new AI-assisted session
 

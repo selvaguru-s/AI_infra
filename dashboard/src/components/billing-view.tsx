@@ -22,8 +22,8 @@ const KIND: Record<string, string> = { free_credit: "Welcome credit", topup: "To
 const STATUS: Record<string, "good" | "bad" | "warn" | "neutral"> = { succeeded: "good", failed: "bad", pending: "warn", refunded: "neutral" };
 const when = (s: string) => new Date(s).toISOString().slice(0, 16).replace("T", " ");
 
-export function BillingView({ orgId, pricing, balanceMicro, ledger, payments, canTopUp, isPlatformAdmin }: {
-  orgId: string; pricing: Pricing | null; balanceMicro: number; ledger: LedgerRow[]; payments: PaymentRow[]; canTopUp: boolean; isPlatformAdmin: boolean;
+export function BillingView({ orgId, pricing, balanceMicro, ledger, payments, canTopUp }: {
+  orgId: string; pricing: Pricing | null; balanceMicro: number; ledger: LedgerRow[]; payments: PaymentRow[]; canTopUp: boolean;
 }) {
   const router = useRouter();
   const [amount, setAmount] = useState(String(pricing?.min_topup_usd ?? 10));
@@ -45,7 +45,6 @@ export function BillingView({ orgId, pricing, balanceMicro, ledger, payments, ca
       <PageHeader
         title="Billing"
         description="Prepaid credit. Requests are paid from your balance; a request is refused with HTTP 402 when it runs out."
-        actions={isPlatformAdmin ? <><Button asChild variant="outline" size="sm"><Link href="/admin/billing">Platform pricing</Link></Button><Button asChild variant="outline" size="sm"><Link href="/admin/catalog">Catalog</Link></Button></> : undefined}
       />
       <FlashAlert flash={flash} />
 

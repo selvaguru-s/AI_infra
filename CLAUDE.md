@@ -24,4 +24,4 @@ Multi-tenant AI gateway: Go gateway + workers (`gateway/`), hosted Supabase (Pos
 - Server-action files may only export async functions. Tests that touch the catalog must delete their own `catalog_changes` rows. Browsers share cookies between ports, so the operator app uses cookie `sb-admin`.
 
 ## Current state and next steps
-See "Where things stand" in `docs/team-guide/DEVELOPMENT.md` and the top of `PROGRESS.md`. In short: Phases 0-3 are complete, plus the catalog admin with provider offers and provider pinning, and the separate operator app (E1 done; E2 = remove the old admin pages from `dashboard/`, reword docs). Next candidates: E2, first real-key run with Check models, billing-worker fix for deleted orgs, then Phase 4 Security.
+See "Where things stand" in `docs/team-guide/DEVELOPMENT.md` and the top of `PROGRESS.md`. In short: Phases 0-3 are complete, plus the catalog admin with provider offers and provider pinning, and the separate operator app (E1 and E2 done: the operator tools live only in `admin/`). Next candidates: first real-key run with Check models, billing-worker fix for deleted orgs, then Phase 4 Security.

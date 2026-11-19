@@ -19,7 +19,7 @@ export default function QualityData() {
     <>
       <h2>Model scores</h2>
       <p>
-        Table <code>model_task_scores</code>: one row per (model, task) with <code>quality</code> from 0 to 1. Global rows (<code>org_id</code> null) are the <strong>baseline</strong>, shipped as placeholders (<code>verified = false</code>) estimated from the model&apos;s tier and editable by platform admins.
+        Table <code>model_task_scores</code>: one row per (model, task) with <code>quality</code> from 0 to 1. Global rows (<code>org_id</code> null) are the <strong>baseline</strong>, shipped as placeholders (<code>verified = false</code>) estimated from the model&apos;s tier and editable by the platform operator.
         Organization rows are written by the score worker (a polling worker, service key) from three sources: evaluations, quality monitors and feedback. It replaces an organization&apos;s rows as a whole, so rows whose data aged out disappear; a failing source aborts the run rather than blending two of three sources.
       </p>
       <ul>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { ProviderBadge } from "@/components/admin/provider-badge";
+import { ProviderBadge } from "@/components/provider-badge";
 import { CopyName } from "@/components/models/copy-name";
 import { TableFrame } from "@/components/form";
 import { Badge } from "@/components/ui/badge";

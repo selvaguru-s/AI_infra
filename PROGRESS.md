@@ -1,6 +1,6 @@
 # Progress Tracker
 
-**STATE (2026-11-19): Phases 0-3 are COMPLETE, plus Bedrock, the catalog check, the catalog admin with provider offers and provider pinning (A-D, committed), and the separate operator admin app (session E1 built, see the checklist below). NEXT: operator app session E2 (remove the old admin pages from the customer dashboard; plan `docs/plans/2026-11-19-operator-admin-app.md`), then ask the user what else (first real keys + Check models, billing-worker fix for deleted orgs, Phase 4 Security). Razorpay 2.9 ON HOLD, Vertex 1.22 deferred. START THE APP: `scripts/dev-up.sh` (dashboard :3000, operator app :3100, gateway :8086 with mock providers). New teammate? Read `docs/team-guide/SETUP.md`, `docs/team-guide/DEVELOPMENT.md`, `CLAUDE.md`, `docs/team-guide/PROMPTS.md`.**
+**STATE (2026-11-19, later): E2 done, the operator tools now live ONLY in `admin/`. Phases 0-3 are COMPLETE, plus Bedrock, the catalog check, the catalog admin with provider offers and provider pinning (A-D, committed), and the separate operator admin app (session E1 built, see the checklist below). NEXT: ask the user what else (first real keys + Check models, billing-worker fix for deleted orgs, Phase 4 Security). Razorpay 2.9 ON HOLD, Vertex 1.22 deferred. START THE APP: `scripts/dev-up.sh` (dashboard :3000, operator app :3100, gateway :8086 with mock providers). New teammate? Read `docs/team-guide/SETUP.md`, `docs/team-guide/DEVELOPMENT.md`, `CLAUDE.md`, `docs/team-guide/PROMPTS.md`.**
 
 ## How to resume (any new session)
 1. Read this file, then the module's section in `ROADMAP.md`.
@@ -90,7 +90,7 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - [x] C.C Catalog admin C: Models, Aliases, History with undo (cfc51a2)
 - [x] C.D Public Models page one row per provider offer + `provider/model` and `X-Gateway-Provider` pin in the gateway (fbc1074)
 - [x] E.1 Operator admin app `admin/` (port 3100, own session cookie, operator logins via scripts/operator.sh; Catalog + Pricing + Check models; 16 Playwright + 28 vitest) (2026-11-19; UNCOMMITTED until the user says)
-- [ ] E.2 Remove the old admin pages, buttons and tests from `dashboard/`, reword docs, full `make e2e` + customer Playwright
+- [x] E.2 Operator code removed from `dashboard/` (pages, components, actions, libs, 3 specs, the Billing buttons; `Provider` type + `ProviderBadge` moved to shared customer files); customer `/admin/*` are 404s (billing.spec checks even for an operator); docs reworded (2026-11-19; UNCOMMITTED until the user says)
 - [ ] First real-key run (Azure, Bedrock, OpenAI...) starting with Check models; verify model ids and prices
 - [ ] Billing worker retries usage of deleted organizations (fixes the flaky billing e2e)
 - [ ] Azure deployments check, scheduled catalog check, catalog-check add/fix buttons

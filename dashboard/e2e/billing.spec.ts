@@ -36,9 +36,6 @@ test.describe.serial("billing pages", () => {
     await svc("DELETE", `platform_admins?user_id=eq.${ownerId}`);
   });
   test.afterAll(async () => {
-    // put the test price back to the unverified placeholder
-    const m = (await rows("models?public_name=eq.gpt-6-sol&owner_org_id=is.null&select=id"))[0] as { id: string } | undefined;
-    if (m) await svc("PATCH", `model_routes?model_id=eq.${m.id}&provider=eq.azure-openai`, { input_price: 1, output_price: 4, cached_input_price: null, verified_at: null, price_updated_by: null });
     await svc("DELETE", `platform_admins?user_id=eq.${ownerId}`);
     await deleteOrgsNamed(ORG);
   });
@@ -100,68 +97,17 @@ test.describe.serial("billing pages", () => {
     await expect(page.getByRole("button", { name: /^Pay/ })).toHaveCount(0);
   });
 
-  test("the platform pricing page does not exist for a normal user", async ({ page }) => {
+  test("the operator tools are not part of the customer app: the old admin URLs are plain 404s, even for an operator", async ({ page }) => {
+    await svc("POST", "platform_admins", { user_id: ownerId }); // an operator account signed in HERE still finds nothing
     await signInToOrg(page);
-    // the page streams behind a loading skeleton, so the HTTP status is 200; what matters is that none of the page is shown
-    await page.goto("/admin/billing");
-    await expect(page.getByText("This page could not be found.")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Platform pricing" })).toHaveCount(0);
-  });
-
-  test("a platform admin overrides an organization's pricing and adjusts its credit", async ({ page }) => {
-    await svc("POST", "platform_admins", { user_id: ownerId });
-    await signInToOrg(page);
+    for (const path of ["/admin/billing", "/admin/catalog", "/admin"]) {
+      const res = await page.goto(path);
+      expect(res?.status()).toBe(404);
+      await expect(page.getByText("This page could not be found.")).toBeVisible();
+    }
     await page.goto("/billing");
-    const start = await balance(page);
-    await page.getByRole("link", { name: /Platform pricing/ }).click();
-    await expect(page.getByRole("heading", { name: "Platform pricing" })).toBeVisible();
-    const row = page.getByRole("row", { name: new RegExp(ORG) });
-
-    await row.getByRole("button", { name: "Pricing" }).click();
-    await page.getByLabel("Markup (%)").last().fill("7");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("Organization pricing saved.")).toBeVisible();
-    await expect(page.getByRole("row", { name: new RegExp(ORG) })).toContainText("7%");
-
-    await page.getByRole("row", { name: new RegExp(ORG) }).getByRole("button", { name: "Adjust credit" }).click();
-    await page.getByLabel("Amount ($, negative removes)").fill("3");
-    await page.getByLabel("Note").fill("goodwill");
-    await page.getByRole("button", { name: "Apply" }).click();
-    await expect(page.getByText("Added $3.00.")).toBeVisible();
-
-    await page.goto("/billing");
-    await expect.poll(() => balance(page)).toBeCloseTo(start + 3, 2);
-    await expect(page.getByText(/provider cost \+ 7% when our provider keys/)).toBeVisible();
-    await expect(page.getByRole("cell", { name: "goodwill" })).toBeVisible();
-    // model prices moved to the Catalog page (admin-catalog.spec.ts covers editing): this page points there
-    await page.goto("/admin/billing");
-    await expect(page.getByRole("heading", { name: "Model prices" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Catalog", exact: true })).toBeVisible();
-    const audit = (await rows(`audit_log?org_id=eq.${orgId}&action=in.(billing.pricing_changed,billing.credit_adjusted)&select=action`)) as { action: string }[];
-    expect(audit.map((a) => a.action).sort()).toEqual(["billing.credit_adjusted", "billing.pricing_changed"]);
-
-    // model quality scores (3.12a): a placeholder baseline becomes a verified one (and is put back afterwards)
-    const q = "model_task_scores?org_id=is.null&model=eq.gpt-6-sol&task=eq.general";
-    const before = ((await rows(`${q}&select=quality,verified,note`)) as { quality: string; verified: boolean; note: string | null }[])[0];
-    expect(before.verified).toBe(false);
-    await page.goto("/admin/billing");
-    await expect(page.getByRole("heading", { name: "Model quality scores" })).toBeVisible();
-    await page.getByLabel("Search scores").fill("gpt-6-sol");
-    const scoreRow = page.locator('[data-testid="score-row"][data-model="gpt-6-sol"][data-task="general"]');
-    await expect(scoreRow).toContainText("Not verified");
-    await expect(scoreRow).toHaveAttribute("data-quality", String(Number(before.quality)));
-    await scoreRow.getByRole("button", { name: "Edit score" }).click();
-    await page.getByRole("dialog").getByLabel("Quality", { exact: true }).fill("1.5");
-    await page.getByRole("button", { name: "Save score" }).click();
-    await expect(page.getByText("Quality is a number between 0 and 1.")).toBeVisible(); // refused before it reaches the database
-    await page.getByRole("dialog").getByLabel("Quality", { exact: true }).fill("0.91");
-    await page.getByRole("dialog").getByLabel("Note (where the number comes from)").fill("measured in e2e");
-    await page.getByRole("button", { name: "Save score" }).click();
-    await expect(page.getByText("Score saved and marked as verified.")).toBeVisible();
-    const after = ((await rows(`${q}&select=quality,verified,note`)) as { quality: string; verified: boolean; note: string | null }[])[0];
-    expect(Number(after.quality)).toBe(0.91);
-    expect(after.verified).toBe(true);
-    expect(after.note).toBe("measured in e2e");
-    await svc("PATCH", q, { quality: Number(before.quality), verified: false, note: before.note });
+    await expect(page.getByRole("heading", { name: "Billing" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Platform pricing|Catalog/ })).toHaveCount(0); // no way into the operator app from here
+    await svc("DELETE", `platform_admins?user_id=eq.${ownerId}`);
   });
 });

@@ -1,6 +1,9 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import type { Provider } from "@/lib/catalog-admin";
+
+export type Provider = {
+  id: string; display_name: string; badge: string; website: string | null; kind: "built-in" | "other"; enabled: boolean; sort: number; notes: string | null;
+};
 
 /**
  * Provider names, badges and on/off come from the `providers` table (migration 41), the single source: nothing else hard-codes them.
