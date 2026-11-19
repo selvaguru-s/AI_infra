@@ -1,5 +1,6 @@
 import { CredentialsView, type CredentialRow } from "@/components/credentials-view";
 import { requireCap } from "@/lib/data";
+import { loadProviders, providerNames } from "@/lib/providers";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
@@ -20,6 +21,7 @@ export default async function CredentialsPage() {
       mode={(org?.credential_mode as string) ?? "platform"}
       fallback={!!org?.byok_fallback_to_platform}
       canChangeMode={can(ctx.role, "org.settings")}
+      providerNames={providerNames(await loadProviders())}
     />
   );
 }

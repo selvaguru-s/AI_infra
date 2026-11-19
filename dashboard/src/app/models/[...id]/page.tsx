@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { CodeExamples } from "@/components/models/code-examples";
 import { CopyButton } from "@/components/models/copy-button";
 import { TableFrame, Tone } from "@/components/form";
-import { CAPABILITY_LABEL, fmtPrice, fmtTokens, idFromSegments, loadCatalog, providerName } from "@/lib/catalog";
+import { CAPABILITY_LABEL, fmtPrice, fmtTokens, idFromSegments, loadCatalog } from "@/lib/catalog";
 import { MIN_REQUESTS, orgModelUsage, routeStats } from "@/lib/model-stats";
 
 type Props = { params: Promise<{ id: string[] }> };
@@ -128,9 +128,9 @@ export default async function ModelPage({ params }: Props) {
               {m.routes.map((r) => {
                 const s = stats.get(`${m.id}|${r.provider}`);
                 return (
-                  <TableRow key={r.provider}>
+                  <TableRow key={r.routeId}>
                     <TableCell>
-                      <div className="font-medium">{providerName(r.provider)}</div>
+                      <div className="font-medium">{r.providerName}</div>
                       <div className="text-xs text-muted-foreground">{r.priority === 1 ? "tried first" : `fallback #${r.priority - 1}`} · {r.region}{r.trainsOnData ? " · may train on data" : ""}</div>
                       {!r.priceVerified && <Tone tone="warn" className="mt-1">Price not verified</Tone>}
                     </TableCell>

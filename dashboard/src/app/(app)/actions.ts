@@ -9,6 +9,7 @@ import { ORG_COOKIE, PROJECT_COOKIE, requireCap } from "@/lib/data";
 import { logDetail, traceSpans, type LogDetail, type SpanRow } from "@/lib/logs";
 import { can, isRole } from "@/lib/roles";
 import type { CatalogReport } from "@/lib/catalog-check";
+import { offerPatch, providerPatch, validateOfferForm, validateProviderForm, type OfferForm, type ProviderForm } from "@/lib/catalog-admin";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -17,7 +18,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Database messages are written for people (e.g. "an organization must keep at least one owner"); anything odd stays generic. */
 function fail(error: { message?: string; code?: string } | null, fallback: string): { ok: false; error: string } {
-  const known = ["23514", "23505", "42501", "P0001", "54000"];
+  const known = ["23514", "23505", "42501", "P0001", "54000", "22023"];
   const msg = error?.code && known.includes(error.code) && error.message ? error.message : fallback;
   return { ok: false, error: msg };
 }
@@ -791,14 +792,62 @@ export async function saveModelScore(model: string, task: string, quality: numbe
   return { ok: true, message: "Score saved and marked as verified." };
 }
 
-export async function saveRoutePrice(model: string, provider: string, input: number, output: number, cached: number | null): Promise<ActionResult> {
-  if (!/^[a-z0-9][a-z0-9._/-]{0,99}$/.test(model) || !/^[a-z0-9_-]+$/.test(provider)) return { ok: false, error: "Invalid request." };
-  const bad = (n: number | null) => n !== null && (!Number.isFinite(n) || n < 0 || n > 10000);
-  if (bad(input) || bad(output) || bad(cached)) return { ok: false, error: "Prices are USD per 1M tokens, between 0 and 10000." };
+// ---------------------------------------------------------------- platform admin: catalog (providers and provider offers)
+
+const ADMIN_PATHS = ["/admin/catalog", "/admin/billing", "/models"];
+const revalidateCatalog = () => ADMIN_PATHS.forEach((p) => revalidatePath(p));
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LIVE = "Saved. Gateways pick it up within about a minute.";
+
+/** Create or change a provider (platform admins only: the database function checks the role as the signed-in user). */
+export async function saveProvider(isNew: boolean, form: ProviderForm): Promise<ActionResult> {
+  const bad = validateProviderForm(form, isNew);
+  if (bad) return { ok: false, error: bad };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("platform_set_route_price", { p_model: model, p_provider: provider, p_input: input, p_output: output, p_cached: cached });
-  if (error) return fail(error, "Could not save the price.");
-  revalidatePath("/admin/billing");
-  revalidatePath("/models");
-  return { ok: true, message: "Price saved and marked as verified." };
+  const { error } = await supabase.rpc("platform_save_provider", { p_id: form.id.trim(), p_data: providerPatch(form, isNew) });
+  if (error) return fail(error, "Could not save the provider.");
+  revalidateCatalog();
+  return { ok: true, message: LIVE };
+}
+
+/** Switch a provider on or off without touching its other fields. */
+export async function setProviderEnabled(id: string, enabled: boolean): Promise<ActionResult> {
+  if (!/^[a-z0-9_-]{1,40}$/.test(id)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_provider", { p_id: id, p_data: { enabled } });
+  if (error) return fail(error, "Could not change the provider.");
+  revalidateCatalog();
+  return { ok: true, message: enabled ? "Provider switched on. Gateways pick it up within about a minute." : "Provider switched off. Its offers stop being served within about a minute." };
+}
+
+/** Add an offer (routeId null) or change one offer by its id. */
+export async function saveOffer(routeId: string | null, form: OfferForm): Promise<ActionResult> {
+  if (routeId !== null && !UUID_RE.test(routeId)) return { ok: false, error: "Invalid request." };
+  const bad = validateOfferForm(form, routeId === null);
+  if (bad) return { ok: false, error: bad };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_route", { p_route: routeId, p_data: offerPatch(form, routeId === null) });
+  if (error) return fail(error, "Could not save the offer.");
+  revalidateCatalog();
+  return { ok: true, message: LIVE };
+}
+
+/** Switch one offer on or off. */
+export async function setOfferEnabled(routeId: string, enabled: boolean): Promise<ActionResult> {
+  if (!UUID_RE.test(routeId)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_route", { p_route: routeId, p_data: { enabled } });
+  if (error) return fail(error, "Could not change the offer.");
+  revalidateCatalog();
+  return { ok: true, message: enabled ? "Offer switched on. Gateways pick it up within about a minute." : "Offer switched off. It stops being served within about a minute." };
+}
+
+/** Set the failover order of one model's offers: the first id is tried first. Every offer of the model must be listed exactly once. */
+export async function reorderOffers(model: string, routeIds: string[]): Promise<ActionResult> {
+  if (!/^[a-z0-9][a-z0-9._-]{0,98}$/.test(model) || routeIds.length === 0 || routeIds.length > 50 || !routeIds.every((i) => UUID_RE.test(i))) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_reorder_routes", { p_model: model, p_route_ids: routeIds });
+  if (error) return fail(error, "Could not change the order.");
+  revalidateCatalog();
+  return { ok: true, message: "Order saved. Gateways pick it up within about a minute." };
 }

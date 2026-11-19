@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { grantCredit, saveOrgPricing, savePlatformSettings, saveModelScore, saveRoutePrice, type PlatformSettings } from "@/app/(app)/actions";
+import { grantCredit, saveOrgPricing, savePlatformSettings, saveModelScore, type PlatformSettings } from "@/app/(app)/actions";
+import Link from "next/link";
 import { money } from "@/components/billing-view";
 import { Dialog } from "@/components/dialog";
 import { FlashAlert, type Flash } from "@/components/notice";
@@ -12,15 +13,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-export type RouteRow = { public_name: string; display_name: string; provider: string; provider_model_id: string; priority: number; input_price: number; output_price: number; cached_input_price: number | null; verified: boolean; verified_at: string | null };
-const PROVIDER: Record<string, string> = { "azure-openai": "Azure OpenAI", openai: "OpenAI", anthropic: "Anthropic", google: "Google Gemini", deepseek: "DeepSeek", bedrock: "Amazon Bedrock" };
 export type OrgRow = { org_id: string; org_name: string; markup_pct: number | null; byok_fee_pct: number | null; enforced: boolean | null; balance_micro: number };
 
 function Num({ label, value, onChange, hint }: { label: string; value: string; onChange: (v: string) => void; hint?: string }) {
   return <TextInput label={label} value={value} onChange={onChange} inputMode="decimal" hint={hint} className="w-44" />;
 }
 
-export function PlatformBillingView({ settings, orgs, routes, scores }: { settings: PlatformSettings; orgs: OrgRow[]; routes: RouteRow[]; scores: ScoreRow[] }) {
+export function PlatformBillingView({ settings, orgs, scores, providerNames }: { settings: PlatformSettings; orgs: OrgRow[]; scores: ScoreRow[]; providerNames: Record<string, string> }) {
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
   const [s, setS] = useState({ markup: String(settings.markup), byok: String(settings.byok), free: String(settings.free), min: String(settings.min), max: String(settings.max), enforce: settings.enforce });
@@ -37,7 +36,8 @@ export function PlatformBillingView({ settings, orgs, routes, scores }: { settin
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <PageHeader title="Platform pricing" description="Operator settings. They apply to every organization unless it has its own override." />
+      <PageHeader title="Platform pricing" description="Operator settings. They apply to every organization unless it has its own override."
+        actions={<Button asChild variant="outline" size="sm"><Link href="/admin/catalog">Catalog: providers and offers</Link></Button>} />
       <FlashAlert flash={flash} />
       <Card>
         <CardHeader><CardTitle>Defaults</CardTitle></CardHeader>
@@ -78,8 +78,13 @@ export function PlatformBillingView({ settings, orgs, routes, scores }: { settin
         </TableFrame>
       </section>
 
-      <CatalogCheckCard />
-      <ModelPrices routes={routes} />
+      <CatalogCheckCard names={providerNames} />
+      <section aria-labelledby="prices-h" className="flex flex-col gap-1">
+        <h2 id="prices-h" className="text-lg font-semibold tracking-tight">Model prices</h2>
+        <p className="text-sm text-muted-foreground">
+          What each provider charges us now lives with the offers: open <Link className="underline" href="/admin/catalog">Catalog</Link> to see every price, mark it as checked, add a provider or change the failover order.
+        </p>
+      </section>
       <ModelScores scores={scores} />
 
       <Dialog isOpen={!!edit} onClose={() => setEdit(null)} title={`Pricing for ${edit?.org.org_name ?? ""}`}>
@@ -108,78 +113,6 @@ export function PlatformBillingView({ settings, orgs, routes, scores }: { settin
         )}
       </Dialog>
     </div>
-  );
-}
-
-/** Provider prices (our cost, before markup) per model and provider. Unverified placeholders are listed first. */
-function ModelPrices({ routes }: { routes: RouteRow[] }) {
-  const [flash, setFlash] = useState<Flash>(null);
-  const [pending, start] = useTransition();
-  const [show, setShow] = useState<"unverified" | "all">("unverified");
-  const [q, setQ] = useState("");
-  const [edit, setEdit] = useState<{ r: RouteRow; input: string; output: string; cached: string } | null>(null);
-  const unverified = routes.filter((r) => !r.verified).length;
-  const needle = q.trim().toLowerCase();
-  const list = routes.filter((r) => (show === "all" || !r.verified) && (!needle || `${r.display_name} ${r.public_name} ${r.provider}`.toLowerCase().includes(needle)));
-  const num = (v: string) => (v.trim() === "" ? null : Number(v));
-
-  return (
-    <section className="flex flex-col gap-3" aria-labelledby="prices-h">
-      <div>
-        <h2 id="prices-h" className="text-lg font-semibold tracking-tight">Model prices</h2>
-        <p className="text-sm text-muted-foreground">
-          What each provider charges us, in USD per 1M tokens (customers pay this plus their markup).{" "}
-          {unverified > 0 ? `${unverified} ${unverified === 1 ? "price is a placeholder" : "prices are placeholders"}: copy the real prices from the Azure portal (or the provider's price page) and save them here.` : "Every price has been checked."}
-        </p>
-      </div>
-      <FlashAlert flash={flash} />
-      <div className="flex flex-wrap items-end gap-2">
-        <TextInput label="Search models" value={q} onChange={setQ} placeholder="gpt-6, grok, kimi…" className="w-64" />
-        <SimpleSelect label="Show" value={show} onChange={(v) => setShow(v as "unverified" | "all")} items={[["unverified", `Not verified (${unverified})`], ["all", `All prices (${routes.length})`]]} className="w-52" />
-      </div>
-      <TableFrame>
-        <Table aria-label="Model prices">
-          <TableHeader>
-            <TableRow><TableHead>Model</TableHead><TableHead>Provider</TableHead><TableHead className="text-right">Input</TableHead><TableHead className="text-right">Output</TableHead><TableHead className="text-right">Cache read</TableHead><TableHead>Price</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow>
-          </TableHeader>
-          <TableBody>
-            {list.length === 0 && <TableRow><TableCell colSpan={7} className="text-muted-foreground">{show === "unverified" ? "Every price is verified." : "No models match."}</TableCell></TableRow>}
-            {list.map((r) => (
-              <TableRow key={`${r.public_name}|${r.provider}`}>
-                <TableCell><div className="font-medium">{r.display_name}</div><div className="font-mono text-xs text-muted-foreground">{r.public_name}</div></TableCell>
-                <TableCell>{PROVIDER[r.provider] ?? r.provider}<div className="font-mono text-xs text-muted-foreground">{r.provider_model_id}{r.priority > 1 ? ` · fallback #${r.priority - 1}` : ""}</div></TableCell>
-                <TableCell className="text-right font-mono">${Number(r.input_price)}</TableCell>
-                <TableCell className="text-right font-mono">${Number(r.output_price)}</TableCell>
-                <TableCell className="text-right font-mono">{r.cached_input_price === null ? "—" : `$${Number(r.cached_input_price)}`}</TableCell>
-                <TableCell>{r.verified ? <Tone tone="good">Verified</Tone> : <Tone tone="warn">Not verified</Tone>}</TableCell>
-                <TableCell className="text-right">
-                  <Button size="sm" variant="outline" onClick={() => setEdit({ r, input: String(Number(r.input_price)), output: String(Number(r.output_price)), cached: r.cached_input_price === null ? "" : String(Number(r.cached_input_price)) })}>Edit price</Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableFrame>
-
-      <Dialog isOpen={!!edit} onClose={() => setEdit(null)} title={`Price for ${edit?.r.display_name ?? ""} on ${edit ? PROVIDER[edit.r.provider] ?? edit.r.provider : ""}`}>
-        {edit && (
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-muted-foreground">USD per 1M tokens, as the provider charges us. Saving marks the price as verified.</p>
-            <TextInput label="Input price" value={edit.input} onChange={(v) => setEdit({ ...edit, input: v })} inputMode="decimal" />
-            <TextInput label="Output price" value={edit.output} onChange={(v) => setEdit({ ...edit, output: v })} inputMode="decimal" />
-            <TextInput label="Cached input price (optional)" value={edit.cached} onChange={(v) => setEdit({ ...edit, cached: v })} inputMode="decimal" />
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
-              <Button disabled={pending} onClick={() => start(async () => {
-                const r = await saveRoutePrice(edit.r.public_name, edit.r.provider, Number(edit.input), Number(edit.output), num(edit.cached));
-                setFlash(r.ok ? { kind: "success", text: r.message ?? "Saved." } : { kind: "danger", text: r.error });
-                if (r.ok) setEdit(null);
-              })}>Save price</Button>
-            </div>
-          </div>
-        )}
-      </Dialog>
-    </section>
   );
 }
 

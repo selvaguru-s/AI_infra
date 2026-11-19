@@ -14,13 +14,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 export type CredentialRow = { id: string; provider: string; label: string | null; key_hint: string | null; base_url: string | null; region: string | null; created_at: string; validated_at: string | null };
 
-const PROVIDERS: { id: string; name: string; needsUrl?: boolean; needsRegion?: boolean }[] = [
-  { id: "openai", name: "OpenAI" },
-  { id: "anthropic", name: "Anthropic" },
-  { id: "google", name: "Google Gemini" },
-  { id: "deepseek", name: "DeepSeek" },
-  { id: "azure-openai", name: "Azure OpenAI", needsUrl: true },
-  { id: "bedrock", name: "Amazon Bedrock", needsRegion: true },
+// Which providers accept a customer's own key is a gateway capability (code), so the list of ids lives here; the NAMES come from the providers table.
+const BYOK: { id: string; needsUrl?: boolean; needsRegion?: boolean }[] = [
+  { id: "openai" }, { id: "anthropic" }, { id: "google" }, { id: "deepseek" }, { id: "azure-openai", needsUrl: true }, { id: "bedrock", needsRegion: true },
 ];
 const MODES: { id: string; name: string; blurb: string }[] = [
   { id: "platform", name: "Platform", blurb: "Always use our provider accounts (billed through us)." },
@@ -28,7 +24,8 @@ const MODES: { id: string; name: string; blurb: string }[] = [
   { id: "hybrid", name: "Hybrid", blurb: "Your key where you added one, our accounts for other providers." },
 ];
 
-export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode }: { orgId: string; creds: CredentialRow[]; mode: string; fallback: boolean; canChangeMode: boolean }) {
+export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode, providerNames }: { orgId: string; creds: CredentialRow[]; mode: string; fallback: boolean; canChangeMode: boolean; providerNames: Record<string, string> }) {
+  const PROVIDERS = BYOK.map((b) => ({ ...b, name: providerNames[b.id] ?? b.id }));
   const [provider, setProvider] = useState("openai");
   const [label, setLabel] = useState("");
   const [apiKey, setApiKey] = useState("");

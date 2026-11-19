@@ -45,7 +45,7 @@ export function BillingView({ orgId, pricing, balanceMicro, ledger, payments, ca
       <PageHeader
         title="Billing"
         description="Prepaid credit. Requests are paid from your balance; a request is refused with HTTP 402 when it runs out."
-        actions={isPlatformAdmin ? <Button asChild variant="outline" size="sm"><Link href="/admin/billing">Platform pricing</Link></Button> : undefined}
+        actions={isPlatformAdmin ? <><Button asChild variant="outline" size="sm"><Link href="/admin/billing">Platform pricing</Link></Button><Button asChild variant="outline" size="sm"><Link href="/admin/catalog">Catalog</Link></Button></> : undefined}
       />
       <FlashAlert flash={flash} />
 

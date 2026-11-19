@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
  * current org's own markup and its private models). The org id comes from the org cookie, which is only a PREFERENCE:
  * `model_catalog` itself checks membership, so a forged cookie just yields the default prices.
  */
-export type ModelRoute = { provider: string; priority: number; input: number; output: number; cached: number | null; region: string; trainsOnData: boolean; priceVerified: boolean };
+export type ModelRoute = { routeId: string; provider: string; providerName: string; providerBadge: string; priority: number; input: number; output: number; cached: number | null; region: string; trainsOnData: boolean; priceVerified: boolean };
 export type CatalogModel = {
   id: string; name: string; vendor: string | null; family: string | null; description: string | null; released: string | null; status: string;
   capabilities: Record<string, boolean>; context: number; maxOutput: number | null; ownedByOrg: boolean;
@@ -26,6 +26,7 @@ type Row = {
   markup_pct: number | string;
   lifecycle: "ga" | "preview"; version: string | null; input_modalities: string[] | null; output_modalities: string[] | null;
   max_input_tokens: number | null; training_cutoff: string | null; price_verified: boolean;
+  route_id: string; provider_name: string | null; provider_badge: string | null;
 };
 
 export const CAPABILITY_LABEL: Record<string, string> = {
@@ -59,7 +60,7 @@ export async function loadCatalog(): Promise<Catalog> {
       byId.set(r.public_name, m);
     }
     const route: ModelRoute = {
-      provider: r.provider, priority: r.priority, input: Number(r.input_price), output: Number(r.output_price),
+      routeId: r.route_id, provider: r.provider, providerName: r.provider_name ?? r.provider, providerBadge: r.provider_badge ?? r.provider.slice(0, 2).toUpperCase(), priority: r.priority, input: Number(r.input_price), output: Number(r.output_price),
       cached: r.cached_input_price === null ? null : Number(r.cached_input_price), region: r.region, trainsOnData: r.trains_on_data,
       priceVerified: !!r.price_verified,
     };
@@ -79,9 +80,3 @@ export function idFromSegments(segments: string[]): string {
 
 export const fmtPrice = (usd: number | null) => (usd === null || !Number.isFinite(usd) ? "—" : usd === 0 ? "Free" : `$${usd < 0.1 ? usd.toFixed(3) : usd.toFixed(2)}`);
 export const fmtTokens = (n: number | null) => (n === null ? "—" : n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${Math.round(n / 1000)}K` : String(n));
-
-/** How a provider is named to people. */
-export const PROVIDER_LABEL: Record<string, string> = {
-  "azure-openai": "Azure OpenAI", openai: "OpenAI", anthropic: "Anthropic", google: "Google Gemini", deepseek: "DeepSeek", bedrock: "Amazon Bedrock",
-};
-export const providerName = (p: string) => PROVIDER_LABEL[p] ?? p;

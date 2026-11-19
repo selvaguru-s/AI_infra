@@ -7,8 +7,6 @@ import { FlashAlert, type Flash } from "@/components/notice";
 import { Tone } from "@/components/form";
 import { Button } from "@/components/ui/button";
 
-const NAME: Record<string, string> = { openai: "OpenAI", anthropic: "Anthropic", google: "Google Gemini", bedrock: "Amazon Bedrock" };
-
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
@@ -19,12 +17,12 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-function ProviderResult({ p }: { p: ProviderCheck }) {
+function ProviderResult({ p, names }: { p: ProviderCheck; names: Record<string, string> }) {
   const s = summarize(p);
   return (
-    <section className="flex flex-col gap-3 rounded-lg border p-4" aria-label={`${NAME[p.provider] ?? p.provider} check`}>
+    <section className="flex flex-col gap-3 rounded-lg border p-4" aria-label={`${names[p.provider] ?? p.provider} check`}>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="font-medium">{NAME[p.provider] ?? p.provider}</h3>
+        <h3 className="font-medium">{names[p.provider] ?? p.provider}</h3>
         <Tone tone={s.tone}>{s.label}</Tone>
         {p.status === "ok" && <span className="text-xs text-muted-foreground">{p.listed} models listed by the provider · {p.checked} of our routes compared</span>}
       </div>
@@ -59,7 +57,7 @@ function ProviderResult({ p }: { p: ProviderCheck }) {
 }
 
 /** Platform admin: compare our catalog with what each provider really lists. Read only: nothing is changed. */
-export function CatalogCheckCard() {
+export function CatalogCheckCard({ names }: { names: Record<string, string> }) {
   const [report, setReport] = useState<CatalogReport | null>(null);
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
@@ -87,7 +85,7 @@ export function CatalogCheckCard() {
         <Button onClick={run} disabled={pending}>{pending ? "Asking the providers…" : report ? "Check again" : "Check models"}</Button>
         {report && <span role="status" className="text-sm text-muted-foreground">{headline(report)} · {new Date(report.checked_at).toLocaleTimeString()}</span>}
       </div>
-      {report && <div className="flex flex-col gap-3">{report.providers.map((p) => <ProviderResult key={p.provider} p={p} />)}</div>}
+      {report && <div className="flex flex-col gap-3">{report.providers.map((p) => <ProviderResult key={p.provider} p={p} names={names} />)}</div>}
     </section>
   );
 }
