@@ -52,7 +52,8 @@ type Model struct {
 }
 
 type aliasRow struct {
-	Alias string `json:"alias"`
+	Alias   string `json:"alias"`
+	Enabled *bool  `json:"enabled"` // nil (an older row) counts as on; a switched-off alias is ignored
 }
 
 // Snapshot is an immutable, indexed view of the catalog.
@@ -91,6 +92,9 @@ func Build(rows []Model, loadedAt time.Time) *Snapshot {
 	// aliases only point at public models, and an exact model name always wins over an alias
 	for _, m := range s.public {
 		for _, a := range m.Aliases {
+			if a.Enabled != nil && !*a.Enabled {
+				continue
+			}
 			if _, clash := s.public[a.Alias]; clash {
 				slog.Warn("catalog alias shadows a model name; ignored", "alias", a.Alias)
 				continue

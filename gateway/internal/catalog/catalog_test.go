@@ -24,7 +24,7 @@ func route(provider, pmid string, prio int, enabled bool) Route {
 func rows() []Model {
 	return []Model{
 		{ID: "m1", PublicName: "claude-sonnet-5-5", Enabled: true, ContextLength: 200000,
-			Aliases: []aliasRow{{"claude-sonnet-5.5"}},
+			Aliases: []aliasRow{{Alias: "claude-sonnet-5.5"}},
 			// deliberately unsorted, with a disabled route in the middle
 			RawRoutes: []Route{route("openrouter", "anthropic/claude-sonnet-5-5", 3, true), route("anthropic", "claude-sonnet-5-5", 1, true), route("bedrock", "x", 2, false)}},
 		{ID: "m2", PublicName: "gemini-2.5-pro", Enabled: true, RawRoutes: []Route{route("google", "gemini-2.5-pro", 1, true)}},
@@ -102,7 +102,7 @@ func TestTenantModelBeatsPublicWithSameName(t *testing.T) {
 func TestAliasShadowingARealModelIsIgnored(t *testing.T) {
 	r := []Model{
 		{ID: "a", PublicName: "gpt-5", Enabled: true},
-		{ID: "b", PublicName: "other", Enabled: true, Aliases: []aliasRow{{"gpt-5"}}},
+		{ID: "b", PublicName: "other", Enabled: true, Aliases: []aliasRow{{Alias: "gpt-5"}}},
 	}
 	s := Build(r, time.Now())
 	if m, _ := s.Resolve("o", "gpt-5"); m.ID != "a" {
@@ -222,8 +222,18 @@ func TestRefreshPicksUpPriceAndRouteChanges(t *testing.T) {
 func TestSupabaseSourceDecodesEmbeddedRowsAndPaginates(t *testing.T) {
 	var offsets []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("apikey") != "sb_secret_x" || r.URL.Path != "/rest/v1/models" {
-			t.Errorf("bad request %s key=%s", r.URL.Path, r.Header.Get("apikey"))
+		if r.Header.Get("apikey") != "sb_secret_x" {
+			t.Errorf("bad key on %s: %s", r.URL.Path, r.Header.Get("apikey"))
+		}
+		if r.URL.Path == "/rest/v1/providers" { // switched-off providers (catalog admin): none in this test
+			if r.URL.Query().Get("enabled") != "eq.false" {
+				t.Errorf("providers must be asked for the switched-off ones: %s", r.URL.RawQuery)
+			}
+			w.Write([]byte("[]"))
+			return
+		}
+		if r.URL.Path != "/rest/v1/models" {
+			t.Errorf("bad request %s", r.URL.Path)
 		}
 		off := r.URL.Query().Get("offset")
 		offsets = append(offsets, off)
@@ -284,5 +294,74 @@ func TestModelsForListsPublicPlusOwnSorted(t *testing.T) {
 	var nilSnap *Snapshot
 	if nilSnap.ModelsFor("x") != nil {
 		t.Fatal("nil snapshot lists nothing")
+	}
+}
+
+// Catalog admin: a switched-off alias is ignored, and the routes of a switched-off provider are not served.
+func TestSwitchedOffAliasAndProviderAreIgnored(t *testing.T) {
+	off := false
+	on := true
+	rows := []Model{{ID: "a", PublicName: "gpt-x", Enabled: true,
+		Aliases:   []aliasRow{{Alias: "gpt-old", Enabled: &off}, {Alias: "gpt-new", Enabled: &on}, {Alias: "gpt-legacy"}},
+		RawRoutes: []Route{{Provider: "azure-openai", ProviderModelID: "d", Priority: 1, Enabled: true}, {Provider: "openai", ProviderModelID: "o", Priority: 2, Enabled: true}, {Provider: "bedrock", ProviderModelID: "b", Priority: 3, Enabled: true}}}}
+	rows = DropDisabledProviders(rows, map[string]bool{"azure-openai": true})
+	snap := Build(rows, time.Now())
+	if _, ok := snap.Resolve("", "gpt-old"); ok {
+		t.Error("a switched-off alias must not resolve")
+	}
+	for _, name := range []string{"gpt-new", "gpt-legacy", "gpt-x"} {
+		if _, ok := snap.Resolve("", name); !ok {
+			t.Errorf("%s should resolve (an alias without the flag counts as on)", name)
+		}
+	}
+	m, _ := snap.Resolve("", "gpt-x")
+	if len(m.Routes) != 2 || m.Routes[0].Provider != "openai" || m.Routes[1].Provider != "bedrock" {
+		t.Errorf("routes of the switched-off provider are gone, the order of the rest is kept: %+v", m.Routes)
+	}
+	if got := DropDisabledProviders([]Model{{PublicName: "z", RawRoutes: []Route{{Provider: "openai"}}}}, nil); len(got[0].RawRoutes) != 1 {
+		t.Error("with nothing switched off nothing changes")
+	}
+	// a model whose only provider is off has no route left (it cannot be served), but it is not an error
+	only := DropDisabledProviders([]Model{{ID: "q", PublicName: "only-azure", Enabled: true, RawRoutes: []Route{{Provider: "azure-openai", Priority: 1, Enabled: true}}}}, map[string]bool{"azure-openai": true})
+	if m, ok := Build(only, time.Now()).Resolve("", "only-azure"); !ok || len(m.Routes) != 0 {
+		t.Errorf("model without routes: %+v %v", m, ok)
+	}
+}
+
+// The real source asks which providers are switched off and drops their routes; a failing providers call fails the refresh (the old snapshot stays).
+func TestSupabaseSourceDropsSwitchedOffProviders(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/rest/v1/providers":
+			w.Write([]byte(`[{"id":"azure-openai"}]`))
+		case "/rest/v1/models":
+			w.Write([]byte(`[{"id":"a","public_name":"gpt-x","display_name":"X","capabilities":{"chat":true},"context_length":1000,"enabled":true,
+				"model_aliases":[{"alias":"gpt-old","enabled":false},{"alias":"gpt-new","enabled":true}],
+				"model_routes":[{"provider":"azure-openai","provider_model_id":"d","priority":1,"input_price":1,"output_price":2,"enabled":true},
+				                {"provider":"openai","provider_model_id":"o","priority":2,"input_price":1,"output_price":2,"enabled":true}]}]`))
+		}
+	}))
+	defer srv.Close()
+	got, err := NewSupabaseSource(srv.URL, "k").FetchAll(context.Background())
+	if err != nil || len(got) != 1 || len(got[0].RawRoutes) != 1 || got[0].RawRoutes[0].Provider != "openai" {
+		t.Fatalf("routes of the switched-off provider must be dropped: %+v %v", got, err)
+	}
+	snap := Build(got, time.Now())
+	if _, ok := snap.Resolve("", "gpt-old"); ok {
+		t.Error("the switched-off alias resolved")
+	}
+	if _, ok := snap.Resolve("", "gpt-new"); !ok {
+		t.Error("the enabled alias should resolve")
+	}
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/rest/v1/providers" {
+			w.WriteHeader(500)
+			return
+		}
+		w.Write([]byte("[]"))
+	}))
+	defer bad.Close()
+	if _, err := NewSupabaseSource(bad.URL, "k").FetchAll(context.Background()); err == nil {
+		t.Error("if the providers cannot be read the refresh must fail, never serve a switched-off provider by accident")
 	}
 }
