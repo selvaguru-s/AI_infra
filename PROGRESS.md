@@ -91,6 +91,7 @@ Low on tokens? Stop at a green test and write "In progress / next step" above.
 - [x] C.D Public Models page one row per provider offer + `provider/model` and `X-Gateway-Provider` pin in the gateway (fbc1074)
 - [x] E.1 Operator admin app `admin/` (port 3100, own session cookie, operator logins via scripts/operator.sh; Catalog + Pricing + Check models; 16 Playwright + 28 vitest) (2026-11-19; commit 19eb150)
 - [x] E.2 Operator code removed from `dashboard/` (pages, components, actions, libs, 3 specs, the Billing buttons; `Provider` type + `ProviderBadge` moved to shared customer files); customer `/admin/*` are 404s (billing.spec checks even for an operator); docs reworded (2026-11-19; commit c954606)
+- [ ] Restructure the repository for maintenance and deployment (user request 2026-11-19; PLAN FIRST, do not start before agreeing it): separate frontend (`dashboard/`, `admin/`), backend (`gateway/` + workers), database (`supabase/`), infra and scripts more clearly; decide on one repo with clear top-level folders vs several repos, shared UI code between the two Next apps (the ~20 copied files), per-service build/deploy (Dockerfiles or similar, env per service, CI per folder), and a deployment guide. Output: a plan in `docs/plans/`, then small sessions.
 - [ ] First real-key run (Azure, Bedrock, OpenAI...) starting with Check models; verify model ids and prices
 - [ ] Billing worker retries usage of deleted organizations (fixes the flaky billing e2e)
 - [ ] Azure deployments check, scheduled catalog check, catalog-check add/fix buttons

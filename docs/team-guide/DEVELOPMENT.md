@@ -73,8 +73,9 @@ Done: Phase 0-1 (tenancy, gateway, all providers incl. Azure and Bedrock, failov
 
 Open, in the order we suggest:
 1. First **real keys** (Azure, Bedrock, OpenAI...), then Check models and verify prices.
-2. Product fixes: billing worker retrying deleted orgs; Azure deployments check; scheduled catalog check; Phase 3 gaps (cascade on `/v1/messages`, quick judge).
-3. Phase 4 Security (platform security 4.7, security policies 4.5, guardrails 4.1-4.4, review queue 4.6), Phase 5 Own-model pipeline, 1.22 Vertex AI adapter, 2.9 Razorpay (on hold).
+2. **Restructure for maintenance and deployment** (requested, not started; plan first): clearer separation of frontend, backend, database and infra, per-service build and deploy, shared UI between the two Next apps.
+3. Product fixes: billing worker retrying deleted orgs; Azure deployments check; scheduled catalog check; Phase 3 gaps (cascade on `/v1/messages`, quick judge).
+4. Phase 4 Security (platform security 4.7, security policies 4.5, guardrails 4.1-4.4, review queue 4.6), Phase 5 Own-model pipeline, 1.22 Vertex AI adapter, 2.9 Razorpay (on hold).
 
 ## 9. Starting a new AI-assisted session
 
