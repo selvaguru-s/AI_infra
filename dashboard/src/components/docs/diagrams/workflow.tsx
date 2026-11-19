@@ -129,7 +129,7 @@ export function Workflow({ id, title, desc, nodes, edges, words, cw = 150, rh = 
   return (
     <Figure id={id} title={title} caption={caption}>
       <div role="region" tabIndex={0} aria-label={`${title}: diagram (scrolls sideways on small screens)`} className="overflow-x-auto rounded-lg border bg-background">
-        <svg role="img" aria-label={`${title}. ${desc ?? "The steps are written out below the diagram."}`} width={W} height={H} viewBox={`${minX} ${minY} ${W} ${H}`} className="mx-auto block text-foreground" style={{ minWidth: W, maxWidth: "none" }}>
+        <svg role="img" aria-label={`${title}. ${desc ?? "The steps are written out below the diagram."}`} viewBox={`${minX} ${minY} ${W} ${H}`} className="mx-auto block text-foreground" style={{ width: "100%", height: "auto", maxWidth: W, minWidth: Math.round(W * 0.8) }}>
           <defs>
             {(["good", "bad", "neutral"] as Tone[]).map((t) => (
               <marker key={t} id={mk(t)} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill={TONE[t]} /></marker>

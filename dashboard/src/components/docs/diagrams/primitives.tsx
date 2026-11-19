@@ -178,7 +178,7 @@ export function Sequence({ id, title, caption, actors, messages, colW = 150 }: {
   return (
     <Figure id={id} title={title} caption={caption}>
       <div role="region" tabIndex={0} aria-label={`${title}: diagram (scrolls sideways on small screens)`} className="overflow-x-auto rounded-md border bg-background">
-        <svg role="img" aria-label={`${title}. The steps are listed in words below.`} width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="block min-w-full text-foreground" style={{ minWidth: w }}>
+        <svg role="img" aria-label={`${title}. The steps are listed in words below.`} viewBox={`0 0 ${w} ${h}`} className="mx-auto block text-foreground" style={{ width: "100%", height: "auto", maxWidth: w, minWidth: Math.round(w * 0.8) }}>
           <defs><marker id={`${id}-arrow`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor" /></marker></defs>
           {actors.map((a, i) => (
             <g key={a}>
