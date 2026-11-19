@@ -8,7 +8,7 @@ export default function Faq() {
       <h3>Do I have to change my code?</h3>
       <p>Only two things: the address your app calls and the API key. If you use the OpenAI or Anthropic library, the rest stays the same. See the <Link href="/docs/developers/quickstart">Quickstart</Link>.</p>
       <h3>Which models can I use?</h3>
-      <p>Models from OpenAI, Anthropic Claude, Google Gemini, DeepSeek and Azure OpenAI. The public <Link href="/models">Models page</Link> lists them with prices and what each can do. In the OpenAI format you can call any of them, including Claude and Gemini.</p>
+      <p>Models from OpenAI, Anthropic Claude, Google Gemini, DeepSeek, Azure OpenAI and Amazon Bedrock. The public <Link href="/models">Models page</Link> lists them with prices and what each can do. In the OpenAI format you can call any of them, including Claude and Gemini.</p>
       <h3>Can I use my own provider accounts?</h3>
       <p>Yes. Add your provider keys and the providers bill you directly; the gateway adds only a small platform fee. You can also mix: your key where you have one, ours where you do not.</p>
 

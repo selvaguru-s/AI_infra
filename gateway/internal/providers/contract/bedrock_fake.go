@@ -18,6 +18,19 @@ var bedrockErrType = map[int]string{400: "ValidationException", 401: "Unrecogniz
 
 func (Bedrock) Handler(sc *Script, obs *Observed, key string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/foundation-models" { // key validation (control plane)
+			authOK := r.Header.Get("Authorization") == "Bearer "+key
+			obs.record(func() { obs.Calls++; obs.AuthOK = authOK })
+			switch {
+			case sc.Status > 0:
+				bedrockError(w, sc.Status, bedrockErrType[sc.Status], sc.ErrMessage, sc.RetryAfter)
+			case !authOK:
+				bedrockError(w, 403, "AccessDeniedException", "The security token included in the request is invalid.", "")
+			default:
+				writeJSON(w, 200, map[string]any{"modelSummaries": []any{}})
+			}
+			return
+		}
 		rest, ok := strings.CutPrefix(r.URL.Path, "/model/") // r.URL.Path is already percent-decoded ("%3A" -> ":")
 		if !ok || r.Method != http.MethodPost {
 			w.WriteHeader(404)

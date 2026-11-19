@@ -12,7 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export type RouteRow = { public_name: string; display_name: string; provider: string; provider_model_id: string; priority: number; input_price: number; output_price: number; cached_input_price: number | null; verified: boolean; verified_at: string | null };
-const PROVIDER: Record<string, string> = { "azure-openai": "Azure OpenAI", openai: "OpenAI", anthropic: "Anthropic", google: "Google Gemini", deepseek: "DeepSeek" };
+const PROVIDER: Record<string, string> = { "azure-openai": "Azure OpenAI", openai: "OpenAI", anthropic: "Anthropic", google: "Google Gemini", deepseek: "DeepSeek", bedrock: "Amazon Bedrock" };
 export type OrgRow = { org_id: string; org_name: string; markup_pct: number | null; byok_fee_pct: number | null; enforced: boolean | null; balance_micro: number };
 
 function Num({ label, value, onChange, hint }: { label: string; value: string; onChange: (v: string) => void; hint?: string }) {

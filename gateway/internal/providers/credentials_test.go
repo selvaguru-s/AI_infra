@@ -290,3 +290,30 @@ func TestVaultBYOKBoundedMemory(t *testing.T) {
 		t.Fatalf("cache must stay bounded: %d entries", n)
 	}
 }
+
+// Module 1.21c: a tenant's own Bedrock key carries its region; the endpoint override (a mock) still applies when the platform sets one.
+func TestVaultBYOKReturnsTheBedrockRegion(t *testing.T) {
+	s := &storeFake{rows: map[string]string{
+		"org-1|bedrock": `{"id":"cred-b","secret":"bedrock-api-key-1","base_url":null,"region":"eu-west-1"}`,
+		"org-2|bedrock": `{"id":"cred-c","secret":"bedrock-api-key-2","base_url":null,"region":null}`,
+	}}
+	v, _ := newVault(t, s)
+	if c, id, st := v.Lookup(context.Background(), "org-1", "bedrock"); st != BYOKFound || id != "cred-b" || c.APIKey != "bedrock-api-key-1" || c.Region != "eu-west-1" || c.BaseURL != "" {
+		t.Errorf("%+v %s %v", c, id, st)
+	}
+	if c, _, st := v.Lookup(context.Background(), "org-2", "bedrock"); st != BYOKFound || c.Region != "" {
+		t.Errorf("a row without a region has none: %+v", c)
+	}
+	// the key never shows up when a credential is printed, the region may
+	c := Credential{APIKey: "bedrock-api-key-1", Region: "eu-west-1"}
+	if strings.Contains(c.String(), "bedrock-api-key-1") || !strings.Contains(c.String(), "eu-west-1") {
+		t.Errorf("String(): %s", c.String())
+	}
+	// platform credentials read the region from the environment
+	env := &EnvCredentials{env: func(k string) string {
+		return map[string]string{"BEDROCK_API_KEY": "platform-key-1", "BEDROCK_REGION": "us-west-2"}[k]
+	}}
+	if got, ok := env.Get(context.Background(), "", "", "bedrock"); !ok || got.Region != "us-west-2" || got.APIKey != "platform-key-1" {
+		t.Errorf("env: %+v %v", got, ok)
+	}
+}

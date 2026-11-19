@@ -73,7 +73,7 @@ func main() {
 	var admin *server.AdminConfig
 	if cfg.SupabasePublishableKey != "" {
 		validators := map[string]providers.KeyValidator{}
-		for _, p := range []providers.Provider{openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")), anthropicprov.New(), googleprov.New()} {
+		for _, p := range []providers.Provider{openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")), anthropicprov.New(), googleprov.New(), bedrockprov.New()} {
 			if v, ok := p.(providers.KeyValidator); ok {
 				validators[p.Name()] = v
 			}

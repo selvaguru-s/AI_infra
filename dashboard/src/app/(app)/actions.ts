@@ -226,10 +226,12 @@ export async function revokeKey(keyId: string): Promise<ActionResult> {
 // ---------------------------------------------------------------- provider credentials / BYOK (module 1.20)
 
 const GATEWAY_URL = process.env.GATEWAY_URL ?? "http://localhost:8086";
-const PROVIDERS = ["openai", "anthropic", "google", "deepseek", "azure-openai"];
+const PROVIDERS = ["openai", "anthropic", "google", "deepseek", "azure-openai", "bedrock"];
+const AWS_REGION = /^[a-z]{2,3}(-[a-z]+)+-[0-9]{1,2}$/;
 
-export async function addCredential(orgId: string, provider: string, label: string, apiKey: string, baseUrl: string): Promise<ActionResult> {
+export async function addCredential(orgId: string, provider: string, label: string, apiKey: string, baseUrl: string, region = ""): Promise<ActionResult> {
   if (!UUID.test(orgId) || !PROVIDERS.includes(provider)) return { ok: false, error: "Invalid request." };
+  if (provider === "bedrock" && !AWS_REGION.test(region.trim().toLowerCase())) return { ok: false, error: "Enter an AWS region such as us-east-1." };
   if (apiKey.trim().length < 8) return { ok: false, error: "Paste the provider API key." };
   const supabase = await createClient();
   const { data: sess } = await supabase.auth.getSession();
@@ -241,7 +243,7 @@ export async function addCredential(orgId: string, provider: string, label: stri
     res = await fetch(`${GATEWAY_URL}/admin/v1/provider-credentials`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ org_id: orgId, provider, label: label.trim(), api_key: apiKey.trim(), base_url: baseUrl.trim() }),
+      body: JSON.stringify({ org_id: orgId, provider, label: label.trim(), api_key: apiKey.trim(), base_url: baseUrl.trim(), region: provider === "bedrock" ? region.trim() : "" }),
       cache: "no-store",
     });
   } catch {

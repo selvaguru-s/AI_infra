@@ -60,12 +60,28 @@ sleep 2
 wait_up 8088
 GATEWAY_URL=http://localhost:8080 AZURE_DOWN_URL=http://localhost:8088 $VENV/bin/python tests/e2e/azure_catalog_e2e.py
 
+# Amazon Bedrock (1.21c): (a) a gateway whose ONLY credential is Bedrock, (b) Anthropic + Azure dead with Bedrock healthy (failover),
+# (c) Anthropic healthy and NO Bedrock credentials (the Bedrock routes must be skipped cleanly), (d) every provider healthy INCLUDING Bedrock.
+# The main gateway on :8080 deliberately has NO Bedrock credentials: with them, a Claude request the mock Anthropic fails on (cross_format's 529 check)
+# is rescued by the Bedrock fallback and answers 200, which is the product working but not what that error-mapping test is about.
+GATEWAY_ADDR=:8095 BEDROCK_API_KEY=mock BEDROCK_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-bedrock.log 2>&1 &
+GATEWAY_ADDR=:8096 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9002 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9002 \
+  BEDROCK_API_KEY=mock BEDROCK_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-bedrock-failover.log 2>&1 &
+GATEWAY_ADDR=:8097 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-bedrock-nocred.log 2>&1 &
+GATEWAY_ADDR=:8098 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9001 GOOGLE_API_KEY=mock GOOGLE_BASE_URL=http://127.0.0.1:9001 \
+  DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 BEDROCK_API_KEY=mock BEDROCK_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-bedrock-all.log 2>&1 &
+sleep 2
+wait_up 8095 8096 8097 8098
+GATEWAY_URL=http://localhost:8095 $VENV/bin/python tests/e2e/bedrock_e2e.py
+GATEWAY_URL=http://localhost:8098 BR_FAILOVER_URL=http://localhost:8096 BR_NOCRED_URL=http://localhost:8097 $VENV/bin/python tests/e2e/bedrock_catalog_e2e.py
+
 # BYOK + access modes against the REAL Supabase (Auth, Vault, RLS) with 1s key/credential cache TTLs.
-SEMANTIC_CACHE_TIMEOUT_MS=3000 CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=e2e-dummy-secret DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 PROMPT_LABEL_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
+SEMANTIC_CACHE_TIMEOUT_MS=3000 CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=e2e-dummy-secret DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 PROMPT_LABEL_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 BEDROCK_BASE_URL=http://127.0.0.1:9001 \
   ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway-byok.log 2>&1 &
 sleep 2
 wait_up 8086
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/byok_e2e.py
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python tests/e2e/bedrock_byok_e2e.py
 
 # Key limits (1.15) against real Supabase + real Redis. A second gateway trusts loopback as a proxy (X-Forwarded-For).
 GATEWAY_ADDR=:8087 TRUSTED_PROXY_CIDRS=127.0.0.0/8,::1/128 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \

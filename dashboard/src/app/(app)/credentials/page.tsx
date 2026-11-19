@@ -8,7 +8,7 @@ export default async function CredentialsPage() {
   const supabase = await createClient();
   const { data: creds } = await supabase
     .from("provider_credentials")
-    .select("id, provider, label, key_hint, base_url, created_at, validated_at, revoked_at")
+    .select("id, provider, label, key_hint, base_url, region, created_at, validated_at, revoked_at")
     .eq("org_id", ctx.org.id)
     .is("revoked_at", null)
     .order("created_at", { ascending: false });

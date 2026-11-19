@@ -82,6 +82,6 @@ export const fmtTokens = (n: number | null) => (n === null ? "—" : n >= 1_000_
 
 /** How a provider is named to people. */
 export const PROVIDER_LABEL: Record<string, string> = {
-  "azure-openai": "Azure OpenAI", openai: "OpenAI", anthropic: "Anthropic", google: "Google Gemini", deepseek: "DeepSeek",
+  "azure-openai": "Azure OpenAI", openai: "OpenAI", anthropic: "Anthropic", google: "Google Gemini", deepseek: "DeepSeek", bedrock: "Amazon Bedrock",
 };
 export const providerName = (p: string) => PROVIDER_LABEL[p] ?? p;

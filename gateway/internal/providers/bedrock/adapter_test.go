@@ -2,6 +2,7 @@ package bedrock
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -217,5 +218,41 @@ func TestStreamExceptionAndErrorFramesMapToFailoverKinds(t *testing.T) {
 		if pe, ok := err.(*providers.Error); !ok || pe.Kind != tc.kind || pe.Retryable() != tc.retryable {
 			t.Errorf("%s: want kind %d retryable %v, got %v", name, tc.kind, tc.retryable, err)
 		}
+	}
+}
+
+// The response names the model the caller asked for, never the Bedrock id or inference-profile ARN (which can carry an AWS account id).
+func TestResponseEchoesThePublicModelNotTheBedrockID(t *testing.T) {
+	arn := "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.amazon.nova-lite-v1:0"
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/converse-stream") {
+			w.Write(fmtbr.EventFrame("messageStart", []byte(`{"role":"assistant"}`)))
+			w.Write(fmtbr.EventFrame("contentBlockDelta", []byte(`{"contentBlockIndex":0,"delta":{"text":"x"}}`)))
+			w.Write(fmtbr.EventFrame("messageStop", []byte(`{"stopReason":"end_turn"}`)))
+			w.Write(fmtbr.EventFrame("metadata", []byte(`{"usage":{"inputTokens":1,"outputTokens":1}}`)))
+			return
+		}
+		w.Write([]byte(`{"output":{"message":{"role":"assistant","content":[{"text":"x"}]}},"stopReason":"end_turn","usage":{"inputTokens":1,"outputTokens":1}}`))
+	}))
+	defer plain.Close()
+	call := callFor(t, arn, providers.Credential{APIKey: "k", BaseURL: plain.URL})
+	call.Req, _ = chat.ParseChatRequest([]byte(`{"model":"amazon-nova-lite","messages":[{"role":"user","content":"hi"}]}`))
+	res, err := New().Chat(context.Background(), call)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct{ Model string }
+	_ = json.Unmarshal(res.Body, &out)
+	if out.Model != "amazon-nova-lite" || strings.Contains(string(res.Body), "123456789012") {
+		t.Errorf("plain response: %s", res.Body)
+	}
+	st, err := New().ChatStream(context.Background(), call)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ch, err := st.Next()
+	if err != nil || !strings.Contains(string(ch.Data), `"model":"amazon-nova-lite"`) || strings.Contains(string(ch.Data), "123456789012") {
+		t.Errorf("stream chunk: %v %s", err, ch.Data)
 	}
 }

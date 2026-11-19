@@ -25,6 +25,9 @@ const maxRespBytes = 32 << 20
 // regionRE keeps a bad region from steering the request to another host: the endpoint is built from it.
 var regionRE = regexp.MustCompile(`^[a-z]{2,3}(-[a-z]+)+-[0-9]{1,2}$`)
 
+// ValidRegion reports whether s looks like an AWS region name ("us-east-1", "eu-central-1", "ap-southeast-2").
+func ValidRegion(s string) bool { return regionRE.MatchString(s) }
+
 type Adapter struct{ hc *http.Client }
 
 func New() *Adapter { return &Adapter{hc: providers.NewHTTPClient()} }
@@ -41,6 +44,15 @@ func baseURL(c providers.Credential) (string, *providers.Error) {
 		return "", &providers.Error{Provider: "bedrock", Kind: providers.KindAuth, Status: 401, Message: "no valid AWS region is configured for Bedrock"}
 	}
 	return "https://bedrock-runtime." + c.Region + ".amazonaws.com", nil
+}
+
+// echoModel is the model name the response carries: the one the caller asked for (the gateway's public name), never the internal
+// Bedrock id or inference-profile ARN, which says nothing to the caller and can include an AWS account id.
+func echoModel(call providers.ChatCall) string {
+	if call.Req != nil && call.Req.Model != "" {
+		return call.Req.Model
+	}
+	return call.Route.ProviderModelID
 }
 
 // modelPath escapes a model id for the URL path. Ids and inference profiles contain ':' ("...-v1:0") and ARNs
@@ -99,7 +111,7 @@ func (a *Adapter) Chat(ctx context.Context, call providers.ChatCall) (*providers
 		return nil, providers.TransportError(ctx, "bedrock", err)
 	}
 	rid := resp.Header.Get("x-amzn-RequestId")
-	out, usage, err := fmtbr.ToChatResponse(b, time.Now(), rid, call.Route.ProviderModelID)
+	out, usage, err := fmtbr.ToChatResponse(b, time.Now(), rid, echoModel(call))
 	if err != nil {
 		return nil, &providers.Error{Provider: "bedrock", Kind: providers.KindServer, Status: 200, Message: "provider returned an unreadable response: " + err.Error(), Cause: err}
 	}
@@ -115,7 +127,7 @@ func (a *Adapter) ChatStream(ctx context.Context, call providers.ChatCall) (prov
 	if rid == "" {
 		rid = call.RequestID
 	}
-	return &stream{ctx: ctx, body: resp.Body, dec: fmtbr.NewDecoder(resp.Body), conv: fmtbr.NewStreamConverter(time.Now().Unix(), rid, call.Route.ProviderModelID)}, nil
+	return &stream{ctx: ctx, body: resp.Body, dec: fmtbr.NewDecoder(resp.Body), conv: fmtbr.NewStreamConverter(time.Now().Unix(), rid, echoModel(call))}, nil
 }
 
 type stream struct {
@@ -209,4 +221,33 @@ func statusError(status int, h http.Header, body []byte) *providers.Error {
 	pe := providers.NewStatusError("bedrock", effective, h.Get("Retry-After"), msg, code)
 	pe.Status = status
 	return pe
+}
+
+// ValidateKey checks a Bedrock API key with the free ListFoundationModels call on the control-plane host
+// (bedrock.<region>.amazonaws.com; the runtime host has no free call). A rejected key is HTTP 403 (AccessDenied / invalid token).
+// ASSUMPTION (no AWS account to confirm): a key that may invoke models may also list them; one that cannot would be reported as rejected.
+func (a *Adapter) ValidateKey(ctx context.Context, cred providers.Credential) error {
+	base := strings.TrimRight(cred.BaseURL, "/")
+	if base == "" {
+		if !regionRE.MatchString(cred.Region) {
+			return &providers.Error{Provider: "bedrock", Kind: providers.KindAuth, Status: 401, Message: "no valid AWS region is configured for Bedrock"}
+		}
+		base = "https://bedrock." + cred.Region + ".amazonaws.com"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/foundation-models?byOutputModality=TEXT", nil)
+	if err != nil {
+		return &providers.Error{Provider: "bedrock", Kind: providers.KindNetwork, Message: err.Error(), Cause: err}
+	}
+	req.Header.Set("Authorization", "Bearer "+cred.APIKey)
+	req.Header.Set("Accept", "application/json")
+	resp, err := a.hc.Do(req)
+	if err != nil {
+		return providers.TransportError(ctx, "bedrock", err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode != http.StatusOK {
+		return statusError(resp.StatusCode, resp.Header, b)
+	}
+	return nil
 }

@@ -115,7 +115,7 @@ func newAdminEnv(t *testing.T) adminEnv {
 	val := &fakeValidator{}
 	logs := &syncBuf{}
 	cfg := &AdminConfig{SupabaseURL: srv.URL, PublishableKey: "sb_publishable_x", ServiceKey: "sb_secret_svc",
-		Validators: map[string]providers.KeyValidator{"openai": val, "azure-openai": val},
+		Validators: map[string]providers.KeyValidator{"openai": val, "azure-openai": val, "bedrock": val},
 		Endpoint: func(p string) string {
 			if p == "openai" {
 				return "http://mock-openai"
@@ -348,5 +348,45 @@ func TestAdminNeverLogsTheKeyAndIsOffWhenNotConfigured(t *testing.T) {
 	New(Deps{Keys: &fakeStore{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}).ServeHTTP(rec, req)
 	if rec.Code != 404 && rec.Code != 405 {
 		t.Errorf("without Admin config the endpoint does not exist: %d", rec.Code)
+	}
+}
+
+// Module 1.21c: a Bedrock key comes with a REGION (never a URL): the gateway builds the endpoint from it.
+func TestAdminBedrockKeyNeedsAValidRegion(t *testing.T) {
+	bedrockBody := func(extra string) string {
+		return `{"org_id":"` + adminOrg + `","provider":"bedrock","api_key":"` + adminKey + `"` + extra + `}`
+	}
+	// saved: the region reaches the provider check (as the credential's Region) and the database call, and comes back in the answer
+	e := newAdminEnv(t)
+	e.sb.create = `[{"id":"cred-b","provider":"bedrock","key_hint":"…9f3a","base_url":null,"region":"eu-central-1"}]`
+	rec := e.post(bedrockBody(`,"region":" EU-Central-1 "`), userJWT)
+	if rec.Code != 201 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	var out map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	if out["region"] != "eu-central-1" || out["provider"] != "bedrock" {
+		t.Errorf("%v", out)
+	}
+	if len(e.val.calls) != 1 || e.val.calls[0].Region != "eu-central-1" || e.val.calls[0].BaseURL != "" || e.val.calls[0].APIKey != adminKey {
+		t.Errorf("validation call: %+v", e.val.calls)
+	}
+	if c := e.sb.call("create_provider_credential"); c.payload["p_region"] != "eu-central-1" || c.payload["p_provider"] != "bedrock" || c.payload["p_base_url"] != nil {
+		t.Errorf("stored payload: %v", c.payload)
+	}
+	// rejected before ANY backend or provider call
+	for name, body := range map[string]string{
+		"no region":               bedrockBody(``),
+		"host instead of region":  bedrockBody(`,"region":"evil.example.com"`),
+		"region with a path":      bedrockBody(`,"region":"us-east-1/../x"`),
+		"look-alike host":         bedrockBody(`,"region":"us-east-1.evil.com"`),
+		"a URL":                   bedrockBody(`,"region":"https://bedrock-runtime.us-east-1.amazonaws.com"`),
+		"base_url on bedrock":     bedrockBody(`,"region":"us-east-1","base_url":"https://evil.example.com"`),
+		"region on another provider": `{"org_id":"` + adminOrg + `","provider":"openai","api_key":"` + adminKey + `","region":"us-east-1"}`,
+	} {
+		e := newAdminEnv(t)
+		if rec := e.post(body, userJWT); rec.Code != 400 || len(e.sb.calls) != 0 || len(e.val.calls) != 0 {
+			t.Errorf("%s: %d calls=%d/%d %s", name, rec.Code, len(e.sb.calls), len(e.val.calls), rec.Body)
+		}
 	}
 }

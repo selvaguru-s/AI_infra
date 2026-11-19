@@ -106,6 +106,7 @@ func (v *VaultBYOK) fetch(orgID, provider string) (*byokEntry, error) {
 		ID      string  `json:"id"`
 		Secret  string  `json:"secret"`
 		BaseURL *string `json:"base_url"`
+		Region  *string `json:"region"` // Bedrock only
 	}
 	if err := json.Unmarshal(raw, &rows); err != nil {
 		return nil, fmt.Errorf("decode key store response")
@@ -115,6 +116,9 @@ func (v *VaultBYOK) fetch(orgID, provider string) (*byokEntry, error) {
 		c := Credential{APIKey: rows[0].Secret, BaseURL: v.endpointFor(provider)}
 		if rows[0].BaseURL != nil && *rows[0].BaseURL != "" { // a tenant's own Azure endpoint
 			c.BaseURL = strings.TrimRight(*rows[0].BaseURL, "/")
+		}
+		if rows[0].Region != nil { // a tenant's own Bedrock region (the endpoint is built from it, unless a mock overrides it)
+			c.Region = *rows[0].Region
 		}
 		e.cred, e.id, e.status = c, rows[0].ID, BYOKFound
 	}

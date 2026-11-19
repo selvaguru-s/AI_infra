@@ -12,14 +12,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-export type CredentialRow = { id: string; provider: string; label: string | null; key_hint: string | null; base_url: string | null; created_at: string; validated_at: string | null };
+export type CredentialRow = { id: string; provider: string; label: string | null; key_hint: string | null; base_url: string | null; region: string | null; created_at: string; validated_at: string | null };
 
-const PROVIDERS: { id: string; name: string; needsUrl?: boolean }[] = [
+const PROVIDERS: { id: string; name: string; needsUrl?: boolean; needsRegion?: boolean }[] = [
   { id: "openai", name: "OpenAI" },
   { id: "anthropic", name: "Anthropic" },
   { id: "google", name: "Google Gemini" },
   { id: "deepseek", name: "DeepSeek" },
   { id: "azure-openai", name: "Azure OpenAI", needsUrl: true },
+  { id: "bedrock", name: "Amazon Bedrock", needsRegion: true },
 ];
 const MODES: { id: string; name: string; blurb: string }[] = [
   { id: "platform", name: "Platform", blurb: "Always use our provider accounts (billed through us)." },
@@ -32,9 +33,11 @@ export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode }:
   const [label, setLabel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
+  const [region, setRegion] = useState("");
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
   const needsUrl = PROVIDERS.find((p) => p.id === provider)?.needsUrl;
+  const needsRegion = PROVIDERS.find((p) => p.id === provider)?.needsRegion;
 
   function run(fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>, after?: () => void) {
     start(async () => {
@@ -76,14 +79,15 @@ export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode }:
             className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              run(() => addCredential(orgId, provider, label, apiKey, baseUrl), () => { setApiKey(""); setLabel(""); setBaseUrl(""); });
+              run(() => addCredential(orgId, provider, label, apiKey, baseUrl, region), () => { setApiKey(""); setLabel(""); setBaseUrl(""); setRegion(""); });
             }}
           >
             <SimpleSelect label="Provider" value={provider} onChange={setProvider} items={PROVIDERS.map((p) => [p.id, p.name] as const)} className="max-w-xs" />
             <TextInput label="Label (optional)" name="provider-key-label" value={label} onChange={setLabel} maxLength={120} placeholder="e.g. Production account" autoComplete="off" data-1p-ignore="" data-lpignore="true" data-bwignore="" />
             <TextInput label="API key" name="provider-api-key" required type="password" value={apiKey} onChange={setApiKey} autoComplete="new-password" spellCheck={false} placeholder="Paste the provider key" data-1p-ignore="" data-lpignore="true" data-bwignore="" />
             {needsUrl && <TextInput label="Endpoint URL" name="provider-endpoint" required value={baseUrl} onChange={setBaseUrl} autoComplete="off" placeholder="https://YOUR-RESOURCE.openai.azure.com" />}
-            <div><Button type="submit" disabled={pending || apiKey.trim().length < 8}>{pending ? "Verifying with the provider…" : "Save key"}</Button></div>
+            {needsRegion && <TextInput label="AWS region" name="provider-region" required value={region} onChange={setRegion} autoComplete="off" spellCheck={false} placeholder="us-east-1" hint="Where your Bedrock models are enabled. Use an Amazon Bedrock API key (not an IAM access key)." />}
+            <div><Button type="submit" disabled={pending || apiKey.trim().length < 8 || (needsRegion && region.trim() === "")}>{pending ? "Verifying with the provider…" : "Save key"}</Button></div>
           </form>
         </CardContent>
       </Card>
@@ -97,7 +101,7 @@ export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode }:
             )}
             {creds.map((c) => (
               <TableRow key={c.id}>
-                <TableCell className="font-medium">{PROVIDERS.find((p) => p.id === c.provider)?.name ?? c.provider}</TableCell>
+                <TableCell className="font-medium">{PROVIDERS.find((p) => p.id === c.provider)?.name ?? c.provider}{c.region && <span className="ml-2 font-normal text-muted-foreground">{c.region}</span>}</TableCell>
                 <TableCell>{c.label ?? ""}</TableCell>
                 <TableCell><code className="text-xs">{c.key_hint}</code></TableCell>
                 <TableCell><Tone tone={c.validated_at ? "good" : "warn"}>{c.validated_at ? "Verified" : "Not verified"}</Tone></TableCell>

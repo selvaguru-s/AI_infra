@@ -204,3 +204,19 @@ func bedrockHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func asSlice(v any) []any { s, _ := v.([]any); return s }
+
+// bedrockModelsHandler is the control-plane key check (GET /foundation-models) the gateway uses to validate a Bedrock key.
+// A key containing BADKEY is rejected like Bedrock does (403); RATELIMITED answers 429.
+func bedrockModelsHandler(w http.ResponseWriter, r *http.Request) {
+	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	switch {
+	case tok == "" || tok == r.Header.Get("Authorization") || strings.Contains(tok, "BADKEY") || strings.Contains(tok, "REVOKED"):
+		bedrockError(w, 403, "AccessDeniedException", "The security token included in the request is invalid.")
+	case strings.Contains(tok, "RATELIMITED"):
+		w.Header().Set("Retry-After", "2")
+		bedrockError(w, 429, "ThrottlingException", "mock: this key is rate limited")
+	default:
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"modelSummaries": []any{}})
+	}
+}
