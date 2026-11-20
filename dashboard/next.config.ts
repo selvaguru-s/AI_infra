@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // dev only: allow opening the dev server from another device via the machine's LAN IP
+  allowedDevOrigins: ["192.168.0.115"],
   async headers() {
     return [
       {
