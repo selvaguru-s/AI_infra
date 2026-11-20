@@ -3,11 +3,11 @@
 import { useState, useTransition } from "react";
 import { updateLogSettings } from "@/app/(app)/actions";
 import { saveCacheSettings, saveDefaultModels, type CacheInput } from "@/app/(app)/selection-actions";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { PageHeader } from "@/components/page-header";
-import { SimpleSelect, SwitchField, TextInput } from "@/components/form";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { PageHeader } from "@gateway/ui/components/page-header";
+import { SimpleSelect, SwitchField, TextInput } from "@gateway/ui/components/form";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 
 export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defaults, projectName, models, platformDefault, cache, canEditProject }: {
   orgId: string; orgName: string; storeBodies: boolean; retentionDays: number;

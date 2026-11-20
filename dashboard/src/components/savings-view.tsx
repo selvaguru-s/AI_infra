@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { PiggyBank } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
-import { PageHeader } from "@/components/page-header";
+import { PageHeader } from "@gateway/ui/components/page-header";
 import { StatCard } from "@/components/stat-card";
-import { Button } from "@/components/ui/button";
+import { Button } from "@gateway/ui/components/ui/button";
 import { money, type Insight } from "@/lib/insights-math";
 
 export function SavingsView({ insights, error }: { insights: Insight[] | null; error: string | null }) {

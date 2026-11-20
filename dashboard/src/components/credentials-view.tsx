@@ -3,14 +3,14 @@
 import { Term } from "@/components/term";
 import { useState, useTransition } from "react";
 import { addCredential, revokeCredential, setCredentialMode } from "@/app/(app)/actions";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { PageHeader } from "@/components/page-header";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { PageHeader } from "@gateway/ui/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { Plug } from "lucide-react";
-import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@/components/form";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@gateway/ui/components/form";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 
 export type CredentialRow = { id: string; provider: string; label: string | null; key_hint: string | null; base_url: string | null; region: string | null; created_at: string; validated_at: string | null };
 

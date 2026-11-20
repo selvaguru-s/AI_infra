@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { runStoredPrompt, type PlaygroundResult } from "@/app/(app)/actions";
-import { TextAreaInput, TextInput } from "@/components/form";
-import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { TextAreaInput, TextInput } from "@gateway/ui/components/form";
+import { PageHeader } from "@gateway/ui/components/page-header";
+import { Badge } from "@gateway/ui/components/ui/badge";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 
 export type StoredPrompt = { slug: string; label?: string; version?: number; variables: string[] };
 

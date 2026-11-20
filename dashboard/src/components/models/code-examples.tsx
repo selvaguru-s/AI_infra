@@ -1,6 +1,6 @@
 "use client";
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gateway/ui/components/ui/tabs";
 import { CopyButton } from "@/components/models/copy-button";
 
 /** Ready-to-run snippets for one model, in the shapes people actually use. */

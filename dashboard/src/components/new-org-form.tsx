@@ -3,10 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createOrg } from "@/app/(app)/actions";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { TextInput } from "@/components/form";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { TextInput } from "@gateway/ui/components/form";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 
 export function NewOrgForm() {
   const router = useRouter();

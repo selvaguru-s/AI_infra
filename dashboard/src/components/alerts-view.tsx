@@ -2,21 +2,21 @@
 
 import { useState, useTransition } from "react";
 import { createChannel, deleteChannel, deleteRule, saveRule, toggleChannel, toggleRule, type RuleInput } from "@/app/(app)/actions";
-import { Dialog } from "@/components/dialog";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { PageHeader } from "@/components/page-header";
+import { Dialog } from "@gateway/ui/components/dialog";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { PageHeader } from "@gateway/ui/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { Bell, BellRing, Check, ChevronsUpDown, Webhook } from "lucide-react";
-import { SimpleSelect, TableFrame, TextInput, Tone } from "@/components/form";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { SimpleSelect, TableFrame, TextInput, Tone } from "@gateway/ui/components/form";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Input } from "@gateway/ui/components/ui/input";
+import { Label } from "@gateway/ui/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@gateway/ui/components/ui/switch";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gateway/ui/components/ui/tabs";
 
 export type AlertRow = { id: string; rule_id: string; type: string; severity: string; title: string; details: Record<string, unknown>; fired_at: string; resolved_at: string | null };
 export type RuleRow = { id: string; name: string; type: RuleInput["type"]; params: Record<string, unknown>; channel_ids: string[]; enabled: boolean; project_id: string | null };

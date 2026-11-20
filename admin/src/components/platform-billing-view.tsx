@@ -4,14 +4,14 @@ import { useState, useTransition } from "react";
 import { grantCredit, saveOrgPricing, savePlatformSettings, saveModelScore, type PlatformSettings } from "@/app/actions";
 import Link from "next/link";
 import { money } from "@/lib/money";
-import { Dialog } from "@/components/dialog";
-import { FlashAlert, type Flash } from "@/components/notice";
+import { Dialog } from "@gateway/ui/components/dialog";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
 import { CatalogCheckCard } from "@/components/catalog-check-card";
-import { PageHeader } from "@/components/page-header";
-import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@/components/form";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PageHeader } from "@gateway/ui/components/page-header";
+import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@gateway/ui/components/form";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 
 export type OrgRow = { org_id: string; org_name: string; markup_pct: number | null; byok_fee_pct: number | null; enforced: boolean | null; balance_micro: number };
 

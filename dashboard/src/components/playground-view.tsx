@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Label } from "@/components/ui/label";
-import { TextAreaInput, TextInput, Tone } from "@/components/form";
+import { Badge } from "@gateway/ui/components/ui/badge";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@gateway/ui/components/ui/select";
+import { Label } from "@gateway/ui/components/ui/label";
+import { TextAreaInput, TextInput, Tone } from "@gateway/ui/components/form";
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
-import { PageHeader } from "@/components/page-header";
+import { PageHeader } from "@gateway/ui/components/page-header";
 import { PromptTest, type StoredPrompt } from "@/components/prompt-test";
 import { CompareView } from "@/components/compare-view";
 import { runPlayground, type PlaygroundResult } from "@/app/(app)/actions";

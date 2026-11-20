@@ -35,9 +35,9 @@ On Ubuntu: `sudo apt install redis-server postgresql-client jq curl` and install
 ```bash
 git clone <your repo url> AI_infra && cd AI_infra
 
-# dashboard and operator admin app
-(cd dashboard && npm ci)
-(cd admin && npm ci)
+# dashboard, operator admin app and the shared UI package (packages/ui):
+# one npm workspace, so ONE install at the repo root (there is no per-app node_modules or lockfile)
+npm ci
 
 # python environments (e2e scripts and the ml stub)
 python3 -m venv tests/e2e/.venv && tests/e2e/.venv/bin/pip install -r tests/e2e/requirements.txt

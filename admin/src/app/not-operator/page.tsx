@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/actions";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function NotOperatorPage() {

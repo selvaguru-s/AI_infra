@@ -3,20 +3,20 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Check, ChevronsUpDown, KeyRound, TriangleAlert } from "lucide-react";
-import { SimpleSelect, TableFrame, TextInput, Tone } from "@/components/form";
-import { Alert, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { SimpleSelect, TableFrame, TextInput, Tone } from "@gateway/ui/components/form";
+import { Alert, AlertTitle } from "@gateway/ui/components/ui/alert";
+import { Badge } from "@gateway/ui/components/ui/badge";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Input } from "@gateway/ui/components/ui/input";
+import { Label } from "@gateway/ui/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { createKey, revokeKey, rotateKey, updateKey, type KeySettingsInput } from "@/app/(app)/actions";
-import { Dialog } from "@/components/dialog";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { PageHeader } from "@/components/page-header";
+import { Dialog } from "@gateway/ui/components/dialog";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { PageHeader } from "@gateway/ui/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 
 export type KeyRow = {

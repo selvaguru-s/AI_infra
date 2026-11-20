@@ -1,0 +1,5 @@
+{
+  "name": "gateway-frontend",
+  "private": true,
+  "workspaces": ["dashboard", "admin", "packages/ui"]
+}

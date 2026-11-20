@@ -7,9 +7,9 @@ import { HistoryTab } from "@/components/admin/history-tab";
 import { ModelsTab } from "@/components/admin/models-tab";
 import { OffersTab } from "@/components/admin/offers-tab";
 import { ProvidersTab } from "@/components/admin/providers-tab";
-import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageHeader } from "@gateway/ui/components/page-header";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gateway/ui/components/ui/tabs";
 import { offerCounts, type AdminCatalog, type Change } from "@/lib/catalog-admin";
 
 /** Platform admin: which providers exist and which provider serves which model, at what price and in what order. Changes go live within about a minute. */

@@ -2,10 +2,10 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { PageHeader } from "@/components/page-header";
-import { TableFrame, Tone } from "@/components/form";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PageHeader } from "@gateway/ui/components/page-header";
+import { TableFrame, Tone } from "@gateway/ui/components/form";
+import { Card, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import type { Level, StatusSnapshot } from "@/lib/status-types";
 
 const LABEL: Record<Level, string> = { operational: "Operational", degraded: "Degraded", outage: "Outage", no_data: "No data", unknown: "Unknown" };

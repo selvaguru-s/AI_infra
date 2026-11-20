@@ -2,7 +2,7 @@ import Link from "next/link";
 import { GLOSSARY, PAGE_HELP } from "@/lib/help";
 import { getContext } from "@/lib/data";
 import { navFor } from "@/lib/roles";
-import { PageHeader } from "@/components/page-header";
+import { PageHeader } from "@gateway/ui/components/page-header";
 
 function feedbackSnippet(gw: string) {
   return `import os, httpx

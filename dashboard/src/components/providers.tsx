@@ -1,8 +1,8 @@
 "use client";
 
 import { ThemeProvider } from "next-themes";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { Toaster } from "@gateway/ui/components/ui/sonner";
+import { TooltipProvider } from "@gateway/ui/components/ui/tooltip";
 
 /**
  * App-wide client providers. next-themes applies the saved theme before first paint (no flash) and sets both the `dark`

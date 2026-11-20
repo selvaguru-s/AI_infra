@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { signOut } from "@/app/actions";
 import { ThemeSwitch } from "@/components/theme-switch";
-import { Button } from "@/components/ui/button";
+import { Button } from "@gateway/ui/components/ui/button";
 
 const LINKS = [["/catalog", "Catalog"], ["/pricing", "Pricing"]] as const;
 

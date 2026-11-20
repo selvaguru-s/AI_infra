@@ -4,14 +4,14 @@ import { useMemo, useState, useTransition } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { reorderOffers, saveOffer, setOfferEnabled } from "@/app/actions";
 import { ProviderBadge } from "@/components/admin/provider-badge";
-import { Dialog } from "@/components/dialog";
-import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@/components/form";
-import { Switch } from "@/components/ui/switch";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog } from "@gateway/ui/components/dialog";
+import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@gateway/ui/components/form";
+import { Switch } from "@gateway/ui/components/ui/switch";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Checkbox } from "@gateway/ui/components/ui/checkbox";
+import { Label } from "@gateway/ui/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import {
   emptyOfferForm, filterOffers, moveId, offersByModel, offerToForm, orderLabel, priceText, type AdminModel, type AdminRoute, type OfferFilter, type OfferForm, type Provider,
 } from "@/lib/catalog-admin";

@@ -4,11 +4,11 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FlaskConical } from "lucide-react";
 import { simulatePayment } from "@/app/(app)/actions";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { PageHeader } from "@/components/page-header";
-import { Alert, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { PageHeader } from "@gateway/ui/components/page-header";
+import { Alert, AlertTitle } from "@gateway/ui/components/ui/alert";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 
 /** The development payment page. A real processor hosts this page itself; the buttons below send the same signed webhook it would. */
 export function CheckoutView({ reference, amountCents, status, receiptNo }: { reference: string; amountCents: number; status: string; receiptNo: number }) {

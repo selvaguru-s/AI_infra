@@ -2,13 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { changeRole, inviteMember, removeMember, revokeInvite } from "@/app/(app)/actions";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { PageHeader } from "@/components/page-header";
-import { SimpleSelect, TableFrame, TextInput, Tone } from "@/components/form";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { PageHeader } from "@gateway/ui/components/page-header";
+import { SimpleSelect, TableFrame, TextInput, Tone } from "@gateway/ui/components/form";
+import { Badge } from "@gateway/ui/components/ui/badge";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { assignableRoles, canManageMember, isRole, ROLE_BLURB, ROLE_LABEL, ROLES, type Role } from "@/lib/roles";
 
 export type Member = { user_id: string; email: string; role: string; created_at: string };

@@ -3,12 +3,12 @@
 import { useState, useTransition } from "react";
 import { saveProvider, setProviderEnabled } from "@/app/actions";
 import { ProviderBadge } from "@/components/admin/provider-badge";
-import { Dialog } from "@/components/dialog";
-import { SwitchField, TableFrame, TextAreaInput, TextInput, Tone } from "@/components/form";
-import { Switch } from "@/components/ui/switch";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog } from "@gateway/ui/components/dialog";
+import { SwitchField, TableFrame, TextAreaInput, TextInput, Tone } from "@gateway/ui/components/form";
+import { Switch } from "@gateway/ui/components/ui/switch";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { emptyProviderForm, providerToForm, type Provider, type ProviderForm } from "@/lib/catalog-admin";
 
 type Counts = Record<string, { total: number; on: number }>;

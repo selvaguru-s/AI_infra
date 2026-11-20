@@ -3,9 +3,9 @@
 import { useState, useTransition } from "react";
 import { checkCatalog } from "@/app/actions";
 import { describeDiff, headline, summarize, type CatalogReport, type ProviderCheck } from "@/lib/catalog-check";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { Tone } from "@/components/form";
-import { Button } from "@/components/ui/button";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { Tone } from "@gateway/ui/components/form";
+import { Button } from "@gateway/ui/components/ui/button";
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (

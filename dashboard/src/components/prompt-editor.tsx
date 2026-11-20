@@ -1,8 +1,8 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import { SimpleSelect, TextAreaInput, TextInput } from "@/components/form";
-import { Button } from "@/components/ui/button";
+import { SimpleSelect, TextAreaInput, TextInput } from "@gateway/ui/components/form";
+import { Button } from "@gateway/ui/components/ui/button";
 import { ROLES, variablesOf, type PromptMessage, type PromptRole } from "@/lib/prompts";
 import type { VersionInput } from "@/app/(app)/prompts-actions";
 

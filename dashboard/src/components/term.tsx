@@ -1,6 +1,6 @@
 "use client";
 
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@gateway/ui/components/ui/tooltip";
 import { GLOSSARY, type GlossaryKey } from "@/lib/help";
 
 /** A technical word with a plain-language explanation on hover or keyboard focus. The text itself is unchanged. */

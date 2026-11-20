@@ -2,11 +2,11 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { listChanges, undoChange } from "@/app/actions";
-import { Dialog } from "@/components/dialog";
-import { SimpleSelect, TableFrame, Tone } from "@/components/form";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog } from "@gateway/ui/components/dialog";
+import { SimpleSelect, TableFrame, Tone } from "@gateway/ui/components/form";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { actionWord, canUndo, changedFields, orderText, type Change } from "@/lib/catalog-admin";
 
 const PAGE = 50;

@@ -6,10 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { ClipboardCheck } from "lucide-react";
 import { evalProgress, type RunProgress } from "@/app/(app)/evals-actions";
 import { EmptyState } from "@/components/empty-state";
-import { TableFrame, Tone } from "@/components/form";
-import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableFrame, Tone } from "@gateway/ui/components/form";
+import { PageHeader } from "@gateway/ui/components/page-header";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { isFinal, progressPct, STATUS_LABEL, usdText, type RunStatus } from "@/lib/eval-report";
 
 export type RunRow = {

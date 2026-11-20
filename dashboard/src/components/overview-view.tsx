@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@gateway/ui/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { PageHeader } from "@/components/page-header";
+import { PageHeader } from "@gateway/ui/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { can, ROLE_BLURB, ROLE_LABEL, type Role } from "@/lib/roles";
 

@@ -3,13 +3,13 @@
 import { useState, useTransition } from "react";
 import { FolderKanban } from "lucide-react";
 import { createProject, switchProject } from "@/app/(app)/actions";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { PageHeader } from "@/components/page-header";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { PageHeader } from "@gateway/ui/components/page-header";
 import { EmptyState } from "@/components/empty-state";
-import { SimpleSelect, TableFrame, TextInput, Tone } from "@/components/form";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SimpleSelect, TableFrame, TextInput, Tone } from "@gateway/ui/components/form";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 
 type Project = { id: string; name: string; environment: string; created_at: string };
 

@@ -1,4 +1,4 @@
-import { Card, CardDescription, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Card, CardDescription, CardHeader, CardTitle, CardContent } from "@gateway/ui/components/ui/card";
 
 export function ComingSoon({ title, when, children }: { title: string; when: string; children?: React.ReactNode }) {
   return (

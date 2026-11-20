@@ -5,14 +5,14 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { FileText } from "lucide-react";
 import { createPrompt } from "@/app/(app)/prompts-actions";
-import { Dialog } from "@/components/dialog";
+import { Dialog } from "@gateway/ui/components/dialog";
 import { EmptyState } from "@/components/empty-state";
-import { TableFrame, TextInput, Tone } from "@/components/form";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { PageHeader } from "@/components/page-header";
+import { TableFrame, TextInput, Tone } from "@gateway/ui/components/form";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { PageHeader } from "@gateway/ui/components/page-header";
 import { emptyVersion, PromptEditor } from "@/components/prompt-editor";
-import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 
 export type PromptListRow = { id: string; slug: string; description: string | null; updated_at: string; latest: number; labels: Record<string, number> };
 

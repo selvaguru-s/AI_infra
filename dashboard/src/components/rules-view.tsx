@@ -6,15 +6,15 @@ import { RoutingDetail } from "@/components/routing-detail";
 import { parseRouting } from "@/lib/routing-math";
 import { deleteModelRule, explainModel, saveModelRule, toggleModelRule, type Explanation, type ModelRuleInput } from "@/app/(app)/selection-actions";
 import type { AgentRow, KeyOption } from "@/components/agents-view";
-import { Dialog } from "@/components/dialog";
+import { Dialog } from "@gateway/ui/components/dialog";
 import { EmptyState } from "@/components/empty-state";
-import { SimpleSelect, SwitchField, TextAreaInput, TableFrame, TextInput, Tone } from "@/components/form";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SimpleSelect, SwitchField, TextAreaInput, TableFrame, TextInput, Tone } from "@gateway/ui/components/form";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { PageHeader } from "@gateway/ui/components/page-header";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
+import { Switch } from "@gateway/ui/components/ui/switch";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 
 export type ModelRuleRow = {
   id: string; scope: "org" | "project" | "agent" | "key"; scope_id: string | null; pattern: string; action: "model" | "default" | "auto";

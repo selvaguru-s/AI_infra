@@ -2,14 +2,14 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { saveModel, setModelEnabled } from "@/app/actions";
-import { Dialog } from "@/components/dialog";
-import { SimpleSelect, SwitchField, TableFrame, TextAreaInput, TextInput, Tone } from "@/components/form";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog } from "@gateway/ui/components/dialog";
+import { SimpleSelect, SwitchField, TableFrame, TextAreaInput, TextInput, Tone } from "@gateway/ui/components/form";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Checkbox } from "@gateway/ui/components/ui/checkbox";
+import { Label } from "@gateway/ui/components/ui/label";
+import { Switch } from "@gateway/ui/components/ui/switch";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { CAPABILITIES, MODALITIES, capabilityList, emptyModelForm, modelToForm, type AdminModel, type AdminRoute, type ModelForm } from "@/lib/catalog-admin";
 
 const CAP_WORD: Record<string, string> = { chat: "Chat", streaming: "Streaming", tools: "Tools", vision: "Vision", json: "JSON", reasoning: "Reasoning", embeddings: "Embeddings" };

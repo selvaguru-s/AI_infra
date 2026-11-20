@@ -3,16 +3,16 @@
 import { useState, useTransition } from "react";
 import { Bot } from "lucide-react";
 import { deleteAgent, saveAgent, type AgentInput } from "@/app/(app)/selection-actions";
-import { Dialog } from "@/components/dialog";
+import { Dialog } from "@gateway/ui/components/dialog";
 import { EmptyState } from "@/components/empty-state";
-import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@/components/form";
+import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@gateway/ui/components/form";
 import { MultiPick } from "@/components/multi-pick";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { PageHeader } from "@gateway/ui/components/page-header";
+import { Button } from "@gateway/ui/components/ui/button";
 import { CHECKS, cascadeFromJson, describeCascade, emptyCascade, type CascadeForm } from "@/lib/agent-cascade";
 import { describeLimits, emptyLimits, limitsFromJson, type Limits } from "@/lib/agent-limits";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 
 export type AgentRow = {
   id: string; name: string; description: string | null; project_id: string | null; mode: "default" | "specific" | "auto";

@@ -2,12 +2,12 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { saveAlias } from "@/app/actions";
-import { Dialog } from "@/components/dialog";
-import { SimpleSelect, TableFrame, TextInput } from "@/components/form";
-import { FlashAlert, type Flash } from "@/components/notice";
-import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog } from "@gateway/ui/components/dialog";
+import { SimpleSelect, TableFrame, TextInput } from "@gateway/ui/components/form";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Switch } from "@gateway/ui/components/ui/switch";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import type { AdminModel } from "@/lib/catalog-admin";
 
 type Alias = { alias: string; model: string; enabled: boolean };

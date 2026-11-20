@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { LayoutGrid, Rows3, Search } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@gateway/ui/components/ui/badge";
+import { Input } from "@gateway/ui/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@gateway/ui/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { EmptyState } from "@/components/empty-state";
 import { OffersTable } from "@/components/models/offers-table";
-import { TableFrame } from "@/components/form";
+import { TableFrame } from "@gateway/ui/components/form";
 import type { CatalogModel } from "@/lib/catalog";
 import { OFFER_SORTS, PAGE_SIZE, filterOffers, offerStats, offersOf, paginate, sortOffers, type OfferSort } from "@/lib/models-list";
 

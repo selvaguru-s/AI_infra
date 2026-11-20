@@ -566,3 +566,8 @@
 
 ## Operator admin app, session E2: the customer dashboard no longer contains operator code (2026-11-19)
 - Removed from `dashboard/`: `/admin/billing` and `/admin/catalog`, their components and libs, the 15 operator server actions, the "Platform pricing" / "Catalog" buttons and the `is_platform_admin` call on the Billing page, 3 Playwright specs and the 28 operator unit tests (they live in `admin/`). Two shared pieces stayed customer-side: the `Provider` type (in `lib/providers.ts`, used by the provider-keys page) and `ProviderBadge` (now `components/provider-badge.tsx`, used by the public Models list). The old URLs are plain 404s even for an operator signed in to the customer app (checked in `billing.spec.ts`). Docs now say the platform operator uses the separate operator app. The customer app keeps `/admin/v1/*` only as gateway API paths (BYOK, feedback, checkout, playground, explain-model), which are customer features.
+
+## 2026-11-20: shared UI package and repo split plan
+- Split into 4 repos later (frontend, backend, platform, workspace), history kept, GitHub; plan in `docs/plans/restructure.md`. Docker comes after the split, not now.
+- Shared shadcn files, `cn` helper and the theme live in `packages/ui` (`@gateway/ui`, source TypeScript, `transpilePackages`), as an npm workspace so the apps and the package share one `node_modules`. Per-app lockfiles are replaced by one root `package-lock.json` (regenerated; versions are pinned exactly).
+- Known stale test left alone: `dashboard/e2e/trace.spec.ts` CSV header check expects the old column list (the export now adds use_case, difficulty, language).

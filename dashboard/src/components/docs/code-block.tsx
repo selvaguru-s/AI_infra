@@ -2,8 +2,8 @@
 
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gateway/ui/components/ui/tabs";
 
 /** A code sample with a Copy button. The block is focusable so keyboard users can scroll long lines. */
 export function CodeBlock({ code, lang, title }: { code: string; lang?: string; title?: string }) {

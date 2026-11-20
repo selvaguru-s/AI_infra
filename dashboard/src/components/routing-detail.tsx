@@ -1,5 +1,5 @@
-import { Tone } from "@/components/form";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tone } from "@gateway/ui/components/form";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { explainWinner, type RoutingDecision } from "@/lib/routing-math";
 import { useCaseLabel } from "@/lib/usecase";
 

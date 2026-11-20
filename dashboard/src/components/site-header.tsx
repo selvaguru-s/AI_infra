@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Button } from "@gateway/ui/components/ui/button";
 import { ThemeSwitch } from "@/components/theme-switch";
 
 /** Top navigation for the public pages (models catalog, status), like a product website. */

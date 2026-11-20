@@ -3,10 +3,10 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CircleAlert, MailCheck } from "lucide-react";
-import { TextInput } from "@/components/form";
-import { Alert, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { TextInput } from "@gateway/ui/components/form";
+import { Alert, AlertTitle } from "@gateway/ui/components/ui/alert";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { createClient } from "@/lib/supabase/client";
 
 function LoginForm() {

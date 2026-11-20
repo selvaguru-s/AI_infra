@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@gateway/ui/components/ui/button";
 
 /** Copies `text`; the icon turns into a check for a moment so the person sees it worked. */
 export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {

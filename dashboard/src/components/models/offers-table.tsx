@@ -4,10 +4,10 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ProviderBadge } from "@/components/provider-badge";
 import { CopyName } from "@/components/models/copy-name";
-import { TableFrame } from "@/components/form";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableFrame } from "@gateway/ui/components/form";
+import { Badge } from "@gateway/ui/components/ui/badge";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { pageNumbers, pinName, type Offer } from "@/lib/models-list";
 
 // (kept in sync with lib/catalog.ts; duplicated because that module is server-only)
