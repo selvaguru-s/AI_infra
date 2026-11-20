@@ -103,7 +103,7 @@ for i in (1, 2):  # twice: it must be repeatable
     if r.returncode != 0:
         print((r.stdout + r.stderr)[-600:])
 # a backfill re-inserts rows the live worker already delivered: the raw table collapses them at merge time, the rollups must be rebuilt
-r = subprocess.run([os.path.join(ROOT, "scripts/ch-rebuild-rollups.sh")], capture_output=True, text=True, timeout=600, cwd=ROOT)
+r = subprocess.run([os.path.join(os.environ.get("SCRIPTS_DIR", os.path.join(ROOT, "scripts")), "ch-rebuild-rollups.sh")], capture_output=True, text=True, timeout=600, cwd=ROOT)
 check(r.returncode == 0 and "rebuilt requests_hourly" in r.stdout, "rollups rebuilt from the deduplicated raw table after the backfill")
 q("OPTIMIZE TABLE gateway.requests FINAL")
 have = int(q(f"SELECT uniqExact(request_id) FROM gateway.requests WHERE {mine}"))
@@ -117,5 +117,5 @@ check(sums[4].endswith(".123"), f"the millisecond timestamp survives the copy ({
 # ---- clean up: the Postgres rows (they would be copied by every later backfill) and the ClickHouse rows, then rebuild the rollups without them ----
 supa.service("DELETE", f"/rest/v1/requests?request_id=like.req_{TAG}_*")
 q(f"ALTER TABLE gateway.requests DELETE WHERE {mine} SETTINGS mutations_sync = 2")
-subprocess.run([os.path.join(ROOT, "scripts/ch-rebuild-rollups.sh")], capture_output=True, text=True, timeout=600, cwd=ROOT)
+subprocess.run([os.path.join(os.environ.get("SCRIPTS_DIR", os.path.join(ROOT, "scripts")), "ch-rebuild-rollups.sh")], capture_output=True, text=True, timeout=600, cwd=ROOT)
 sys.exit(1 if fails else 0)

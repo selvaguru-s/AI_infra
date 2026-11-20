@@ -6,8 +6,7 @@
 #   scripts/operator.sh list             shows the operators
 #   scripts/operator.sh remove <email>   takes the operator role away (the sign-in user stays)
 set -euo pipefail
-cd "$(dirname "$0")/.."
-[ -f .env ] && { set -a; . ./.env; set +a; }
+. "$(dirname "$0")/paths.sh"
 : "${SUPABASE_DB_URL:?}"
 cmd="${1:-}"
 email="${2:-}"

@@ -21,7 +21,7 @@ except Exception:
 key = os.environ.get("GATEWAY_KEY")
 if not key:
     import subprocess
-    key = subprocess.check_output(["scripts/dev-key.sh"], text=True).strip()
+    key = subprocess.check_output([os.path.join(os.environ.get("SCRIPTS_DIR", "scripts"), "dev-key.sh")], text=True).strip()
 O = openai.OpenAI(base_url=GW + "/v1", api_key=key, max_retries=0)
 TRACE = os.urandom(16).hex()
 PARENT = os.urandom(8).hex()

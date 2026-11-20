@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Fills the demo org with example data (see scripts/seed-demo.py). Needs the dev stack's ClickHouse (scripts/dev-up.sh).
 set -euo pipefail
-cd "$(dirname "$0")/.."
-[ -f .env ] && { set -a; . ./.env; set +a; }
-exec tests/e2e/.venv/bin/python scripts/seed-demo.py "$@"
+. "$(dirname "$0")/paths.sh"
+exec "$E2E_DIR/.venv/bin/python" "$SCRIPTS_DIR/seed-demo.py" "$@"

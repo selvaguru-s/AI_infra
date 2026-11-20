@@ -3,8 +3,7 @@
 # This writes real rows (dev@gateway.local, org, project "dev", api key). Use a dev/test project.
 #   export KEY=$(scripts/dev-key.sh)
 set -euo pipefail
-cd "$(dirname "$0")/.."
-[ -f .env ] && { set -a; . ./.env; set +a; }
+. "$(dirname "$0")/paths.sh"
 : "${SUPABASE_DB_URL:?}"
 psql "$SUPABASE_DB_URL" -At -q -v ON_ERROR_STOP=1 <<'SQL'
 begin;

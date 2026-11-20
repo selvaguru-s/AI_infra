@@ -3,13 +3,12 @@
 #        scripts/test-rls.sh --selftest deliberately break RLS; the suite MUST fail each time
 # Every SQL runs in a transaction that is rolled back (nothing persists), but it does hit SUPABASE_DB_URL.
 set -uo pipefail
-cd "$(dirname "$0")/.."
-[ -f .env ] && { set -a; . ./.env; set +a; }
+. "$(dirname "$0")/paths.sh"
 : "${SUPABASE_DB_URL:?SUPABASE_DB_URL not set}"
 
 generic() { # $1 = optional mutation SQL
-  { echo '\set ON_ERROR_STOP on'; cat supabase/tests/generic/00_setup.sql supabase/tests/fixtures/*.sql
-    echo "$1"; cat supabase/tests/generic/90_checks.sql; echo 'rollback;'; } | psql "$SUPABASE_DB_URL" -q 2>&1
+  { echo '\set ON_ERROR_STOP on'; cat "$SUPABASE_DIR"/tests/generic/00_setup.sql "$SUPABASE_DIR"/tests/fixtures/*.sql
+    echo "$1"; cat "$SUPABASE_DIR"/tests/generic/90_checks.sql; echo 'rollback;'; } | psql "$SUPABASE_DB_URL" -q 2>&1
 }
 
 if [ "${1:-}" = "--selftest" ]; then
@@ -31,7 +30,7 @@ MUT
 fi
 
 fail=0
-for f in supabase/tests/*.sql; do   # module tests: each runs in a rolled-back transaction
+for f in "$SUPABASE_DIR"/tests/*.sql; do   # module tests: each runs in a rolled-back transaction
   out=$(psql "$SUPABASE_DB_URL" -q -f "$f" 2>&1) || fail=1
   echo "$f: $(grep -E 'FAIL|ERROR|PASSED' <<<"$out" | tr '\n' ' ')"
 done

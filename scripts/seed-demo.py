@@ -15,7 +15,7 @@ It does NOT start suggestionworker (that writes for every project) and does NOT 
 """
 import hashlib, json, os, random, subprocess, sys, time, urllib.parse, urllib.request
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tests", "e2e"))
+sys.path.insert(0, os.environ.get("E2E_DIR") or os.path.join(os.path.dirname(__file__), "..", "tests", "e2e"))
 import supa  # noqa: E402  (reads SUPABASE_URL / keys from the environment)
 
 CH = os.environ.get("CLICKHOUSE_URL", "http://localhost:8123")
