@@ -9,7 +9,7 @@ const now = Date.now();
 const hex = (n: number) => n.toString(16).padStart(24, "0");
 const SEEDS = [
   { id: `req_${hex(0xfeed01)}`, ts: new Date(now - 10 * 60_000), model: "gpt-5-mini", status: 200 },
-  { id: `req_${hex(0xfeed02)}`, ts: new Date(now - 20 * 60_000), model: "claude-haiku-5-5", status: 200 },
+  { id: `req_${hex(0xfeed02)}`, ts: new Date(now - 20 * 60_000), model: "gpt-4.1-mini", status: 200 },
   { id: `req_${hex(0xfeed03)}`, ts: new Date(now - 30 * 60_000), model: "gpt-5-mini", status: 500 },
 ];
 const fmt = (d: Date) => d.toISOString().replace("T", " ").replace("Z", "");
@@ -126,7 +126,7 @@ test.describe.serial("feedback in Logs and Usage", () => {
     await page.goto("/usage?range=7d");
     await expect(page.getByRole("heading", { name: "Feedback by model" })).toBeVisible();
     const db = (await rows(`feedback?org_id=eq.${orgId}&select=model,rating`)) as { model: string; rating: number }[];
-    for (const model of ["gpt-5-mini", "claude-haiku-5-5"]) {
+    for (const model of ["gpt-5-mini", "gpt-4.1-mini"]) {
       const mine = db.filter((r) => r.model === model);
       const row = page.locator(`[data-testid="feedback-row"][data-model="${model}"]`);
       await expect(row).toHaveAttribute("data-ratings", String(mine.length));
@@ -134,6 +134,6 @@ test.describe.serial("feedback in Logs and Usage", () => {
       await expect(row).toHaveAttribute("data-downs", String(mine.filter((r) => r.rating === -1).length));
     }
     await expect(page.locator('[data-testid="feedback-row"][data-model="gpt-5-mini"]')).toContainText("0%");
-    await expect(page.locator('[data-testid="feedback-row"][data-model="claude-haiku-5-5"]')).toContainText("100%");
+    await expect(page.locator('[data-testid="feedback-row"][data-model="gpt-4.1-mini"]')).toContainText("100%");
   });
 });

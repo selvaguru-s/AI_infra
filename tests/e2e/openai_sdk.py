@@ -44,13 +44,13 @@ try:
 except openai.AuthenticationError:
     check(True, "bad key -> AuthenticationError")
 
-# 5. provider failures through the gateway (mockllm directives). gpt-5-mini has TWO routes here (openai, then
-#    azure-openai, both pointed at the mock), so a provider 500 or a rejected provider key fails over, fails again,
-#    and ends as 503 all_providers_failed; caller-side errors (400) and 429 keep their own mapping.
+# 5. provider failures through the gateway (mockllm directives). gpt-5-mini has ONE route now (azure-openai), so there is nothing to fail over to:
+#    a provider 500 or a rejected provider key keeps the single-route mapping (502, never the caller's 401); caller-side errors (400) and 429 keep their own.
+#    With two Azure resources (module A1) a 500 fails over, fails again and ends as 503 all_providers_failed: A1 restores that check.
 for directive, exc, label, status in [("[[mock:400]]", openai.BadRequestError, "400 -> BadRequestError (message passed through)", 400),
                               ("[[mock:429]]", openai.RateLimitError, "429 on every route -> RateLimitError", 429),
-                              ("[[mock:500]]", openai.APIStatusError, "500 on every route -> 503 all_providers_failed", 503),
-                              ("[[mock:401]]", openai.APIStatusError, "provider-key failure on every route -> 503, never the caller's 401", 503)]:
+                              ("[[mock:500]]", openai.APIStatusError, "500 on the only route -> 502 provider error", 502),
+                              ("[[mock:401]]", openai.APIStatusError, "provider-key failure on the only route -> 502, never the caller's 401", 502)]:
     try:
         client.chat.completions.create(**msg(directive))
         check(False, label)
@@ -59,7 +59,7 @@ for directive, exc, label, status in [("[[mock:400]]", openai.BadRequestError, "
 
 # 6. capability checks
 try:
-    client.chat.completions.create(model="deepseek-chat", messages=[{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "http://x/y.png"}}]}])
+    client.chat.completions.create(model="deepseek-v3.2", messages=[{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "http://x/y.png"}}]}])
     check(False, "vision on a text-only model should raise")
 except openai.BadRequestError as e:
     check(e.code == "unsupported_feature", "image to a text-only model -> BadRequestError(unsupported_feature)")

@@ -33,7 +33,8 @@ test.afterAll(async () => {
   await setLists({}); // the dev mock goes back to empty lists
 });
 
-test("a platform admin checks the catalog: broken routes, dated names, unknown models; accessible; fits a phone", async ({ page }) => {
+// PARKED (Azure-only plan, Z0): needs model lists from OpenAI, Anthropic, Google and Bedrock. Module Z4 removes the catalog check; R1 re-adds an Azure deployments check.
+test.fixme("a platform admin checks the catalog: broken routes, dated names, unknown models; accessible; fits a phone", async ({ page }) => {
   test.setTimeout(180_000);
   // our real catalog, then what the providers "offer": everything except Claude Haiku on Anthropic, a dated name for one OpenAI id, plus one unknown OpenAI model
   const routes = (await rows("model_routes?enabled=eq.true&select=provider,provider_model_id,models!inner(public_name,owner_org_id,enabled)&models.owner_org_id=is.null&models.enabled=eq.true&limit=2000")) as { provider: string; provider_model_id: string }[];
@@ -79,7 +80,8 @@ test("a platform admin checks the catalog: broken routes, dated names, unknown m
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("when every provider offers every id we use, the check says nothing is broken", async ({ page }) => {
+// PARKED (Azure-only plan, Z0): needs model lists from OpenAI, Anthropic, Google and Bedrock. Module Z4 removes the catalog check; R1 re-adds an Azure deployments check.
+test.fixme("when every provider offers every id we use, the check says nothing is broken", async ({ page }) => {
   // every provider offers everything we have: nothing is broken
   const routes = (await rows("model_routes?enabled=eq.true&select=provider,provider_model_id,models!inner(owner_org_id,enabled)&models.owner_org_id=is.null&models.enabled=eq.true&limit=2000")) as { provider: string; provider_model_id: string }[];
   const all = (p: string) => [...new Set(routes.filter((r) => r.provider === p).map((r) => r.provider_model_id))];

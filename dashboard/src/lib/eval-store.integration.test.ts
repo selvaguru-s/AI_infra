@@ -48,7 +48,7 @@ describe.skipIf(!ON)("evaluation runs: estimate and creation", () => {
   });
 
   it("reads the tenant's prices (with markup) for chat models and refuses unknown ones", async () => {
-    const ok = await loadPrices(sb, orgId, ["gpt-5-mini", "claude-haiku-5-5"]);
+    const ok = await loadPrices(sb, orgId, ["gpt-5-mini", "gpt-4.1-mini"]);
     expect(ok.ok).toBe(true);
     if (ok.ok) for (const p of ok.prices) { expect(p.inputPrice).toBeGreaterThan(0); expect(p.outputPrice).toBeGreaterThan(0); }
     const bad = await loadPrices(sb, orgId, ["gpt-5-mini", "no-such-model"]);
@@ -60,7 +60,7 @@ describe.skipIf(!ON)("evaluation runs: estimate and creation", () => {
   it("estimates a run: more candidates cost more, the judge is included", async () => {
     const setup = { datasetId, candidates: ["gpt-5-mini"], judgeModel: "gpt-5-mini", rubricKind: "correctness", compareOriginal: true };
     const one = await estimateRun(sb, orgId, setup);
-    const two = await estimateRun(sb, orgId, { ...setup, candidates: ["gpt-5-mini", "claude-haiku-5-5"] });
+    const two = await estimateRun(sb, orgId, { ...setup, candidates: ["gpt-5-mini", "gpt-4.1-mini"] });
     expect(one.ok && two.ok).toBe(true);
     if (!one.ok || !two.ok) return;
     expect(one.estimate.items).toBe(20);
@@ -82,11 +82,11 @@ describe.skipIf(!ON)("evaluation runs: estimate and creation", () => {
   it("creates a queued run, freezes the dataset, stores the estimate and a cost cap", async () => {
     const before = await sb.from("datasets").select("frozen").eq("id", datasetId).single();
     expect(before.data!.frozen).toBe(false);
-    const r = await createRun(sb, { orgId, projectId, name: "first", setup: { datasetId, candidates: ["gpt-5-mini", "claude-haiku-5-5"], judgeModel: "gpt-5-mini", rubricKind: "custom", rubricText: "Judge whether the answer is polite and complete.", compareOriginal: true } });
+    const r = await createRun(sb, { orgId, projectId, name: "first", setup: { datasetId, candidates: ["gpt-5-mini", "gpt-4.1-mini"], judgeModel: "gpt-5-mini", rubricKind: "custom", rubricText: "Judge whether the answer is polite and complete.", compareOriginal: true } });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const { data: run } = await sb.from("eval_runs").select("status, progress_total, progress_done, max_cost_usd, estimate, rubric_kind, rubric_text, candidates").eq("id", r.runId).single();
-    expect(run).toMatchObject({ status: "queued", progress_total: 40, progress_done: 0, rubric_kind: "custom", candidates: ["gpt-5-mini", "claude-haiku-5-5"] });
+    expect(run).toMatchObject({ status: "queued", progress_total: 40, progress_done: 0, rubric_kind: "custom", candidates: ["gpt-5-mini", "gpt-4.1-mini"] });
     expect(Number(run!.max_cost_usd)).toBeCloseTo(Math.round(r.estimate.highUsd * 1.5 * 10000) / 10000, 4);
     expect((run!.estimate as { totalUsd: number }).totalUsd).toBeCloseTo(r.estimate.totalUsd, 10);
     const after = await sb.from("datasets").select("frozen, frozen_at").eq("id", datasetId).single();

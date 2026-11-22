@@ -33,8 +33,8 @@ def post(path, body):
     return rows[0]
 
 
-bot = post("model_profiles", {"org_id": org, "name": "support-bot", "mode": "specific", "fixed_model": "claude-haiku-5-5", "locked": True})
-writer = post("model_profiles", {"org_id": org, "name": "writer", "mode": "specific", "fixed_model": "claude-sonnet-5-5"})
+bot = post("model_profiles", {"org_id": org, "name": "support-bot", "mode": "specific", "fixed_model": "gpt-4.1-mini", "locked": True})
+writer = post("model_profiles", {"org_id": org, "name": "writer", "mode": "specific", "fixed_model": "gpt-4.1"})
 post("model_rules", {"org_id": org, "scope": "project", "scope_id": proj, "pattern": "gpt-4o*", "action": "model", "target": "gpt-5-mini"})
 
 bot_secret, bot_kid = supa.new_key(jwt, org, proj, "selection-bot")
@@ -56,29 +56,29 @@ def chat(secret, model, agent=None):
 
 # spec example 1: a locked agent on the key replaces the model in the code
 st, h, _ = chat(bot_secret, "gpt-4o")
-check(st == 200 and h["x-model-used"] == "claude-haiku-5-5" and h["x-agent"] == "support-bot" and h["x-selection-reason"] == "agent support-bot is locked",
-      f"spec example 1: locked agent -> claude-haiku-5-5 [{st} {h.get('x-model-used')} / {h.get('x-selection-reason')}]")
+check(st == 200 and h["x-model-used"] == "gpt-4.1-mini" and h["x-agent"] == "support-bot" and h["x-selection-reason"] == "agent support-bot is locked",
+      f"spec example 1: locked agent -> gpt-4.1-mini [{st} {h.get('x-model-used')} / {h.get('x-selection-reason')}]")
 # spec example 3: "default" -> the project default
 st, h, _ = chat(plain_secret, "default")
 check(st == 200 and h["x-model-used"] == "gpt-5" and h["x-selection-mode"] == "default" and h["x-selection-reason"] == "project default",
       f"spec example 3: default -> project default gpt-5 [{st} {h.get('x-model-used')}]")
 # spec example 6: a model the key may not use is a 403, never swapped
-st, h, body = chat(narrow_secret, "claude-sonnet-5-5")
+st, h, body = chat(narrow_secret, "gpt-4.1")
 check(st == 403 and body.get("code") == "model_not_allowed", f"spec example 6: not allowed -> 403 [{st}]")
 # rules, X-Agent, @name
 st, h, _ = chat(plain_secret, "gpt-4o-2024-08-06")
 check(st == 200 and h["x-model-used"] == "gpt-5-mini" and h["x-selection-reason"].startswith("rule "), f"project rule gpt-4o* -> gpt-5-mini [{st} {h.get('x-model-used')}]")
 st, h, _ = chat(plain_secret, "default", agent="writer")
-check(st == 200 and h["x-model-used"] == "claude-sonnet-5-5" and h["x-agent"] == "writer", f"X-Agent: writer, default -> the agent's model [{st} {h.get('x-model-used')}]")
+check(st == 200 and h["x-model-used"] == "gpt-4.1" and h["x-agent"] == "writer", f"X-Agent: writer, default -> the agent's model [{st} {h.get('x-model-used')}]")
 st, h, _ = chat(plain_secret, "gpt-5-mini", agent="writer")
 check(st == 200 and h["x-model-used"] == "gpt-5-mini", "an unlocked agent does not override an explicit model")
 st, h, _ = chat(plain_secret, "@support-bot")
-check(st == 200 and h["x-model-used"] == "claude-haiku-5-5" and h["x-agent"] == "support-bot", f"model \"@support-bot\" [{st} {h.get('x-model-used')}]")
+check(st == 200 and h["x-model-used"] == "gpt-4.1-mini" and h["x-agent"] == "support-bot", f"model \"@support-bot\" [{st} {h.get('x-model-used')}]")
 # errors
 st, _, body = chat(plain_secret, "gpt-5-mini", agent="nobody")
 check(st == 400 and body.get("code") == "agent_not_found", f"unknown X-Agent -> 400 agent_not_found [{st}]")
-st, h, _ = chat(plain_secret, "auto")
-check(st == 200 and h["x-selection-mode"] == "auto", f"auto -> the auto router answers (details in auto_e2e.py) [{st} {h.get('x-selection-mode')}]")
+st, h, body = chat(plain_secret, "auto")
+check(st == 200 and h["x-selection-mode"] == "auto", f"auto -> the auto router answers (details in auto_e2e.py) [{st} {h.get('x-selection-mode')}] {body if st != 200 else ''}")
 st, _, body = chat(plain_secret, "gpt-9000")
 check(st == 404 and body.get("code") == "model_not_found", "unknown model -> 404")
 
@@ -113,7 +113,7 @@ try:
             time.sleep(0.5)
 finally:
     w.terminate(); w.wait()
-check(row == {"agent": "support-bot", "selection_mode": "specific", "selection_reason": "agent support-bot is locked", "model": "claude-haiku-5-5", "model_requested": "gpt-4o"},
+check(row == {"agent": "support-bot", "selection_mode": "specific", "selection_reason": "agent support-bot is locked", "model": "gpt-4.1-mini", "model_requested": "gpt-4o"},
       f"the request log records agent, mode and reason: {row}")
 print("selection e2e:", "FAILED" if fails else "all passed")
 sys.exit(1 if fails else 0)

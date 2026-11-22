@@ -156,7 +156,7 @@ def add(t, model, use, pt, ct, *, agent="", status=200, attempts=1, max_tokens=0
     i += 1
     r = rid(i)
     rows.append({"request_id": r, "created_at": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(t)) + ".%03d" % random.randint(0, 999), "org_id": ORG, "project_id": PROJ, "key_id": KEY, "key_prefix": "gw_live_demo",
-                 "api": "chat", "model_requested": "gpt-5" if agent == "support-bot" or model == "gpt-5" else model, "model": model, "provider": "azure-openai" if model.startswith("gpt-5") else "openai", "credential_source": "platform",
+                 "api": "chat", "model_requested": "gpt-5" if agent == "support-bot" or model == "gpt-5" else model, "model": model, "provider": "azure-openai", "credential_source": "platform",
                  "status": status, "error_code": "" if status == 200 else "upstream_error", "outcome": "ok" if status == 200 else "error", "cache": cache, "prompt_tokens": pt, "completion_tokens": ct,
                  "cost_usd": f"{cost(model, pt, ct):.8f}", "billed_usd": f"{cost(model, pt, ct) * 1.05:.8f}", "latency_ms": int(LAT[model] * random.uniform(0.6, 1.5)), "attempts": attempts, "tags": {"demo": "seed"},
                  "source": "app", "agent": agent, "use_case": use, "difficulty": random.randint(1, 3), "language": "en", "max_tokens_requested": max_tokens, "prompt_hash": phash, "prompt_id": prompt_id, "prompt_version": pver})

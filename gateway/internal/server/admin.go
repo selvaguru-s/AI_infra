@@ -16,7 +16,6 @@ import (
 
 	"github.com/selva/ai-gateway/gateway/internal/gwctx"
 	"github.com/selva/ai-gateway/gateway/internal/providers"
-	bedrockprov "github.com/selva/ai-gateway/gateway/internal/providers/bedrock"
 )
 
 // AdminConfig enables the management API (/admin/v1/...). It is NOT part of the data plane: it is
@@ -142,7 +141,6 @@ type credentialRequest struct {
 	Label    string `json:"label"`
 	APIKey   string `json:"api_key"`
 	BaseURL  string `json:"base_url"`
-	Region   string `json:"region"` // Bedrock only (AWS region name); the endpoint is built from it, never taken from the caller
 }
 
 // POST /admin/v1/provider-credentials: save a tenant's own provider key (BYOK).
@@ -178,15 +176,6 @@ func (d Deps) createCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	org := strings.ToLower(in.OrgID)
-	in.Region = strings.ToLower(strings.TrimSpace(in.Region))
-	switch {
-	case in.Provider == "bedrock" && !bedrockprov.ValidRegion(in.Region):
-		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "invalid_region", "region must be an AWS region name like us-east-1.")
-		return
-	case in.Provider != "bedrock" && in.Region != "":
-		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "invalid_region", "region is only supported for bedrock.")
-		return
-	}
 	// the endpoint is checked up front (pure validation, SSRF guard): rejecting it needs no backend call
 	baseURL, err := validBaseURL(in.Provider, strings.TrimSpace(in.BaseURL))
 	if err != nil {
@@ -221,7 +210,7 @@ func (d Deps) createCredential(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 2. the key itself, checked with the provider (the endpoint was already vetted above)
-	cred := providers.Credential{APIKey: in.APIKey, BaseURL: baseURL, Region: in.Region}
+	cred := providers.Credential{APIKey: in.APIKey, BaseURL: baseURL}
 	if baseURL == "" && a.Endpoint != nil {
 		cred.BaseURL = a.Endpoint(in.Provider)
 	}
@@ -240,7 +229,7 @@ func (d Deps) createCredential(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 4. store it (under the USER's identity: the database re-checks the role and writes to Vault)
-	payload := map[string]any{"p_org": org, "p_provider": in.Provider, "p_label": nilIfEmpty(in.Label), "p_secret": in.APIKey, "p_base_url": nilIfEmpty(baseURL), "p_region": nilIfEmpty(in.Region)}
+	payload := map[string]any{"p_org": org, "p_provider": in.Provider, "p_label": nilIfEmpty(in.Label), "p_secret": in.APIKey, "p_base_url": nilIfEmpty(baseURL)}
 	status, raw, err = a.rpc(ctx, "create_provider_credential", jwt, payload)
 	if err != nil || status != http.StatusOK {
 		code := dbErrorCode(raw)
@@ -260,7 +249,6 @@ func (d Deps) createCredential(w http.ResponseWriter, r *http.Request) {
 		Provider string  `json:"provider"`
 		KeyHint  string  `json:"key_hint"`
 		BaseURL  *string `json:"base_url"`
-		Region   *string `json:"region"`
 	}
 	if json.Unmarshal(raw, &rows) != nil || len(rows) != 1 {
 		writeErrorCode(w, r, http.StatusBadGateway, kindUpstream, "store_failed", "The key was saved but the response was unreadable.")
@@ -276,7 +264,7 @@ func (d Deps) createCredential(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(map[string]any{"id": rows[0].ID, "provider": rows[0].Provider, "key_hint": rows[0].KeyHint, "base_url": rows[0].BaseURL, "region": rows[0].Region, "validated": validated})
+	_ = json.NewEncoder(w).Encode(map[string]any{"id": rows[0].ID, "provider": rows[0].Provider, "key_hint": rows[0].KeyHint, "base_url": rows[0].BaseURL, "validated": validated})
 }
 
 func nilIfEmpty(s string) any {

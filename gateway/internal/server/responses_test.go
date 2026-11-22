@@ -229,3 +229,23 @@ func TestResponsesStreamErrors(t *testing.T) {
 }
 
 var _ = catalog.Route{}
+
+// A native Responses route must not receive an image or a tool for a model that cannot take them: refused before any provider call.
+func TestResponsesNativeRefusesWhatTheModelCannotDo(t *testing.T) {
+	for name, body := range map[string]string{
+		"image": `{"model":"deepseek-chat","input":[{"role":"user","content":[{"type":"input_text","text":"what?"},{"type":"input_image","image_url":"data:image/png;base64,AAAA"}]}]}`,
+		"tools": `{"model":"deepseek-chat","input":"hi","tools":[{"type":"function","name":"f","parameters":{"type":"object"}}]}`,
+	} {
+		p := &nativeResp{fakeProvider: fakeProvider{name: "openai"}, res: &providers.ResponsesResult{Body: []byte(`{}`)}}
+		rec := postTo(respEnv(io.Discard, p), "/v1/responses", body, nil)
+		if rec.Code != 400 || !strings.Contains(rec.Body.String(), "unsupported_feature") || len(p.calls3) != 0 {
+			t.Errorf("%s: want 400 unsupported_feature and no provider call, got %d %s (calls %d)", name, rec.Code, rec.Body, len(p.calls3))
+		}
+	}
+	// a model that CAN do it still goes native, and a Responses-only feature the chat form cannot express is left to the provider
+	p := &nativeResp{fakeProvider: fakeProvider{name: "openai"}, res: &providers.ResponsesResult{Body: []byte(`{"id":"r"}`)}}
+	rec := postTo(respEnv(io.Discard, p), "/v1/responses", `{"model":"gpt-5-mini","input":"hi","reasoning":{"effort":"low"}}`, nil)
+	if rec.Code != 200 || len(p.calls3) != 1 {
+		t.Errorf("capable model: %d %s", rec.Code, rec.Body)
+	}
+}

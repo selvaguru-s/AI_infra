@@ -66,7 +66,7 @@ test.describe.serial("evaluations", () => {
     await expect(page.getByRole("alert").filter({ hasText: "Choose at least one model" })).toBeVisible();
     await page.getByRole("button", { name: /Models to compare/ }).click();
     await page.getByRole("option", { name: "gpt-5-mini", exact: true }).click();
-    await page.getByRole("option", { name: "claude-haiku-5-5", exact: true }).click();
+    await page.getByRole("option", { name: "gpt-4.1-mini", exact: true }).click();
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Next", exact: true }).click();
 
@@ -90,14 +90,14 @@ test.describe.serial("evaluations", () => {
     await page.getByRole("button", { name: "Next", exact: true }).click();
 
     // confirm
-    await expect(page.getByTestId("confirm-summary")).toContainText("gpt-5-mini, claude-haiku-5-5");
+    await expect(page.getByTestId("confirm-summary")).toContainText("gpt-5-mini, gpt-4.1-mini");
     await expect(page.getByTestId("confirm-summary")).toContainText("will be frozen");
     await page.getByLabel("Name (optional)").fill("UI eval");
     await page.getByRole("button", { name: "Start evaluation" }).click();
     await expect(page).toHaveURL(/\/evals\/[0-9a-f-]{36}$/, { timeout: 30_000 });
     runId = page.url().split("/").pop()!;
     const [run] = (await rows(`eval_runs?id=eq.${runId}&select=name,candidates,rubric_kind,rubric_text,estimate,max_cost_usd,progress_total`)) as { name: string; candidates: string[]; rubric_kind: string; rubric_text: string; estimate: { totalUsd: number }; max_cost_usd: number; progress_total: number }[];
-    expect(run).toMatchObject({ name: "UI eval", candidates: ["gpt-5-mini", "claude-haiku-5-5"], rubric_kind: "custom", rubric_text: "Judge whether the answer is short and polite.", progress_total: 24 });
+    expect(run).toMatchObject({ name: "UI eval", candidates: ["gpt-5-mini", "gpt-4.1-mini"], rubric_kind: "custom", rubric_text: "Judge whether the answer is short and polite.", progress_total: 24 });
     expect(run.estimate.totalUsd).toBeCloseTo(estimateUsd, 10); // what the page showed is what was stored
     expect(Number(run.max_cost_usd)).toBeGreaterThan(estimateUsd);
     const [d] = (await rows(`datasets?id=eq.${datasetId}&select=frozen`)) as { frozen: boolean }[];
@@ -114,7 +114,7 @@ test.describe.serial("evaluations", () => {
     const res = (await rows(`eval_results?run_id=eq.${runId}&select=item_id,model,answer,error,score,verdict,judge_error,cost_usd,judge_cost_usd,latency_ms&limit=1000`)) as Res[];
     expect(res).toHaveLength(24);
     const db = await rpc("eval_report", { p_run: runId });
-    for (const model of ["gpt-5-mini", "claude-haiku-5-5"]) {
+    for (const model of ["gpt-5-mini", "gpt-4.1-mini"]) {
       const mine = res.filter((r) => r.model === model);
       const scored = mine.filter((r) => r.score !== null);
       const row = page.locator(`[data-testid="report-row"][data-model="${model}"]`);
@@ -174,7 +174,7 @@ test.describe.serial("evaluations", () => {
     expect(lines).toHaveLength(25);
     expect(lines[0]).toBe("item_id,question,model,score,verdict,reason,answer,original_answer,expected_answer,error,judge_error,cost_usd,judge_cost_usd,latency_ms,prompt_tokens,completion_tokens,request_id");
     expect(lines.filter((l) => l.includes(",gpt-5-mini,"))).toHaveLength(12);
-    expect(lines.filter((l) => l.includes(",claude-haiku-5-5,"))).toHaveLength(12);
+    expect(lines.filter((l) => l.includes(",gpt-4.1-mini,"))).toHaveLength(12);
     expect(lines[1]).toMatch(/question \d+/);
     expect(lines[1]).toContain("logged answer");
     // another visitor cannot read it

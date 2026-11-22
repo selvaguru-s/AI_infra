@@ -38,7 +38,7 @@ except openai.RateLimitError as e:
     ra = int(e.response.headers["retry-after"])
     check(e.code == "rate_limit_exceeded" and 1 <= ra <= 4 and e.response.headers["x-gateway-limit-type"] == "requests", f"the 21st request: 429 rate_limit_exceeded with Retry-After {ra}s")
 try:
-    A.messages.create(model="claude-haiku-5-5", max_tokens=5, messages=[{"role": "user", "content": "x"}]); check(False, "anthropic limited")
+    A.messages.create(model="gpt-4.1-mini", max_tokens=5, messages=[{"role": "user", "content": "x"}]); check(False, "anthropic limited")
 except anthropic.RateLimitError as e:
     check(e.body["error"]["type"] == "rate_limit_error", "Anthropic SDK gets an Anthropic-shaped rate_limit_error from the same bucket")
 n = len(O.models.list().data)
@@ -66,10 +66,10 @@ check(O.chat.completions.with_raw_response.create(model="gpt-5-mini", max_tokens
       "after the wait the oversized request is admitted (clamped to one full bucket, never refused forever)")
 
 # ---------- model allowlist ----------
-secret, kid, O, A = mk("allowlist", {"allowed_models": ["gpt-5-mini", "claude-*"]})
+secret, kid, O, A = mk("allowlist", {"allowed_models": ["gpt-5-mini", "gpt-4.1*"]})
 check(O.chat.completions.create(**MSG).choices[0].message.content, "allowlisted model works")
-check(O.chat.completions.create(model="claude-haiku-5-5", messages=MSG["messages"]).choices[0].message.content, "wildcard claude-* works")
-check(O.chat.completions.create(model="claude-sonnet-5.5", messages=MSG["messages"]).choices[0].message.content, "an ALIAS of an allowed canonical name works")
+check(O.chat.completions.create(model="gpt-4.1-mini", messages=MSG["messages"]).choices[0].message.content, "wildcard gpt-4.1* works")
+check(O.chat.completions.create(model="gpt-4.1-latest", messages=MSG["messages"]).choices[0].message.content, "an ALIAS of an allowed canonical name works")
 for label, kw in [("other model", dict(model="gpt-5")), ("nonexistent model (the allowlist must not reveal what exists)", dict(model="does-not-exist"))]:
     try:
         O.chat.completions.create(messages=MSG["messages"], **kw); check(False, label)
@@ -84,7 +84,7 @@ try:
 except openai.PermissionDeniedError:
     check(True, "the allowlist applies to embeddings too")
 ids = sorted(m.id for m in O.models.list().data)
-check(ids == ["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5", "gpt-5-mini"], f"GET /v1/models lists only what the key may use: {ids}")
+check(ids == ["gpt-4.1", "gpt-4.1-mini", "gpt-5-mini"], f"GET /v1/models lists only what the key may use: {ids}")
 
 # ---------- IP allowlist ----------
 secret, kid, O, A = mk("ip", {"ip_allowlist": ["10.9.9.9/32"]})

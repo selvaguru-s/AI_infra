@@ -36,7 +36,7 @@ test.describe.serial("models catalog", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Models" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Log in" })).toBeVisible();
     const price = money(1.25 * (1 + (await defaultMarkup()) / 100)); // gpt-5 costs us $1.25 per 1M input tokens
-    await expect(page.locator('[data-offer="openai/gpt-5"]')).toContainText(price); // the default view: one row per provider offer
+    await expect(page.locator('[data-offer="azure-openai/gpt-5"]')).toContainText(price); // the default view: one row per provider offer
     await page.getByRole("radio", { name: "By model" }).click();
     await expect(page.getByRole("row", { name: /GPT-5 gpt-5 · OpenAI/ })).toContainText(price);
     await expect(page.getByText(/provider_model_id|ft:/)).toHaveCount(0);
@@ -45,7 +45,7 @@ test.describe.serial("models catalog", () => {
   test("search, capability filters, sorting and the grid view", async ({ page }) => {
     await page.goto("/models");
     await page.getByRole("radio", { name: "By model" }).click();
-    await page.getByLabel("Search models").fill("gemini");
+    await page.getByLabel("Search models").fill("muse");
     await expect(page.getByText(/^2 models/)).toBeVisible();
     await page.getByLabel("Search models").fill("");
     await page.getByRole("radio", { name: "Embeddings" }).or(page.getByRole("button", { name: "Embeddings" })).first().click();
@@ -59,7 +59,8 @@ test.describe.serial("models catalog", () => {
     await expect(page.getByRole("link", { name: /GPT-5 mini/ })).toBeVisible();
   });
 
-  test("the detail page: stats, providers with failover order, code examples, related models", async ({ page }) => {
+  // PARKED (Azure-only plan, Z0): checks the provider failover order, which needs a model with two providers (OpenAI direct is off). Module A1 adds a second Azure resource; rewrite it then.
+  test.fixme("the detail page: stats, providers with failover order, code examples, related models", async ({ page }) => {
     await page.goto("/models");
     await page.getByRole("link", { name: "GPT-5", exact: true }).first().click();
     await expect(page).toHaveURL(/\/models\/gpt-5$/);
@@ -110,7 +111,8 @@ test.describe.serial("models catalog", () => {
     await expect(page.getByRole("link", { name: "GPT-5", exact: true })).toHaveCount(0);
   });
 
-  test("by provider offer: one row per provider with its own price, filters, sorting, paging, copy", async ({ page, context }) => {
+  // PARKED (Azure-only plan, Z0): needs offers from OpenAI, Anthropic and Bedrock (all switched off). Rewrite for several Azure resources in module A1/C4.
+  test.fixme("by provider offer: one row per provider with its own price, filters, sorting, paging, copy", async ({ page, context }) => {
     test.setTimeout(120_000);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto("/models");

@@ -91,7 +91,7 @@ def ch(sql):
 try:
     # ---- 1. 20 items x 2 models
     ds1 = dataset("eval-main", 20, excluded=2)
-    r1 = run(ds1, ["gpt-5-mini", "claude-haiku-5-5"])
+    r1 = run(ds1, ["gpt-5-mini", "gpt-4.1-mini"])
     st = state(r1)
     check(st["status"] == "queued" and st["progress_total"] == 40, f"a new run is queued with progress_total 40 (20 included items x 2 models, the 2 excluded are not counted): {st['progress_total']}")
     check(svc(f"datasets?id=eq.{ds1}&select=frozen")[0]["frozen"] is True, "creating the run froze the dataset")
@@ -102,7 +102,7 @@ try:
     check(st["status"] == "done" and st["progress_done"] == 40 and st["error"] is None, f"run done, progress 40/40: {st['status']} {st['progress_done']}")
     check(len(res) == 40 and len({(x["item_id"], x["model"]) for x in res}) == 40, "40 results, one per item and model")
     check(all(x["answer"] and x["error"] is None and x["request_id"] and x["latency_ms"] is not None for x in res), "every result has an answer, a request id and a latency")
-    check({x["model"] for x in res} == {"gpt-5-mini", "claude-haiku-5-5"}, "both candidates answered")
+    check({x["model"] for x in res} == {"gpt-5-mini", "gpt-4.1-mini"}, "both candidates answered")
     cost = sum(float(x["cost_usd"]) for x in res)
     check(cost > 0 and abs(cost - float(st["totals"]["cost_usd"])) < 1e-7, f"totals.cost_usd equals the sum of the results (${cost:.6f})")
     check(st["totals"]["prompt_tokens"] == sum(x["prompt_tokens"] for x in res) and st["totals"]["completion_tokens"] > 0, "token totals add up")
@@ -124,7 +124,7 @@ try:
 
     # ---- 2. cancel mid-run keeps partial results
     ds2 = dataset("eval-cancel", 30, slow_ms=400)
-    r2 = run(ds2, ["gpt-5-mini", "claude-haiku-5-5"])
+    r2 = run(ds2, ["gpt-5-mini", "gpt-4.1-mini"])
     w = spawn()
     wait(lambda: state(r2)["progress_done"] >= 6, 60)
     rest("PATCH", f"eval_runs?id=eq.{r2}", {"cancel_requested": True}, prefer=False)
@@ -135,7 +135,7 @@ try:
 
     # ---- 3. a worker that dies mid-run: another one resumes without redoing or duplicating
     ds3 = dataset("eval-crash", 24, slow_ms=300)
-    r3 = run(ds3, ["gpt-5-mini", "claude-haiku-5-5"])
+    r3 = run(ds3, ["gpt-5-mini", "gpt-4.1-mini"])
     w = spawn(stale="3")
     wait(lambda: state(r3)["progress_done"] >= 10, 60)
     w.send_signal(signal.SIGKILL)

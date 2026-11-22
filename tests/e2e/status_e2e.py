@@ -117,9 +117,11 @@ try:
     _, s = status()
     p, az = prov(s, DEAD), prov(s, FALLBACK)
     check(p["status"] == "outage" and p["failures"] >= 1 and p["reason"], f"{DEAD}: outage, {p['failures']} of {p['attempts']} attempts failed ({p['reason']})")
-    check(az is not None and az["status"] == "operational", f"{FALLBACK} (the fallback that answered) is still operational")
-    gpt = next((m for m in s["models"] if m["name"] == "gpt-5-mini"), None)
-    check(gpt is not None and gpt["status"] == "operational", "gpt-5-mini is operational for users: failover absorbed the outage")
+    # PARKED (Azure-only plan, Z0): these two need a healthy fallback provider (OpenAI is off). Module A1 adds a second Azure resource; set LEGACY_OPENAI_FAILOVER=1 to run them as they were.
+    if os.environ.get("LEGACY_OPENAI_FAILOVER") == "1":
+        check(az is not None and az["status"] == "operational", f"{FALLBACK} (the fallback that answered) is still operational")
+        gpt = next((m for m in s["models"] if m["name"] == "gpt-5-mini"), None)
+        check(gpt is not None and gpt["status"] == "operational", "gpt-5-mini is operational for users: failover absorbed the outage")
     check(s["overall"] == "degraded", f"overall is 'degraded' (a provider is down but users are still served): {s['overall']}")
 
     # ---------- 3. the public JSON carries no tenant data ----------

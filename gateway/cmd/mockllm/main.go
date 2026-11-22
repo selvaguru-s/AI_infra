@@ -415,10 +415,6 @@ func main() {
 	mux.HandleFunc("POST /chat/completions", chatHandler)                                 // DeepSeek-style path (no /v1)
 	mux.HandleFunc("POST /openai/v1/chat/completions", chatHandler)                       // Azure OpenAI, v1 API
 	mux.HandleFunc("POST /openai/deployments/{deployment}/chat/completions", chatHandler) // Azure OpenAI, classic API
-	mux.HandleFunc("POST /v1beta/models/", geminiHandler)
-	mux.HandleFunc("POST /model/", bedrockHandler) // Amazon Bedrock Converse
-	mux.HandleFunc("GET /foundation-models", bedrockModelsHandler)
-	mux.HandleFunc("GET /inference-profiles", bedrockProfilesHandler)
 	mux.HandleFunc("POST /_models", setLists)
 	mux.HandleFunc("GET /_stats", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"streams_started": started.Load(), "streams_completed": completed.Load(), "streams_cancelled": cancelled.Load(), "requests": requests.Load(), "embedding_requests": embedRequests.Load(), "models": modelCounts()})
@@ -461,12 +457,6 @@ func modelsHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		anthropicList(w, r)
-	case r.Header.Get("x-goog-api-key") != "": // Gemini: bad key is HTTP 400
-		if strings.Contains(r.Header.Get("x-goog-api-key"), "BADKEY") {
-			gemError(w, 400, "INVALID_ARGUMENT", "API key not valid. Please pass a valid API key.", map[string]any{"reason": "API_KEY_INVALID"})
-			return
-		}
-		googleList(w, r)
 	default: // OpenAI / DeepSeek (Bearer) and Azure (api-key)
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if tok == "" {

@@ -68,6 +68,13 @@ func (d Deps) responses(w http.ResponseWriter, r *http.Request) {
 			writeErrorCode(w, r, e.status, kindBadRequest, e.code, e.msg)
 			return
 		}
+	} else if creq, err := responses.ToChatRequest(req); err == nil {
+		// a native route still must not receive what the MODEL cannot do (images or tools for a text-only model): refuse before any provider call.
+		// A request the chat form cannot express (Responses-only features) is left to the provider.
+		if e := featureError(model, creq); e != nil {
+			writeErrorCode(w, r, e.status, kindBadRequest, e.code, e.msg)
+			return
+		}
 	}
 
 	if d.cacheLookup(w, r, "responses", body, model, req.Stream) {

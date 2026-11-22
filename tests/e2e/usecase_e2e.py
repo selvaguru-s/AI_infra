@@ -110,7 +110,7 @@ try:
     check(st == 200 and r and r["use_case"] == "vision", f"an image makes it vision: {r and r['use_case']!r} [{st}]")
 
     # ---- the other two APIs
-    st, rid, _ = post("/v1/messages", {"model": "claude-haiku-5-5", "max_tokens": 30, "messages": [{"role": "user", "content": f"Summarize the following meeting notes in two bullet points {nonce}"}]}, {"anthropic-version": "2023-06-01"})
+    st, rid, _ = post("/v1/messages", {"model": "gpt-4.1-mini", "max_tokens": 30, "messages": [{"role": "user", "content": f"Summarize the following meeting notes in two bullet points {nonce}"}]}, {"anthropic-version": "2023-06-01"})
     r = labelled(rid)
     check(st == 200 and r and r["use_case"] == "summarization", f"Anthropic /v1/messages requests are labelled too: {r and r['use_case']!r} [{st}]")
     st, rid, _ = post("/v1/responses", {"model": "gpt-5-mini", "max_output_tokens": 30, "input": f"Translate this message into German: good morning {nonce}"})

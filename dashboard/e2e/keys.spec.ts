@@ -71,7 +71,7 @@ test("create a key in the UI, call the gateway with it, then edit, rotate and re
   const ok = await chat(secret);
   expect(ok.status, JSON.stringify(ok.body)).toBe(200);
   expect(ok.body.choices[0].message.content).toBeTruthy();
-  expect((await chat(secret, "deepseek-chat")).status).toBe(403);
+  expect((await chat(secret, "deepseek-v3.2")).status).toBe(403);
 
   await page.getByRole("button", { name: "I have saved it" }).click();
   const row = page.getByRole("row", { name: /backend-prod/ });
@@ -144,61 +144,4 @@ test("provider keys (BYOK): verify, save, mode, revoke; a bad key is refused", a
   await row.getByRole("button", { name: "Revoke" }).click();
   await expect(page.getByText(/revoked and its secret deleted/)).toBeVisible();
   await expect(page.getByText("No provider keys yet", { exact: true })).toBeVisible();
-});
-
-test("provider keys: Amazon Bedrock needs a region, verifies the key and shows the region", async ({ page }) => {
-  await signIn(page, OWNER);
-  await page.getByRole("combobox", { name: /Organization/ }).click();
-  await page.getByRole("option", { name: ORG, exact: true }).click();
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Provider keys" }).click();
-  await expect(page.getByRole("heading", { name: "Provider keys" })).toBeVisible();
-
-  await expect(page.getByLabel("AWS region")).toHaveCount(0); // only Bedrock asks for it
-  await page.getByRole("combobox", { name: "Provider" }).click();
-  await page.getByRole("option", { name: "Amazon Bedrock" }).click();
-  await expect(page.getByLabel("AWS region")).toBeVisible();
-  // the form with the region field is accessible (labels, contrast) in light and dark (scan after the dropdown has finished closing)
-  await expect(page.getByRole("listbox")).toHaveCount(0);
-  await page.waitForTimeout(600);
-  for (const theme of ["light", "dark"]) {
-    await page.evaluate((t) => { document.documentElement.classList.toggle("dark", t === "dark"); }, theme);
-    await page.waitForTimeout(500); // colours transition between themes: scan the settled page
-    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-    expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${theme}: ${v.id} ${v.nodes[0]?.target?.join(" ")}`)).toEqual([]);
-  }
-  await page.evaluate(() => document.documentElement.classList.remove("dark"));
-
-  // a key alone is not enough: the button waits for the region
-  await page.getByLabel("API key").fill("bedrock-e2e-key-GOOD1");
-  await expect(page.getByRole("button", { name: "Save key" })).toBeDisabled();
-  await page.getByLabel("AWS region").fill("us-east-1");
-  await expect(page.getByRole("button", { name: "Save key" })).toBeEnabled();
-
-  // a region that is not a region name is refused before anything is sent
-  await page.getByLabel("AWS region").fill("evil.example.com");
-  await page.getByRole("button", { name: "Save key" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: /AWS region/ }).first()).toBeVisible();
-  await expect(page.getByText("No provider keys yet", { exact: true })).toBeVisible();
-
-  // a key Bedrock rejects (the mock answers 403 like Bedrock) is not saved
-  await page.getByLabel("AWS region").fill("us-east-1");
-  await page.getByLabel("API key").fill("bedrock-e2e-key-BADKEY");
-  await page.getByRole("button", { name: "Save key" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: /rejected|key/i }).first()).toBeVisible();
-  await expect(page.getByText("No provider keys yet", { exact: true })).toBeVisible();
-
-  // a good key + region is verified and saved; the table shows the provider and its region, never the key
-  await page.getByLabel("Label (optional)").fill("AWS account");
-  await page.getByLabel("API key").fill("bedrock-e2e-key-GOOD1");
-  await page.getByLabel("AWS region").fill("eu-west-1");
-  await page.getByRole("button", { name: "Save key" }).click();
-  await expect(page.getByText(/Saved .*verified with the provider/)).toBeVisible();
-  const row = page.getByRole("row").filter({ hasText: "AWS account" });
-  await expect(row).toContainText("Amazon Bedrock");
-  await expect(row).toContainText("eu-west-1");
-  await expect(row).toContainText("Verified");
-  await expect(row).not.toContainText("bedrock-e2e-key-GOOD1");
-
-  await row.getByRole("button", { name: "Revoke" }).click();
-  await expect(page.getByText(/revoked and its secret deleted/)).toBeVisible();
 });

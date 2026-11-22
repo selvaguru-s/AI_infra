@@ -86,7 +86,7 @@ test.describe.serial("agents, rules, defaults and Why this model?", () => {
     await page.getByRole("button", { name: "New agent" }).click();
     const dlg = page.getByRole("dialog");
     await dlg.getByLabel("Name", { exact: true }).fill("support-bot");
-    await pick(page, "Model", "claude-haiku-5-5");
+    await pick(page, "Model", "gpt-4.1-mini");
     await dlg.getByRole("switch", { name: /Lock/ }).click();
     await dlg.getByRole("button", { name: /API keys that use this agent/ }).click();
     await page.getByRole("option", { name: /support-app/ }).click();
@@ -94,20 +94,20 @@ test.describe.serial("agents, rules, defaults and Why this model?", () => {
     await dlg.getByRole("button", { name: "Create agent" }).click();
     await expect(page.getByText("Agent created.")).toBeVisible();
     const row = page.locator('[data-testid="agent-row"][data-agent="support-bot"]');
-    await expect(row).toContainText("claude-haiku-5-5");
+    await expect(row).toContainText("gpt-4.1-mini");
     await expect(row).toContainText("Locked");
     await expect(row).toContainText("support-app");
-    expect(await rows(`model_profiles?org_id=eq.${orgId}&select=name,mode,fixed_model,locked`)).toEqual([{ name: "support-bot", mode: "specific", fixed_model: "claude-haiku-5-5", locked: true }]);
+    expect(await rows(`model_profiles?org_id=eq.${orgId}&select=name,mode,fixed_model,locked`)).toEqual([{ name: "support-bot", mode: "specific", fixed_model: "gpt-4.1-mini", locked: true }]);
 
     // the first request with this key loads its settings fresh: the agent is applied
     const r = await chat("gpt-5-mini");
-    expect(r).toEqual({ status: 200, used: "claude-haiku-5-5", reason: "agent support-bot is locked", agent: "support-bot" });
+    expect(r).toEqual({ status: 200, used: "gpt-4.1-mini", reason: "agent support-bot is locked", agent: "support-bot" });
 
     // "Why this model?" for the same key and model gives the same reason as the response header
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Model rules" }).click();
     await expect(page.getByRole("heading", { name: "Model rules" })).toBeVisible();
     await explain(page, "gpt-5-mini", "support-app (" + secret.slice(0, 12) + "…)");
-    await expect(page.getByTestId("explain-model")).toHaveText("claude-haiku-5-5");
+    await expect(page.getByTestId("explain-model")).toHaveText("gpt-4.1-mini");
     await expect(page.getByTestId("explain-reason")).toHaveText(r.reason!);
   });
 

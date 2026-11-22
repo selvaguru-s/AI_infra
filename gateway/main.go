@@ -31,8 +31,6 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/otel"
 	"github.com/selva/ai-gateway/gateway/internal/providers"
 	anthropicprov "github.com/selva/ai-gateway/gateway/internal/providers/anthropic"
-	bedrockprov "github.com/selva/ai-gateway/gateway/internal/providers/bedrock"
-	googleprov "github.com/selva/ai-gateway/gateway/internal/providers/google"
 	openaiprov "github.com/selva/ai-gateway/gateway/internal/providers/openai"
 	"github.com/selva/ai-gateway/gateway/internal/ratelimit"
 	"github.com/selva/ai-gateway/gateway/internal/reqlog"
@@ -73,7 +71,7 @@ func main() {
 	var admin *server.AdminConfig
 	if cfg.SupabasePublishableKey != "" {
 		validators := map[string]providers.KeyValidator{}
-		for _, p := range []providers.Provider{openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")), anthropicprov.New(), googleprov.New(), bedrockprov.New()} {
+		for _, p := range []providers.Provider{openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")), anthropicprov.New()} {
 			if v, ok := p.(providers.KeyValidator); ok {
 				validators[p.Name()] = v
 			}
@@ -81,7 +79,7 @@ func main() {
 		admin = &server.AdminConfig{SupabaseURL: cfg.SupabaseURL, PublishableKey: cfg.SupabasePublishableKey, ServiceKey: cfg.SupabaseSecretKey,
 			Validators: validators, Endpoint: func(p string) string { u, _ := platformCreds.EndpointOverride(p); return u },
 			// the platform-admin catalog check lists models with OUR keys, only at providers whose list shows ids (Azure lists deployments, not models)
-			Listers:      map[string]providers.ModelLister{"openai": openaiprov.New(), "anthropic": anthropicprov.New(), "google": googleprov.New(), "bedrock": bedrockprov.New()},
+			Listers:      map[string]providers.ModelLister{"openai": openaiprov.New(), "anthropic": anthropicprov.New()},
 			PlatformCred: func(ctx context.Context, p string) (providers.Credential, bool) { return platformCreds.Get(ctx, "", "", p) }}
 	} else {
 		logger.Warn("SUPABASE_PUBLISHABLE_KEY not set: the admin API (/admin/v1) is disabled")
@@ -132,7 +130,7 @@ func main() {
 	defer stopBG()
 	go models.Run(bg)
 
-	registry := providers.NewRegistry(openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")), anthropicprov.New(), googleprov.New(), bedrockprov.New())
+	registry := providers.NewRegistry(openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")), anthropicprov.New())
 	// platform-paid embeddings for the intelligence features (3.1b); used by the semantic cache, classifier and router
 	embedder := &embed.Embedder{Models: models, Providers: registry, Creds: creds, RDB: rdb, Log: logger}
 

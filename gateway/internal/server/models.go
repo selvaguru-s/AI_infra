@@ -34,7 +34,7 @@ func (d Deps) visibleModels(r *http.Request) []*catalog.Model {
 	key := gwctx.Key(r.Context())
 	var out []*catalog.Model
 	for _, m := range d.Models.List(key.OrgID) {
-		if m.Enabled && modelAllowed(key.AllowedModels, m.PublicName) {
+		if m.Enabled && len(m.Routes) > 0 && modelAllowed(key.AllowedModels, m.PublicName) { // a model no route can serve is not listed
 			out = append(out, m)
 		}
 	}

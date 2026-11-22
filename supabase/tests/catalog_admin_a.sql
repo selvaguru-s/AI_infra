@@ -1,6 +1,9 @@
 -- Catalog admin, session A test: providers, change history, platform-admin functions, public model_catalog. One transaction, rolled back.
 \set ON_ERROR_STOP on
 begin;
+-- The platform now serves Azure only (module Z0 switched the other providers off). This suite tests the GENERIC offer and provider functions with several
+-- providers, so it switches them on here, inside its own transaction (rolled back at the end). Module Z5a/A1 replaces them with several Azure resources.
+update public.providers set enabled = true;
 create function pg_temp.as_user(u uuid) returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);

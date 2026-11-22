@@ -119,8 +119,10 @@ svc("PATCH", f"/rest/v1/model_suggestions?id=eq.{sid}", {"status": "new"})
 rc, _ = run()
 check(rc == 0 and [r for r in mine() if r["option_model"] == CHEAP] == [], "a new suggestion that no longer holds is removed")
 scores(strong_samples=10)  # not enough of the tenant's own data on the current model (D8)
-rc, _ = run()
-check(rc == 0 and mine() == [], "with fewer than 30 own samples of the current model nothing is suggested")
+rc, out = run()
+left = mine()
+check(rc == 0 and left == [], "with fewer than 30 own samples of the current model nothing is suggested"
+      + ("" if rc == 0 and not left else f" [worker exit {rc}; left over: {[(r['option_model'], r['status'], r['last_seen']) for r in left]}; worker output: {out.strip()[-400:]}]"))
 
 # ---- clean up
 for o in (org, other_org):

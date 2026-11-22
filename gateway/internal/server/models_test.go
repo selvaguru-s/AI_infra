@@ -36,11 +36,12 @@ const catalogJSON = `[
  {"id":"1","public_name":"claude-sonnet-5-5","display_name":"Claude Sonnet 5.5","enabled":true,"created_at":"2023-11-14T22:13:20+00:00","context_length":200000,"max_output_tokens":64000,
   "capabilities":{"chat":true,"tools":true,"vision":true},"model_aliases":[{"alias":"claude-sonnet-5.5"}],
   "model_routes":[{"provider":"anthropic","provider_model_id":"SECRET-PROVIDER-ID","priority":1,"input_price":3,"output_price":15,"enabled":true}]},
- {"id":"2","public_name":"gpt-5","display_name":"GPT-5","enabled":true,"created_at":"2023-11-14T22:13:20+00:00","context_length":400000,"capabilities":{"chat":true}},
- {"id":"3","public_name":"gpt-5-mini","display_name":"GPT-5 mini","enabled":true,"created_at":"2023-11-14T22:13:20+00:00","context_length":400000,"capabilities":{"chat":true}},
- {"id":"4","public_name":"text-embedding-3-small","display_name":"Embedding","enabled":true,"created_at":"2023-11-14T22:13:20+00:00","context_length":8191,"capabilities":{"embeddings":true}},
- {"id":"5","public_name":"org/a-private-v1","display_name":"A private","owner_org_id":"org-1","enabled":true,"context_length":8000,"capabilities":{"chat":true}},
- {"id":"6","public_name":"org/zzz-private-v1","display_name":"Z private","owner_org_id":"org-other","enabled":true,"context_length":8000,"capabilities":{"chat":true}}
+ {"id":"2","public_name":"gpt-5","display_name":"GPT-5","enabled":true,"created_at":"2023-11-14T22:13:20+00:00","context_length":400000,"capabilities":{"chat":true},"model_routes":[{"provider":"azure-openai","provider_model_id":"d","priority":1,"input_price":1,"output_price":2,"enabled":true}]},
+ {"id":"3","public_name":"gpt-5-mini","display_name":"GPT-5 mini","enabled":true,"created_at":"2023-11-14T22:13:20+00:00","context_length":400000,"capabilities":{"chat":true},"model_routes":[{"provider":"azure-openai","provider_model_id":"d","priority":1,"input_price":1,"output_price":2,"enabled":true}]},
+ {"id":"4","public_name":"text-embedding-3-small","display_name":"Embedding","enabled":true,"created_at":"2023-11-14T22:13:20+00:00","context_length":8191,"capabilities":{"embeddings":true},"model_routes":[{"provider":"azure-openai","provider_model_id":"d","priority":1,"input_price":1,"output_price":2,"enabled":true}]},
+ {"id":"5","public_name":"org/a-private-v1","display_name":"A private","owner_org_id":"org-1","enabled":true,"context_length":8000,"capabilities":{"chat":true},"model_routes":[{"provider":"azure-openai","provider_model_id":"d","priority":1,"input_price":1,"output_price":2,"enabled":true}]},
+ {"id":"6","public_name":"org/zzz-private-v1","display_name":"Z private","owner_org_id":"org-other","enabled":true,"context_length":8000,"capabilities":{"chat":true},"model_routes":[{"provider":"azure-openai","provider_model_id":"d","priority":1,"input_price":1,"output_price":2,"enabled":true}]},
+ {"id":"7","public_name":"no-route-model","display_name":"No route","enabled":true,"context_length":8000,"capabilities":{"chat":true}}
 ]`
 
 func listHandler(t *testing.T, allowed []string) http.Handler {

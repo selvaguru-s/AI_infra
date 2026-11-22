@@ -15,7 +15,7 @@ const seeds: Seed[] = Array.from({ length: N }, (_, i) => {
   const cacheHit = i % 11 === 0;
   return {
     i, ts: new Date(now - ageDays * DAY - 5 * 60_000),
-    model: ["gpt-5-mini", "gpt-5", "deepseek-chat", "claude-sonnet-5-5"][i % 4],
+    model: ["gpt-5-mini", "gpt-5", "deepseek-v3.2", "gpt-4.1"][i % 4],
     provider: ["openai", "openai", "deepseek", "anthropic"][i % 4],
     status: i % 13 === 0 ? 500 : i % 17 === 0 ? 429 : 200,
     customer: ["acme", "globex", "initech", ""][i % 4],

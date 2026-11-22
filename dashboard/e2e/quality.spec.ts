@@ -20,9 +20,9 @@ const add = (model: string, agent: string, from: number, to: number, n: number, 
 add("gpt-5-mini", "support-bot", 14.5, 27.5, 40, 0.9);
 add("gpt-5-mini", "support-bot", 0.5, 13.5, 40, 0.8);
 add("gpt-5-mini", "support-bot", 1, 5, 3, null);
-// claude-haiku-5-5: 0.70 before, 0.75 now; no agent
-add("claude-haiku-5-5", "", 14.5, 27.5, 30, 0.7);
-add("claude-haiku-5-5", "", 0.5, 13.5, 30, 0.75);
+// gpt-4.1-mini: 0.70 before, 0.75 now; no agent
+add("gpt-4.1-mini", "", 14.5, 27.5, 30, 0.7);
+add("gpt-4.1-mini", "", 0.5, 13.5, 30, 0.75);
 // only in the last 5 days: shows in the 7- and 14-day views only
 add("gpt-5", "writer", 0.5, 4.5, 10, 0.95);
 

@@ -122,7 +122,8 @@ test.describe.serial("platform admin: providers and offers", () => {
     await expect(table.getByRole("switch", { name: "E2E Provider is on" })).toBeVisible();
   });
 
-  test("offers: add two for one model, order them, mark a price checked, switch one off; the public page follows", async ({ page }) => {
+  // PARKED (Azure-only plan, Z0): orders offers between OpenAI and Bedrock, which are switched off. Rewrite with two Azure resources in module A1.
+  test.fixme("offers: add two for one model, order them, mark a price checked, switch one off; the public page follows", async ({ page }) => {
     test.setTimeout(240_000);
     await signIn(page);
     await page.goto("/catalog");

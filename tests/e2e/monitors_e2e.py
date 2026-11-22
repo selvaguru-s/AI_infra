@@ -118,15 +118,15 @@ try:
     rubric = "Judge whether the answer is correct and polite."
     mk = lambda **kw: rest("POST", "quality_monitors", {"org_id": org, "project_id": proj, "rubric_text": rubric, **kw})[0]
     A = mk(name="share", sample_rate=0.3, daily_budget_usd=5)
-    B = mk(name="haiku only", sample_rate=1, model="claude-haiku-5-5", daily_budget_usd=5)
+    B = mk(name="haiku only", sample_rate=1, model="gpt-4.1-mini", daily_budget_usd=5)
     C = mk(name="support tag", sample_rate=1, tag="team=support", daily_budget_usd=5)
     D = mk(name="tiny budget", sample_rate=1, daily_budget_usd=0.0003)
     A, B, C, D = (svc(f"quality_monitors?id=eq.{m['id']}&select=*")[0] for m in (A, B, C, D))
     check(all(m["status"] == "ok" and m["last_run_at"] is None for m in (A, B, C, D)), "new monitors start clean (the run state is the worker's)")
 
     N = 300
-    mine = traffic(secret, N, 100, model_of=lambda i: "claude-haiku-5-5" if i % 2 else "gpt-5-mini", tags_of=lambda i: "team=support" if i % 3 == 0 else None)
-    other = traffic(secret2, 20, 1000, model_of=lambda i: "claude-haiku-5-5", tags_of=lambda i: "team=support")  # another project of the same org
+    mine = traffic(secret, N, 100, model_of=lambda i: "gpt-4.1-mini" if i % 2 else "gpt-5-mini", tags_of=lambda i: "team=support" if i % 3 == 0 else None)
+    other = traffic(secret2, 20, 1000, model_of=lambda i: "gpt-4.1-mini", tags_of=lambda i: "team=support")  # another project of the same org
     allmine = set(mine)
 
     def flushed():
@@ -138,14 +138,14 @@ try:
 
     check(run_worker() == 0, "the worker runs every due monitor once and exits")
     expA = expected(A)
-    expB = expected(B, "AND model = 'claude-haiku-5-5'")
+    expB = expected(B, "AND model = 'gpt-4.1-mini'")
     expC = expected(C, "AND tags['team'] = 'support'")
     sA, sB, sC, sD = scored(A["id"]), scored(B["id"]), scored(C["id"]), scored(D["id"])
     idsA = {x["request_id"] for x in sA}
     check(idsA == expA and len(expA) > 0, f"monitor A judged exactly the requests its sample rule selects ({len(idsA)} of {N})")
     check(0.2 * N <= len(idsA) <= 0.4 * N, f"... which is about its 30% sample rate ({len(idsA) / N:.0%})")
     check(all(x["score"] is not None and 0.5 <= x["score"] <= 0.99 and x["error"] == "" and float(x["judge_cost_usd"]) > 0 for x in sA), "every sampled request has a score between 0 and 1 and a recorded judge cost")
-    check({x["request_id"] for x in sB} == expB and len(expB) == N // 2 and all(x["model"] == "claude-haiku-5-5" for x in sB), f"monitor B (model filter, 100%) judged exactly the {len(expB)} haiku requests of its project")
+    check({x["request_id"] for x in sB} == expB and len(expB) == N // 2 and all(x["model"] == "gpt-4.1-mini" for x in sB), f"monitor B (model filter, 100%) judged exactly the {len(expB)} haiku requests of its project")
     check({x["request_id"] for x in sC} == expC and len(expC) == N // 3, f"monitor C (tag filter) judged exactly the {len(expC)} tagged requests")
     everything = {x["request_id"] for s in (sA, sB, sC, sD) for x in s}
     check(not (everything & before), "requests from BEFORE a monitor was created are never judged (no back-fill)")
@@ -174,12 +174,12 @@ try:
     check(after_counts == before_counts, f"nothing is judged twice, and the paused monitor stays paused: {list(after_counts.values())}")
 
     # ---- new traffic is picked up incrementally
-    more = traffic(secret, 60, 500, model_of=lambda i: "claude-haiku-5-5", tags_of=lambda i: None)
+    more = traffic(secret, 60, 500, model_of=lambda i: "gpt-4.1-mini", tags_of=lambda i: None)
     allmine |= set(more)
     wait(lambda: int(ch(f"SELECT count() FROM gateway.request_bodies WHERE org_id = '{org}' AND request_id IN ({','.join(repr(x) for x in more[:30])})") or 0) >= 30, 60)
     time.sleep(6)
     check(run_worker() == 0, "a third cycle runs")
-    expB2 = expected(B, "AND model = 'claude-haiku-5-5'")
+    expB2 = expected(B, "AND model = 'gpt-4.1-mini'")
     sB2 = {x["request_id"] for x in scored(B["id"])}
     check(sB2 == expB2 and len(expB2) == N // 2 + 60, f"new haiku requests were picked up and the old ones not repeated ({len(sB2)} = {N // 2} + 60)")
 

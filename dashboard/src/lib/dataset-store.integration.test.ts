@@ -49,7 +49,7 @@ describe.skipIf(!ON)("datasets sampled from stored request bodies", () => {
       bodies.push({ request_id: id, created_at: fmt(new Date(now - i * 1000)), org_id: org, project_id: project, request_body: JSON.stringify(q), response_body: o.answer === false ? "" : JSON.stringify(a), truncated: !!o.truncated });
     };
     let i = 1;
-    for (let k = 0; k < 600; k++, i++) { add(i, orgId, projectId, { model: k % 3 === 0 ? "gpt-5-mini" : "claude-haiku-5-5", tags: k % 10 === 0 ? { customer: "acme" } : {} }); mine.add(rid(i)); if (k % 3 === 0) mini.add(rid(i)); if (k % 10 === 0) acme.add(rid(i)); }
+    for (let k = 0; k < 600; k++, i++) { add(i, orgId, projectId, { model: k % 3 === 0 ? "gpt-5-mini" : "gpt-4.1-mini", tags: k % 10 === 0 ? { customer: "acme" } : {} }); mine.add(rid(i)); if (k % 3 === 0) mini.add(rid(i)); if (k % 10 === 0) acme.add(rid(i)); }
     for (let k = 0; k < 30; k++, i++) { add(i, orgId, projectId, { api: "messages" }); mine.add(rid(i)); mini.add(rid(i)); }
     for (let k = 0; k < 20; k++, i++) add(i, orgId, projectId, { truncated: true }); // cut short: never sampled
     for (let k = 0; k < 20; k++, i++) add(i, orgId, projectId, { answer: false }); // streamed: no stored answer

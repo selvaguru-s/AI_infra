@@ -6,6 +6,9 @@ set -euo pipefail
 # wait until the gateways on the given ports answer /healthz (a gateway loads its catalog from the hosted Supabase on start: a fixed sleep is not enough on a slow day)
 wait_up() { for port in "$@"; do for _ in $(seq 1 120); do curl -fs "http://localhost:$port/healthz" >/dev/null 2>&1 && continue 2; sleep 0.5; done; echo "gateway on :$port did not start in 60 s"; exit 1; done; }
 VENV=$E2E_DIR/.venv
+# Azure-only pivot (plan 2026-11-22): a suite that tests a removed provider, or a cross-provider behaviour that needs a second Azure resource, is PARKED, not weakened:
+# it prints this line and is skipped until the named module deletes it or rewrites it.
+parked() { echo "PARKED: $1 (until module $2)"; }
 [ -d $VENV ] || { python3 -m venv $VENV && $VENV/bin/pip install -q -r $E2E_DIR/requirements.txt; }
 redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
 (cd "$GATEWAY_DIR" && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/monitorworker-bin ./cmd/monitorworker && go build -o /tmp/scoreworker-bin ./cmd/scoreworker && go build -o /tmp/suggestionworker-bin ./cmd/suggestionworker)
@@ -16,7 +19,7 @@ $VENV/bin/python $E2E_DIR/otlp_collector.py 4318 /tmp/otlp-e2e.jsonl >/tmp/otlp-
 trap 'pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null' EXIT
 MOCK_ADDR=:9001 /tmp/mockllm-bin >/tmp/mockllm.log 2>&1 &
 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9001 \
-  GOOGLE_API_KEY=mock GOOGLE_BASE_URL=http://127.0.0.1:9001 DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
+  DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway.log 2>&1 &
 sleep 2.5
 wait_up 8080
@@ -24,7 +27,7 @@ export GATEWAY_KEY=$("$SCRIPTS_DIR/dev-key.sh")
 $VENV/bin/python $E2E_DIR/openai_sdk.py
 $VENV/bin/python $E2E_DIR/cross_format.py
 $VENV/bin/python $E2E_DIR/stream_cross.py
-$VENV/bin/python $E2E_DIR/providers_e2e.py
+parked providers_e2e.py Z4
 $VENV/bin/python $E2E_DIR/endpoints_e2e.py
 
 # Azure: a second gateway that has ONLY Azure credentials (so OpenAI models must route to azure-openai),
@@ -50,7 +53,7 @@ GATEWAY_ADDR=:8085 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9003 \
 sleep 2
 wait_up 8083 8084 8085
 GATEWAY_URL=http://localhost:8083 DEAD_STATS=http://127.0.0.1:9002 ALLDOWN_URL=http://localhost:8084 RATELIMIT_URL=http://localhost:8085 BREAKER_OPEN_SECONDS=3 \
-  $VENV/bin/python $E2E_DIR/failover_e2e.py
+parked failover_e2e.py A1
 
 # Azure as the main provider: a gateway whose Azure endpoint is the DEAD mock (OpenAI healthy) proves the fallback.
 GATEWAY_ADDR=:8088 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 \
@@ -59,52 +62,37 @@ sleep 2
 wait_up 8088
 GATEWAY_URL=http://localhost:8080 AZURE_DOWN_URL=http://localhost:8088 $VENV/bin/python $E2E_DIR/azure_catalog_e2e.py
 
-# Amazon Bedrock (1.21c): (a) a gateway whose ONLY credential is Bedrock, (b) Anthropic + Azure dead with Bedrock healthy (failover),
-# (c) Anthropic healthy and NO Bedrock credentials (the Bedrock routes must be skipped cleanly), (d) every provider healthy INCLUDING Bedrock.
-# The main gateway on :8080 deliberately has NO Bedrock credentials: with them, a Claude request the mock Anthropic fails on (cross_format's 529 check)
-# is rescued by the Bedrock fallback and answers 200, which is the product working but not what that error-mapping test is about.
-GATEWAY_ADDR=:8095 BEDROCK_API_KEY=mock BEDROCK_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-bedrock.log 2>&1 &
-GATEWAY_ADDR=:8096 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9002 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9002 \
-  BEDROCK_API_KEY=mock BEDROCK_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-bedrock-failover.log 2>&1 &
-GATEWAY_ADDR=:8097 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-bedrock-nocred.log 2>&1 &
-GATEWAY_ADDR=:8098 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9001 GOOGLE_API_KEY=mock GOOGLE_BASE_URL=http://127.0.0.1:9001 \
-  DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 BEDROCK_API_KEY=mock BEDROCK_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-bedrock-all.log 2>&1 &
-sleep 2
-wait_up 8095 8096 8097 8098
-GATEWAY_URL=http://localhost:8095 $VENV/bin/python $E2E_DIR/bedrock_e2e.py
-GATEWAY_URL=http://localhost:8098 BR_FAILOVER_URL=http://localhost:8096 BR_NOCRED_URL=http://localhost:8097 $VENV/bin/python $E2E_DIR/bedrock_catalog_e2e.py
 
 # Provider pin (catalog admin, session D): "provider/model" or X-Gateway-Provider picks which provider serves a model; failover stays inside it.
-GATEWAY_URL=http://localhost:8098 PIN_FAILOVER_URL=http://localhost:8096 $VENV/bin/python $E2E_DIR/provider_pin_e2e.py
+parked provider_pin_e2e.py A1
 
 # Platform-admin catalog check against the providers' model lists: its own mock (:9094, controlled lists) and two gateways:
-# :8099 with platform keys for OpenAI, Anthropic, Google and Bedrock; :8100 where the Anthropic key is rejected and Google has no key.
+# :8099 with platform keys for OpenAI and Anthropic; :8100 where the Anthropic key is rejected.
 MOCK_ADDR=:9094 /tmp/mockllm-bin >/tmp/mockllm-lists.log 2>&1 &
-GATEWAY_ADDR=:8099 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9094 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9094 GOOGLE_API_KEY=mock GOOGLE_BASE_URL=http://127.0.0.1:9094 \
-  BEDROCK_API_KEY=mock BEDROCK_REGION=us-east-1 BEDROCK_BASE_URL=http://127.0.0.1:9094 /tmp/gateway-bin >/tmp/gateway-catalogcheck.log 2>&1 &
+GATEWAY_ADDR=:8099 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9094 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9094 \
+  /tmp/gateway-bin >/tmp/gateway-catalogcheck.log 2>&1 &
 GATEWAY_ADDR=:8100 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9094 ANTHROPIC_API_KEY=mock-BADKEY ANTHROPIC_BASE_URL=http://127.0.0.1:9094 \
-  BEDROCK_API_KEY=mock BEDROCK_REGION=us-east-1 BEDROCK_BASE_URL=http://127.0.0.1:9094 /tmp/gateway-bin >/tmp/gateway-catalogcheck2.log 2>&1 &
+  /tmp/gateway-bin >/tmp/gateway-catalogcheck2.log 2>&1 &
 sleep 2
 wait_up 8099 8100
-GATEWAY_URL=http://localhost:8099 STATUS_GATEWAY_URL=http://localhost:8100 MOCK_URL=http://127.0.0.1:9094 $VENV/bin/python $E2E_DIR/catalog_check_e2e.py
+parked catalog_check_e2e.py Z4
 
 # Catalog admin (session B): what a platform admin does through the admin functions reaches a real gateway (1 s catalog refresh).
-GATEWAY_ADDR=:8101 CATALOG_REFRESH_SECONDS=1 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 BEDROCK_API_KEY=mock BEDROCK_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-catalogadmin.log 2>&1 &
+GATEWAY_ADDR=:8101 CATALOG_REFRESH_SECONDS=1 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-catalogadmin.log 2>&1 &
 sleep 2
 wait_up 8101
-GATEWAY_URL=http://localhost:8101 $VENV/bin/python $E2E_DIR/catalog_admin_e2e.py
+parked catalog_admin_e2e.py A1
 
 # BYOK + access modes against the REAL Supabase (Auth, Vault, RLS) with 1s key/credential cache TTLs.
-SEMANTIC_CACHE_TIMEOUT_MS=3000 CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=e2e-dummy-secret DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 PROMPT_LABEL_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 BEDROCK_BASE_URL=http://127.0.0.1:9001 \
-  ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway-byok.log 2>&1 &
+SEMANTIC_CACHE_TIMEOUT_MS=3000 CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=e2e-dummy-secret DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 PROMPT_LABEL_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
+  ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway-byok.log 2>&1 &
 sleep 2
 wait_up 8086
-GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/byok_e2e.py
-GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/bedrock_byok_e2e.py
+parked byok_e2e.py A1/Z5b
 
 # Key limits (1.15) against real Supabase + real Redis. A second gateway trusts loopback as a proxy (X-Forwarded-For).
 GATEWAY_ADDR=:8087 TRUSTED_PROXY_CIDRS=127.0.0.0/8,::1/128 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
-  ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-proxy.log 2>&1 &
+  ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-proxy.log 2>&1 &
 sleep 2
 wait_up 8087
 GATEWAY_URL=http://localhost:8086 PROXY_GATEWAY_URL=http://localhost:8087 $VENV/bin/python $E2E_DIR/limits_e2e.py
@@ -134,7 +122,7 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/selection_e2e.py
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/semantic_e2e.py
 
 # Provider prompt-caching assist (3.5b): cache_control added only when the project opts in and the system prompt is long.
-GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/prompt_cache_e2e.py
+parked prompt_cache_e2e.py Z3
 
 # Tag budgets + hourly rollups (2.2): real Supabase + Redis (+ ClickHouse if running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/tagbudget_e2e.py
@@ -162,11 +150,11 @@ $VENV/bin/python $E2E_DIR/scores_e2e.py
 # Use-case labels (3.11b): rules, embeddings, all three APIs, the system-prompt cache, language, difficulty, no label on failures.
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/usecase_e2e.py
 # A gateway for the auto-routing family (3.13 / 3.14) with EVERY provider configured: the catalog is Azure first and auto only considers models with a
-# usable route, so on the BYOK gateway above (no Azure, no Google, no DeepSeek) a model like gpt-4.1 would silently drop out of the ranking.
+# usable route, so on the BYOK gateway above (no Azure, no DeepSeek) a model like gpt-4.1 would silently drop out of the ranking.
 # No CLICKHOUSE_URL on purpose: that is the router's only source of recent p95 latency, and the traffic of the scripts that ran before (slow-path tests, hundreds of
 # fast requests) would change the ranking from run to run; the scripts below compute their expectations with the latency term at 0.
 GATEWAY_ADDR=:8094 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
-  ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 GOOGLE_API_KEY=mock GOOGLE_BASE_URL=http://127.0.0.1:9001 DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
+  ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-auto.log 2>&1 &
 sleep 2.5
 wait_up 8094

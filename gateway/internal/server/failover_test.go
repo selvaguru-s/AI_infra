@@ -483,3 +483,29 @@ func TestEmbeddingsAndResponsesFailOverToo(t *testing.T) {
 }
 
 var _ sync.Mutex
+
+// A route whose provider has no adapter in this build (for example a provider that was removed but still has catalog rows)
+// is skipped like an unavailable one: the next route serves, and with nothing else the caller gets a clean 503, never a crash.
+func TestRouteWithoutAnAdapterIsSkipped(t *testing.T) {
+	ghost := catalog.Route{Provider: "ghost", ProviderModelID: "m-ghost", Priority: 1, Enabled: true, InputPrice: 1, OutputPrice: 2}
+	withGhost := func(first bool) func(*Deps) {
+		return func(d *Deps) {
+			m := d.Models.(fakeModels)["model-f"]
+			if first {
+				m.Routes = append([]catalog.Route{ghost}, m.Routes...)
+			} else {
+				m.Routes = []catalog.Route{ghost}
+			}
+			d.Creds = fakeCreds{"ghost": true, "b": true}
+		}
+	}
+	b := good("b")
+	rec := foEnv(t, withGhost(true), b).post(foReq)
+	if rec.Code != 200 || rec.Header().Get("x-gateway-provider") != "b" || b.calls.Load() != 1 {
+		t.Errorf("a route without an adapter must be skipped: %d %v", rec.Code, rec.Header())
+	}
+	rec = foEnv(t, withGhost(false), good("b")).post(foReq)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "no_provider_available") {
+		t.Errorf("only an adapter-less route: want 503 no_provider_available, got %d %s", rec.Code, rec.Body.String())
+	}
+}

@@ -20,9 +20,9 @@ def cancelled():
 
 # ---------- models ----------
 ids = [m.id for m in O.models.list()]
-check({"gpt-5", "gpt-5-mini", "claude-sonnet-5-5", "gemini-2.5-pro", "deepseek-chat", "text-embedding-3-small"} <= set(ids) and ids == sorted(ids), f"OpenAI SDK models.list: {len(ids)} models, sorted")
-m = O.models.retrieve("claude-sonnet-5.5")
-check(m.id == "claude-sonnet-5-5" and m.object == "model", "OpenAI SDK models.retrieve resolves the dotted alias to the canonical id")
+check({"gpt-5", "gpt-5-mini", "gpt-4.1", "deepseek-v3.2", "text-embedding-3-small"} <= set(ids) and ids == sorted(ids), f"OpenAI SDK models.list: {len(ids)} models, sorted")
+m = O.models.retrieve("gpt-4.1-latest")
+check(m.id == "gpt-4.1" and m.object == "model", "OpenAI SDK models.retrieve resolves the dotted alias to the canonical id")
 try:
     O.models.retrieve("does-not-exist"); check(False, "unknown model should 404")
 except openai.NotFoundError:
@@ -48,10 +48,10 @@ for label, kw, exc in [("chat model", dict(model="gpt-5-mini", input="x"), opena
         check(True, f"embeddings: {label} -> {type(e).__name__}")
 
 # ---------- count_tokens ----------
-raw = A.messages.with_raw_response.count_tokens(model="claude-haiku-5-5", system="Be brief", messages=[{"role": "user", "content": "hello world, how are you?"}])
-check(raw.parse().input_tokens > 0 and raw.headers["x-gateway-token-count"] == "exact", "Anthropic SDK count_tokens on a Claude model: exact (native count, no max_tokens sent)")
+raw = A.messages.with_raw_response.count_tokens(model="gpt-4.1-mini", system="Be brief", messages=[{"role": "user", "content": "hello world, how are you?"}])
+check(raw.parse().input_tokens > 0 and raw.headers["x-gateway-token-count"] == "estimated", "Anthropic SDK count_tokens on an Azure model: an estimate (no native count exists), flagged in x-gateway-token-count")
 raw = A.messages.with_raw_response.count_tokens(model="gpt-5-mini", messages=[{"role": "user", "content": "hello world, how are you? " * 20}])
-check(raw.parse().input_tokens > 50 and raw.headers["x-gateway-token-count"] == "estimated", "count_tokens on a non-Claude model: estimate, flagged in x-gateway-token-count")
+check(raw.parse().input_tokens > 50 and raw.headers["x-gateway-token-count"] == "estimated", "count_tokens on a long prompt: estimate scales with the text")
 try:
     A.messages.count_tokens(model="nope", messages=[{"role": "user", "content": "x"}]); check(False, "unknown model")
 except anthropic.NotFoundError:
@@ -62,7 +62,7 @@ WORDS10 = " ".join(f"w{i}" for i in range(1, 11))
 FN = [{"type": "function", "name": "get_weather", "description": "w", "parameters": {"type": "object", "properties": {"city": {"type": "string"}}}}]
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 
-for model, route in [("gpt-5-mini", "native OpenAI Responses"), ("claude-haiku-5-5", "translated via Anthropic"), ("gemini-2.5-flash", "translated via Gemini"), ("deepseek-chat", "translated via DeepSeek")]:
+for model, route in [("gpt-5-mini", "Azure Responses"), ("gpt-4.1-mini", "Azure Responses"), ("deepseek-v3.2", "Azure Responses, text-only model")]:
     tag = f"Responses {model} [{route}]"
     r = O.responses.create(model=model, input="hello", instructions="Be brief")
     check(r.status == "completed" and r.output_text.startswith("Mock reply to: hello") and "(system: Be brief)" in r.output_text, f"{tag}: create + output_text + instructions")
@@ -78,7 +78,7 @@ for model, route in [("gpt-5-mini", "native OpenAI Responses"), ("claude-haiku-5
     check("18C sunny" in r2.output_text, f"{tag}: function_call_output round trip")
 
     img_input = [{"role": "user", "content": [{"type": "input_text", "text": "what?"}, {"type": "input_image", "image_url": "data:image/png;base64," + PNG}]}]
-    if model == "deepseek-chat":   # text-only in the catalog: the capability check must refuse before any provider call
+    if model == "deepseek-v3.2":   # text-only in the catalog: the capability check must refuse before any provider call
         try:
             O.responses.create(model=model, input=img_input); check(False, f"{tag}: image to a text-only model")
         except openai.BadRequestError as e:
@@ -138,7 +138,7 @@ check("[store=false]" in r.output_text, "native OpenAI path: store is forced to 
 for label, kw in [("previous_response_id (would let tenants read each other's stored responses)", dict(previous_response_id="resp_someone_elses")),
                   ("store=True", dict(store=True)), ("conversation", dict(extra_body={"conversation": "conv_1"})),
                   ("hosted tool (web_search)", dict(tools=[{"type": "web_search_preview"}]))]:
-    for model in ("gpt-5-mini", "claude-haiku-5-5"):
+    for model in ("gpt-5-mini", "gpt-4.1-mini"):
         try:
             O.responses.create(model=model, input="x", **kw); check(False, f"{model}: {label} should be rejected")
         except openai.BadRequestError as e:

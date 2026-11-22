@@ -10,7 +10,7 @@ type Seed = { i: number; ts: Date; model: string; cache: "hit" | "semantic" | "m
 const seeds: Seed[] = Array.from({ length: N }, (_, i) => {
   const cache = i % 5 === 0 ? "hit" : i % 7 === 0 ? "semantic" : "miss";
   return {
-    i, ts: new Date(now - (i * 90 + 7) * 60_000), model: i % 2 ? "gpt-5-mini" : "claude-haiku-5-5", cache,
+    i, ts: new Date(now - (i * 90 + 7) * 60_000), model: i % 2 ? "gpt-5-mini" : "gpt-4.1-mini", cache,
     saved: cache === "miss" ? 0 : 0.0001 * ((i % 4) + 1), savedTokens: cache === "miss" ? 0 : 50 + i, cost: cache === "miss" ? 0.0002 : 0,
   };
 });

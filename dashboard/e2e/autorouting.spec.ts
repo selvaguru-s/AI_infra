@@ -23,7 +23,7 @@ const decision = (o: { task: string; goal: string; chosen: string; sticky?: bool
 type Seed = { id: string; hoursAgo: number; project?: "main" | "other"; mode?: string; agent?: string; served: string; status?: number; routing: string };
 const A: Cand[] = [["gpt-5-mini", 0.45, 0.92, "tenant", 60, 0.0003, 850], ["gpt-5-nano", 0.2, 0.9, "baseline", 0, 0.00005], ["gpt-5", -0.3, 0.95, "baseline", 0, 0.004, 2100]];
 const SEEDS: Seed[] = [
-  { id: "req_rt0001", hoursAgo: 1, agent: "auto-bot", served: "gpt-5-mini", routing: decision({ task: "extraction", goal: "cost", chosen: "gpt-5-mini", cands: A, dropped: [["deepseek-chat", "no vision support"], ["o3", "output price $40 per 1M is above the cap of $15"]] }) },
+  { id: "req_rt0001", hoursAgo: 1, agent: "auto-bot", served: "gpt-5-mini", routing: decision({ task: "extraction", goal: "cost", chosen: "gpt-5-mini", cands: A, dropped: [["deepseek-v3.2", "no vision support"], ["o3", "output price $40 per 1M is above the cap of $15"]] }) },
   { id: "req_rt0002", hoursAgo: 2, agent: "auto-bot", served: "gpt-5-mini", routing: decision({ task: "extraction", goal: "cost", chosen: "gpt-5-mini", sticky: true, cands: A }) },
   { id: "req_rt0003", hoursAgo: 3, served: "gpt-5-nano", routing: decision({ task: "qa", goal: "balanced", chosen: "gpt-5", cands: A }) }, // gpt-5 failed: the next model answered
   { id: "req_rt0004", hoursAgo: 4, served: "gpt-5-nano", status: 500, routing: decision({ task: "code", goal: "quality", chosen: "gpt-5-nano", cands: A.slice(1) }) },
@@ -153,7 +153,7 @@ test.describe.serial("auto routing UI", () => {
     await expect(cands.first()).toContainText("your data (60)");
     await expect(cands.first()).toContainText("850 ms");
     await expect(cands.nth(1)).toContainText("our baseline");
-    await expect(dlg.getByTestId("routing-dropped")).toContainText("deepseek-chat: no vision support");
+    await expect(dlg.getByTestId("routing-dropped")).toContainText("deepseek-v3.2: no vision support");
     await expect(dlg.getByTestId("routing-dropped")).toContainText("o3: output price $40 per 1M is above the cap of $15");
     await page.keyboard.press("Escape");
     // the failover row explains itself

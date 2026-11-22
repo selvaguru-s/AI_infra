@@ -18,13 +18,13 @@ update public.org_billing set markup_pct = 50 where org_id = :'org';
 -- an org-private model, owned by `org`
 insert into public.models (public_name, owner_org_id, display_name, context_length, capabilities) values ('acme/secret-ft', :'org', 'Acme fine-tune', 8000, '{"chat":true}');
 insert into public.model_routes (model_id, provider, provider_model_id, priority, input_price, output_price)
-  select id, 'openai', 'ft:gpt-x:acme', 1, 2, 4 from public.models where public_name = 'acme/secret-ft';
+  select id, 'azure-openai', 'acme-ft', 1, 2, 4 from public.models where public_name = 'acme/secret-ft';
 
 -- signed out
 set local role anon;
 select pg_temp.check((select count(*) > 0 from public.model_catalog()), 'a signed-out visitor can browse the catalog');
 select pg_temp.check((select bool_and(markup_pct = 10) from public.model_catalog()), 'signed out: platform default markup');
-select pg_temp.check((select input_price from public.model_catalog() where public_name = 'gpt-5' and provider = 'openai') = 1.375, 'gpt-5 $1.25 cost + 10% = $1.375');
+select pg_temp.check((select input_price from public.model_catalog() where public_name = 'gpt-5' and provider = 'azure-openai') = 1.375, 'gpt-5 $1.25 cost + 10% = $1.375');
 select pg_temp.check((select count(*) from public.model_catalog() where public_name = 'acme/secret-ft') = 0, 'org-private models are not public');
 select pg_temp.check((select count(*) from public.model_catalog(:'org') where public_name = 'acme/secret-ft') = 0, 'passing an org id while signed out reveals nothing');
 select pg_temp.check((select bool_and(markup_pct = 10) from public.model_catalog(:'org')), 'signed out with an org id: still the default markup');
@@ -32,7 +32,7 @@ reset role;
 
 -- a member of org
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
-select pg_temp.check((select input_price from public.model_catalog(:'org') where public_name = 'gpt-5' and provider = 'openai') = 1.875, 'member: own 50% markup ($1.25 -> $1.875)');
+select pg_temp.check((select input_price from public.model_catalog(:'org') where public_name = 'gpt-5' and provider = 'azure-openai') = 1.875, 'member: own 50% markup ($1.25 -> $1.875)');
 select pg_temp.check((select count(*) from public.model_catalog(:'org') where public_name = 'acme/secret-ft') = 1, 'member sees their org''s own model');
 reset role;
 
@@ -52,7 +52,7 @@ reset role;
 -- Azure catalog (migration 15): Azure first, Azure-style details, price verification
 set local role anon;
 select pg_temp.check((select provider from public.model_catalog() where public_name = 'gpt-5' order by priority limit 1) = 'azure-openai', 'gpt-5 goes to Azure first');
-select pg_temp.check((select provider from public.model_catalog() where public_name = 'gpt-5' and priority = 2) = 'openai', 'OpenAI direct is the fallback');
+select pg_temp.check((select count(*) from public.model_catalog() where public_name = 'gpt-5' and priority > 1) = 0, 'Azure is the only provider of gpt-5 (OpenAI direct is switched off)');
 select pg_temp.check((select version = '2025-08-07' and max_input_tokens = 272000 and training_cutoff = date '2024-09-30' and lifecycle = 'ga' from public.model_catalog() where public_name = 'gpt-5' limit 1), 'gpt-5 carries Azure details');
 select pg_temp.check((select lifecycle = 'preview' and not price_verified and input_modalities = '{text,image}' from public.model_catalog() where public_name = 'gpt-6-sol' limit 1), 'a preview model with a placeholder price is marked unverified');
 select pg_temp.check((select price_verified from public.model_catalog() where public_name = 'gpt-5' order by priority limit 1), 'a list price is marked verified');

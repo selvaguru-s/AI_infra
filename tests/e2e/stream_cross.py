@@ -32,7 +32,7 @@ PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA6
 WORDS10 = " ".join(f"w{i}" for i in range(1, 11))
 
 # ---------- Anthropic SDK streaming ----------
-for model, route in [("claude-haiku-5-5", "native"), ("gpt-5-mini", "translated from OpenAI chunks")]:
+for model, route in [("gpt-4.1-mini", "Azure chunks translated to Anthropic events"), ("gpt-5-mini", "Azure chunks translated to Anthropic events")]:
     tag = f"Anthropic SDK stream -> {model} [{route}]"
     t0, arrivals = time.time(), []
     with A.messages.stream(model=model, max_tokens=100, messages=[{"role": "user", "content": "[[mock:words=10]] [[mock:delay=100ms]] go"}]) as s:
@@ -91,11 +91,11 @@ for model, route in [("claude-haiku-5-5", "native"), ("gpt-5-mini", "translated 
     except anthropic.RateLimitError:
         check(True, f"{tag}: provider 429 before the first token -> normal RateLimitError")
 
-# ---------- OpenAI SDK streaming to a Claude model ----------
-tag = "OpenAI SDK stream -> claude-haiku-5-5 [Anthropic events translated]"
+# ---------- OpenAI SDK streaming to an Azure model ----------
+tag = "OpenAI SDK stream -> gpt-4.1-mini [Azure passthrough]"
 t0, arrivals, text = time.time(), [], ""
 chunks = []
-for c in O.chat.completions.create(model="claude-haiku-5-5", stream=True, stream_options={"include_usage": True},
+for c in O.chat.completions.create(model="gpt-4.1-mini", stream=True, stream_options={"include_usage": True},
                                    messages=[{"role": "user", "content": "[[mock:words=10]] [[mock:delay=100ms]] go"}]):
     chunks.append(c)
     if c.choices and c.choices[0].delta.content:
@@ -104,11 +104,11 @@ check(text == WORDS10, f"{tag}: complete text")
 check(len(arrivals) == 10 and arrivals[0] < 0.6 and arrivals[-1] - arrivals[0] > 0.6, f"{tag}: incremental ({arrivals[0]:.2f}s .. {arrivals[-1]:.2f}s)")
 check(chunks[0].choices[0].delta.role == "assistant" and chunks[-2].choices[0].finish_reason == "stop", f"{tag}: role first, finish_reason stop")
 check(not chunks[-1].choices and chunks[-1].usage and chunks[-1].usage.prompt_tokens > 0 and chunks[-1].usage.completion_tokens > 0, f"{tag}: usage chunk when requested")
-chunks = list(O.chat.completions.create(model="claude-haiku-5-5", stream=True, messages=[{"role": "user", "content": "[[mock:words=3]] x"}]))
+chunks = list(O.chat.completions.create(model="gpt-4.1-mini", stream=True, messages=[{"role": "user", "content": "[[mock:words=3]] x"}]))
 check(all(c.choices for c in chunks), f"{tag}: no usage chunk when not requested")
 
 args, name, cid, finish = "", None, None, None
-for c in O.chat.completions.create(model="claude-haiku-5-5", stream=True, tools=OWEATHER, messages=[{"role": "user", "content": "[[mock:tool=get_weather]] weather?"}]):
+for c in O.chat.completions.create(model="gpt-4.1-mini", stream=True, tools=OWEATHER, messages=[{"role": "user", "content": "[[mock:tool=get_weather]] weather?"}]):
     if not c.choices: continue
     d = c.choices[0].delta
     for tc in d.tool_calls or []:
@@ -117,21 +117,21 @@ for c in O.chat.completions.create(model="claude-haiku-5-5", stream=True, tools=
 check(name == "get_weather" and cid and json.loads(args) == {"city": "Paris"} and finish == "tool_calls", f"{tag}: streamed tool_calls arguments assemble to valid JSON")
 
 before = cancelled()
-st = O.chat.completions.create(model="claude-haiku-5-5", stream=True, messages=[{"role": "user", "content": "[[mock:words=200]] [[mock:delay=50ms]] long"}])
+st = O.chat.completions.create(model="gpt-4.1-mini", stream=True, messages=[{"role": "user", "content": "[[mock:words=200]] [[mock:delay=50ms]] long"}])
 n = 0
 for _ in st:
     n += 1
     if n == 3: break
 st.close()
-check(wait_cancel(before), f"{tag}: client disconnect cancels the upstream Anthropic stream")
+check(wait_cancel(before), f"{tag}: client disconnect cancels the upstream stream")
 for label, directive in [("mid-stream provider error", "[[mock:words=20]] [[mock:streamerr=3]]"), ("upstream connection drop", "[[mock:words=20]] [[mock:drop=3]]")]:
     try:
-        for _ in O.chat.completions.create(model="claude-haiku-5-5", stream=True, messages=[{"role": "user", "content": directive}]): pass
+        for _ in O.chat.completions.create(model="gpt-4.1-mini", stream=True, messages=[{"role": "user", "content": directive}]): pass
         check(False, f"{tag}: {label} should raise")
     except openai.APIError:
         check(True, f"{tag}: {label} -> SDK raises")
 try:
-    O.chat.completions.create(model="claude-haiku-5-5", stream=True, messages=[{"role": "user", "content": "[[mock:429]]"}])
+    O.chat.completions.create(model="gpt-4.1-mini", stream=True, messages=[{"role": "user", "content": "[[mock:429]]"}])
     check(False, f"{tag}: 429 should raise")
 except openai.RateLimitError:
     check(True, f"{tag}: 429 before the first token -> normal RateLimitError")

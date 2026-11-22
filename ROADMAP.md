@@ -3,6 +3,9 @@
 Source spec: `product_plan.md`. Tracker: `PROGRESS.md`.
 Each module is sized for **one Claude Pro session (~30-60 min)** and must end with a passing acceptance check.
 
+## Direction change (2026-11-22): Azure AI Foundry only
+Modules 1.8 (provider part), 1.10, 1.21 and 1.22 are superseded. The new module list (Z0-Z8, A1, C1-C4, R1, B1, S1, H1, revised Phase 4, Phase 5 on Azure fine-tuning) is in `docs/plans/2026-11-22-azure-only.md` and the "Azure-only pivot" checklist in `PROGRESS.md`. Phase 4 and 5 text below is the OLD plan until those modules are done.
+
 ## Working rules (read first, every session)
 1. Do **one module per session**. Do not start the next one.
 2. Start every session with the prompt template below.

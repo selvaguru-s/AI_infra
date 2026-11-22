@@ -32,7 +32,7 @@ def svc(method, path, body=None, extra=None):
 
 
 # ---- the real prices of the candidates
-names = ",".join(ALLOWED + ["deepseek-chat"])
+names = ",".join(ALLOWED + ["deepseek-v3.2"])
 price = {}
 for r in svc("GET", f"/rest/v1/model_routes?select=input_price,output_price,priority,models!inner(public_name,owner_org_id,capabilities)&models.owner_org_id=is.null&priority=eq.1&models.public_name=in.({names})"):
     price[r["models"]["public_name"]] = (float(r["input_price"]), float(r["output_price"]), r["models"]["capabilities"])
@@ -158,13 +158,13 @@ check(st == 200 and h.get("x-model-used") == second and "server_error" in h.get(
 st, h = chat(goal="quality", session=f"fo-{nonce}", text=TEXT + " after the failure")
 check(st == 200 and h.get("x-model-used") == second, f"the session now stays on the model that worked [{h.get('x-model-used')}]")
 
-# ---- images go to a vision model (deepseek-chat has no vision)
-supa.as_user(jwt, "PATCH", f"/rest/v1/model_profiles?id=eq.{bot['id']}", {"limits": {"allowed_models": ["deepseek-chat", "gpt-5-nano", "gpt-5-mini"]}})
+# ---- images go to a vision model (deepseek-v3.2 has no vision)
+supa.as_user(jwt, "PATCH", f"/rest/v1/model_profiles?id=eq.{bot['id']}", {"limits": {"allowed_models": ["deepseek-v3.2", "gpt-5-nano", "gpt-5-mini"]}})
 time.sleep(WAIT)
 img = {"model": "auto", "max_tokens": 50, "messages": [{"role": "user", "content": [{"type": "text", "text": "what is in this picture " + nonce}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgo="}}]}]}
 st, h = chat(body=img, goal="cost")
 vision_ok = st == 200 and price.get(h.get("x-model-used"), (0, 0, {}))[2].get("vision")
-check(vision_ok and h.get("x-model-used") != "deepseek-chat", f"an image request goes to a vision-capable model [{st} {h.get('x-model-used')}]")
+check(vision_ok and h.get("x-model-used") != "deepseek-v3.2", f"an image request goes to a vision-capable model [{st} {h.get('x-model-used')}]")
 supa.as_user(jwt, "PATCH", f"/rest/v1/model_profiles?id=eq.{bot['id']}", {"limits": {"allowed_models": ALLOWED}})
 time.sleep(WAIT)
 

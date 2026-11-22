@@ -64,11 +64,11 @@ test.describe.serial("savings insights", () => {
     // frontier model, tiny answers: 10 x cost 0.05 = 0.50 -> 0.8 * 0.50 = $0.40
     for (let k = 0; k < 10; k++) add({ model: "gpt-5", prompt_hash: `ht${k}`, prompt_tokens: 30, completion_tokens: 10, cost_usd: "0.05000000" });
     // max_tokens far above output: 5 requests
-    for (let k = 0; k < 5; k++) add({ model: "claude-haiku-5-5", prompt_hash: `hm${k}`, prompt_tokens: 30, completion_tokens: 100, max_tokens_requested: 4000, cost_usd: "0.00100000" });
+    for (let k = 0; k < 5; k++) add({ model: "gpt-4.1-mini", prompt_hash: `hm${k}`, prompt_tokens: 30, completion_tokens: 100, max_tokens_requested: 4000, cost_usd: "0.00100000" });
     // billed errors: 2 x 0.02 = $0.04
-    for (let k = 0; k < 2; k++) add({ model: "claude-haiku-5-5", status: 500, prompt_hash: `he${k}`, cost_usd: "0.02000000" });
+    for (let k = 0; k < 2; k++) add({ model: "gpt-4.1-mini", status: 500, prompt_hash: `he${k}`, cost_usd: "0.02000000" });
     // failovers: 3 requests with 2 attempts
-    for (let k = 0; k < 3; k++) add({ model: "claude-haiku-5-5", attempts: 2, latency_ms: 900, prompt_hash: `hr${k}`, prompt_tokens: 30, completion_tokens: 100, cost_usd: "0.00100000" });
+    for (let k = 0; k < 3; k++) add({ model: "gpt-4.1-mini", attempts: 2, latency_ms: 900, prompt_hash: `hr${k}`, prompt_tokens: 30, completion_tokens: 100, cost_usd: "0.00100000" });
     await chExec("INSERT INTO gateway.requests SETTINGS date_time_input_format='best_effort' FORMAT JSONEachRow", reqs.map((r) => JSON.stringify(r)).join("\n"));
 
     await signInToOrg(page);

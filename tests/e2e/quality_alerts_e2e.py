@@ -106,12 +106,12 @@ try:
     check(len(alerts_of(rule)) == 1, "nothing more happens once resolved")
 
     # ---- scoping: another model's scores do not hide a drop in the rule's model
-    svc("PATCH", f"/rest/v1/alert_rules?id=eq.{rule}", {"params": {"drop": 0.05, "window_days": 7, "min_scores": 30, "model": "claude-haiku-5-5"}})
-    seed(8, 13.5, 40, 0.90, model="claude-haiku-5-5", tag="hb")
-    seed(0.5, 6.5, 40, 0.60, model="claude-haiku-5-5", tag="hr")
+    svc("PATCH", f"/rest/v1/alert_rules?id=eq.{rule}", {"params": {"drop": 0.05, "window_days": 7, "min_scores": 30, "model": "gpt-4.1-mini"}})
+    seed(8, 13.5, 40, 0.90, model="gpt-4.1-mini", tag="hb")
+    seed(0.5, 6.5, 40, 0.60, model="gpt-4.1-mini", tag="hr")
     worker_once()
     a = alerts_of(rule)
-    check(len(a) == 2 and a[1]["resolved_at"] is None and (a[1]["details"] or {}).get("model") == "claude-haiku-5-5", "a rule filtered to one model fires on that model's own drop (a new alert)")
+    check(len(a) == 2 and a[1]["resolved_at"] is None and (a[1]["details"] or {}).get("model") == "gpt-4.1-mini", "a rule filtered to one model fires on that model's own drop (a new alert)")
 finally:
     svc("DELETE", f"/rest/v1/alert_rules?org_id=eq.{org}&name=like.e2e*")
     for r in was:

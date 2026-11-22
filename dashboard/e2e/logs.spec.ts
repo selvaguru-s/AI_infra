@@ -11,7 +11,7 @@ const now = Date.now();
 const seeds: Seed[] = Array.from({ length: N }, (_, i) => ({
   i,
   ts: new Date(now - (i * 20 + 5) * 60_000),
-  model: ["gpt-5-mini", "gpt-5", "deepseek-chat"][i % 3],
+  model: ["gpt-5-mini", "gpt-5", "deepseek-v3.2"][i % 3],
   provider: ["openai", "openai", "deepseek"][i % 3],
   status: i % 15 === 0 ? 402 : i % 10 === 0 ? 500 : i % 7 === 0 ? 429 : 200,
   tags: (i % 4 === 0 ? { customer: "acme" } : i % 4 === 1 ? { customer: "globex" } : {}) as Record<string, string>,
