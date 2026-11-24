@@ -79,7 +79,7 @@ select pg_temp.reset();
 
 -- ================= as a platform admin (by identity)
 select pg_temp.as_admin('00000000-0000-0000-0000-0000000ca001');
-select count(*) as changes0 from public.platform_list_changes(200) \gset
+select coalesce(max(id), 0) as changes0 from public.platform_list_changes(200) \gset
 
 -- ---- providers
 select pg_temp.check((public.platform_save_provider('acme-ai', '{"display_name":"Acme AI","website":"https://acme.example.com"}') ->> 'kind') = 'other', 'a new provider is created; its kind is "other" (no gateway code yet)');
@@ -177,7 +177,7 @@ select pg_temp.as_admin('00000000-0000-0000-0000-0000000ca001');
 select public.platform_save_model('zz-test-model', '{"enabled":true}') is not null as _;
 
 -- ================= history
-select pg_temp.check((select count(*) from public.platform_list_changes(200)) > :changes0, 'changes were recorded');
+select pg_temp.check((select max(id) from public.platform_list_changes(200)) > :changes0, 'changes were recorded');
 select pg_temp.check((select count(*) from public.platform_list_changes(200) where actor_email = 'pa@t.test') >= 10, 'each change names the admin who made it');
 select pg_temp.check((select before is null and after ->> 'public_name' = 'zz-test-model' from public.platform_list_changes(200) where entity = 'model' and action = 'insert' and label = 'zz-test-model' limit 1), 'an insert has no "before" and the full row as "after"');
 select pg_temp.check((select (before ->> 'input_price')::numeric = 1 and (after ->> 'input_price')::numeric = 4 from public.platform_list_changes(200) where entity = 'route' and action = 'update' and row_id = :'r1' order by id limit 1), 'an update keeps the row before and after');
@@ -234,9 +234,9 @@ select pg_temp.denied('insert into public.models (public_name, display_name, con
 select pg_temp.denied('insert into public.model_aliases (alias, model_id) select ''al/ias'', id from public.models limit 1', 'an alias cannot contain a slash (table check)', '23514');
 -- the older price function still works (and is logged by the trigger)
 select pg_temp.as_admin('00000000-0000-0000-0000-0000000ca001');
-select count(*) as before_old from public.platform_list_changes(200) \gset
+select coalesce(max(id), 0) as before_old from public.platform_list_changes(200) \gset
 select public.platform_set_route_price('zz-test-model', 'bedrock', 2, 4, null);
-select pg_temp.check((select count(*) from public.platform_list_changes(200)) > :before_old, 'the older platform_set_route_price is still logged');
+select pg_temp.check((select max(id) from public.platform_list_changes(200)) > :before_old, 'the older platform_set_route_price is still logged');
 select pg_temp.reset();
 rollback;
 \echo CATALOG ADMIN A TESTS PASSED

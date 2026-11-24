@@ -17,7 +17,7 @@ end $$;
 select pg_temp.check((select kind from public.models where public_name = 'gpt-5' and owner_org_id is null) = 'chat', 'existing chat models are kind chat');
 select pg_temp.check((select kind from public.models where public_name = 'text-embedding-3-small' and owner_org_id is null) = 'embeddings', 'the embedding model is kind embeddings');
 select pg_temp.check(not exists (select 1 from public.model_routes where enabled and deployed_at is null), 'every enabled route that serves today counts as deployed');
-select pg_temp.check((select count(*) from public.model_routes where price_unit <> 'token' or unit_price is not null) = 0, 'no existing route has a non-token unit');
+select pg_temp.check((select count(*) from public.model_routes where enabled and (price_unit <> 'token' or unit_price is not null)) = 0, 'no route that serves has a non-token unit');
 
 -- ================= constraints
 select pg_temp.denied($$insert into public.models (public_name, display_name, context_length, kind) values ('zz-bad-kind', 'x', 1000, 'banana')$$, 'an unknown kind is refused');

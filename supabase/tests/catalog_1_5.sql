@@ -23,8 +23,11 @@ end $$;
 -- ---- seed health (reads the real seeded catalog) ----
 select pg_temp.check((select count(*) from public.models where owner_org_id is null and enabled) >= 10, 'at least 10 public models seeded');
 select pg_temp.check((select count(distinct provider) from public.model_routes) >= 5, 'routes cover at least 5 providers');
+-- a model may wait without an enabled route only when it was imported (module C3b): it has routes, and none of them was ever deployed
 select pg_temp.check(not exists (select 1 from public.models m where m.owner_org_id is null and m.enabled and (m.capabilities ->> 'chat' = 'true' or m.capabilities ->> 'embeddings' = 'true')
-   and not exists (select 1 from public.model_routes r where r.model_id = m.id and r.enabled)), 'every public model has an enabled route');
+   and not exists (select 1 from public.model_routes r where r.model_id = m.id and r.enabled)
+   and (not exists (select 1 from public.model_routes r where r.model_id = m.id) or exists (select 1 from public.model_routes r where r.model_id = m.id and r.deployed_at is not null))),
+   'every public model has an enabled route (or is an import whose routes are all still undeployed)');
 select pg_temp.check(not exists (select 1 from public.model_routes r group by r.model_id having min(priority) <> 1), 'every model has a priority-1 route');
 select pg_temp.check(not exists (select 1 from public.model_aliases a join public.models m on m.public_name = a.alias), 'no alias shadows a real model name');
 select pg_temp.check(not exists (select 1 from public.models where public_name ~ '^claude-.*[0-9]\.[0-9]'), 'canonical claude ids use dashes (dotted forms are aliases)');

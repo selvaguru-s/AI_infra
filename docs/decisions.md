@@ -661,3 +661,10 @@
 - An embeddings-only model (capabilities.embeddings and not chat) is served as embeddings even if its kind is still the column default `chat`, so a model made without a kind keeps working.
 - `model_routes.price_unit` + `unit_price` hold non-token prices; token routes keep input/output price per 1M tokens and unit_price null. `deployed_at` null means not deployed on our Azure resource yet; the gateway still serves only ENABLED routes, so a route imported by C3b stays disabled until it is deployed.
 - Existing routes were marked deployed at the migration time: they already serve (against the mock). R1 confirms the real ones.
+
+## 2026-11-25: C3b, the Foundry catalog import
+- The import is a generated, idempotent migration (scripts/catalog/foundry_import.py) that only inserts what the catalog lacks. A model already in the catalog keeps its routes, prices and flags; only its retirement date is filled in. A later price refresh does not need a new migration; a changed list of models does.
+- Imported models are enabled; their one Azure route is disabled and has no deployment (deployed_at null), so nothing imported is callable until an operator deploys it and switches the route on. The old invariant "every enabled model has an enabled route" became "...unless it is an import whose routes were never deployed".
+- model_catalog() stays callable-only; model_catalog_planned() lists the routes that are not callable yet, so the Models page can show them marked (C4) without the advisor, evals and pricing code seeing models nobody can call.
+- Prices from the Retail Prices API are a starting value, never "verified": verified_at stays null and an operator verifies. A model without a price has 0: its route must not be switched on before the price is entered.
+- Placeholder baseline scores for imported chat models use the tier formula of migrations 32 and 40, guessed from the model name, all marked not verified.
