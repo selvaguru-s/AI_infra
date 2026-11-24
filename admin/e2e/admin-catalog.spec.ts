@@ -82,14 +82,15 @@ test.describe.serial("platform admin: providers and offers", () => {
     await svc("POST", "models", { public_name: MODEL, display_name: "E2E Admin Model", vendor: "E2E", context_length: 8000, capabilities: { chat: true, streaming: true } });
   });
 
-  test("providers: add one (it is only a name), refuse a bad id, edit, switch off and on", async ({ page }) => {
+  test("providers: add one (an Azure resource), refuse a bad id, edit, switch off and on", async ({ page }) => {
     test.setTimeout(150_000);
     await signIn(page);
     await page.goto("/catalog");
     await expect(page.getByRole("heading", { name: "Catalog", exact: true })).toBeVisible();
     await page.getByRole("tab", { name: /Providers/ }).click();
     const table = page.getByRole("table", { name: "Providers" });
-    for (const name of ["Azure OpenAI", "OpenAI", "Anthropic", "Amazon Bedrock", "Google Gemini", "DeepSeek"]) await expect(table.getByRole("row", { name: new RegExp(`^${name} `) })).toContainText("Built in");
+    await expect(table.getByRole("row", { name: /^Azure OpenAI / })).toContainText("Built in");
+    for (const name of ["OpenAI", "Anthropic", "Amazon Bedrock", "Google Gemini", "DeepSeek"]) await expect(table.getByRole("row", { name: new RegExp(`^${name} `) })).toHaveCount(0); // Z6: removed providers are not listed
 
     await page.getByRole("button", { name: "Add provider" }).click();
     const dlg = page.getByRole("dialog");
@@ -103,9 +104,9 @@ test.describe.serial("platform admin: providers and offers", () => {
     await dlg.getByRole("button", { name: "Add provider" }).click();
     await expect(page.getByText(/Gateways pick it up within about a minute/)).toBeVisible();
     const row = table.getByRole("row", { name: /E2E Prov/ });
-    await expect(row).toContainText("No gateway code yet");
+    await expect(row).toContainText("Built in"); // a provider added here is an Azure resource (adapter azure)
     await expect(row).toContainText("0 of 0");
-    expect(((await rows(`providers?id=eq.${PROV}&select=kind,badge,enabled`))[0] as { kind: string; badge: string }).kind).toBe("other");
+    expect(((await rows(`providers?id=eq.${PROV}&select=kind,adapter,badge,enabled`))[0] as { kind: string; adapter: string }).adapter).toBe("azure");
 
     await row.getByRole("button", { name: "Edit E2E Prov" }).click();
     await expect(page.getByRole("dialog").getByLabel("Id", { exact: true })).toBeDisabled();

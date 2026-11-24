@@ -40,7 +40,7 @@ import anthropic
 client = anthropic.Anthropic(base_url="${GATEWAY}", api_key=os.environ["GATEWAY_API_KEY"])
 
 message = client.messages.create(
-    model="claude-haiku-5-5",
+    model="gpt-5-mini",
     max_tokens=100,
     messages=[{"role": "user", "content": "Say hello in five words."}],
 )
@@ -80,7 +80,7 @@ export default function Quickstart() {
         { label: "Python", lang: "python", code: python },
         { label: "Node", lang: "javascript", code: node },
       ]} />
-      <p>Any model in the catalog works in this OpenAI format, including Claude, Gemini and DeepSeek models: the gateway translates the request and the answer for you. List the names with <code>GET /v1/models</code> or on the public <Link href="/models">Models page</Link>.</p>
+      <p>Any model in the catalog works in this OpenAI format, including models that are not from OpenAI: the gateway translates the request and the answer for you. List the names with <code>GET /v1/models</code> or on the public <Link href="/models">Models page</Link>.</p>
 
       <h3>Already using the Anthropic library?</h3>
       <CodeBlock title="Anthropic SDK (Python)" lang="python" code={anthropic} />
@@ -94,7 +94,7 @@ export default function Quickstart() {
         <thead><tr><th>Endpoint</th><th>What it is</th></tr></thead>
         <tbody>
           <tr><td><code>POST /v1/chat/completions</code></td><td>OpenAI chat format. Streaming (<code>stream: true</code>) works.</td></tr>
-          <tr><td><code>POST /v1/messages</code></td><td>Anthropic Messages format. Any model can answer; non-Claude models are translated.</td></tr>
+          <tr><td><code>POST /v1/messages</code></td><td>Anthropic Messages format. Any model can answer; the request and answer are translated.</td></tr>
           <tr><td><code>POST /v1/responses</code></td><td>OpenAI Responses format, <strong>stateless</strong>: <code>previous_response_id</code>, <code>conversation</code>, <code>store: true</code> and hosted tools (web search, file search, …) are refused with a 400.</td></tr>
           <tr><td><code>POST /v1/embeddings</code></td><td>OpenAI-compatible embeddings, for models that offer them.</td></tr>
           <tr><td><code>POST /v1/messages/count_tokens</code></td><td>Exact for Claude models, an estimate for the others (header <code>x-gateway-token-count</code> says which).</td></tr>

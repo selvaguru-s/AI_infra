@@ -121,7 +121,7 @@ export function RulesView({ rules, agents, keys, models, projects, project, hits
               <SimpleSelect label={dlg.input.scope === "project" ? "Project" : dlg.input.scope === "agent" ? "Agent" : "API key"} value={dlg.input.scopeId}
                 onChange={(v) => set({ scopeId: v })} items={[["", "Choose…"], ...scopeObjects(dlg.input.scope)]} showLabel />
             )}
-            <TextInput label="When code asks for" value={dlg.input.pattern} onChange={(v) => set({ pattern: v })} placeholder="gpt-4o*" hint="A model name. * matches anything, e.g. claude-* or *-mini." />
+            <TextInput label="When code asks for" value={dlg.input.pattern} onChange={(v) => set({ pattern: v })} placeholder="gpt-4o*" hint="A model name. * matches anything, e.g. gpt-5* or *-mini." />
             <SimpleSelect label="Then" value={dlg.input.action} onChange={(v) => set({ action: v as ModelRuleInput["action"] })} items={ACTIONS} showLabel />
             {dlg.input.action === "model" && <SimpleSelect label="Model to use" value={dlg.input.target} onChange={(v) => set({ target: v })} items={[["", "Choose a model"], ...modelItems]} showLabel />}
             {dlg.input.action === "model" && (

@@ -10,7 +10,7 @@ export default function HowItWorks() {
     <>
       <h2>What it is</h2>
       <p>
-        AI Gateway sits between your app and the AI companies (OpenAI, Anthropic Claude, Google Gemini, DeepSeek, Azure OpenAI, Amazon Bedrock). Instead of calling each company
+        AI Gateway sits between your app and Azure AI Foundry, where the models run. Instead of calling each company
         directly, your app calls the gateway. Your code barely changes: you change <strong>the address and the key</strong>, and keep using the same libraries.
       </p>
       <p>In return, every request goes through one place that can protect your budget, keep your app running when a provider has a bad day, and learn what each part of your app really needs.</p>

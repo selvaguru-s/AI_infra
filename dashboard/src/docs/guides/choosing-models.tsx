@@ -43,7 +43,7 @@ export default function ChoosingModels() {
       <h2>Choosing the provider</h2>
       <p>
         The same model can come from more than one provider, each with its own price: the Models page lists one row per provider. Normally you do not care: the gateway uses the provider an administrator put first and
-        switches to the next one if it has a problem. If you do care (for example to use your company&apos;s Bedrock agreement), write the provider before the model, like <code>bedrock/claude-sonnet-5-5</code>.
+        switches to the next one if it has a problem. If you do care (for example to use one Azure region), write the Azure resource before the model, like <code>azure-eastus2/gpt-5</code>.
         Then only that provider is used and there is no switching: if it is down, you get an error instead of an answer from somewhere else. Details: <Link href="/docs/developers/model-selection">Model selection</Link>.
       </p>
 

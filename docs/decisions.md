@@ -632,3 +632,8 @@
 ## 2026-11-24: Z5b, credentials Azure only
 - provider_credentials.provider is a foreign key to providers plus a trigger that requires adapter = 'azure' for ACTIVE rows (a CHECK cannot read another table; revoked history rows may still name a removed provider, but the foreign key keeps them real).
 - The function create_provider_credential accepts ONLY 'azure-openai' (one customer key, BYOK by adapter, decision of A1); the trigger is the generic table guard. The region column and parameter are gone.
+
+## 2026-11-24: Z6, dashboard and operator app Azure only
+- A customer has one Azure key and endpoint (stored under azure-openai); the form has no provider picker. The endpoint rule is checked in the server action with the same regex as the database.
+- The prompt_cache project setting is removed from the dashboard and from the gateway's settings parser; old values in projects.cache_settings are ignored.
+- The operator Catalog shows only providers with adapter azure and their offers. Models and aliases are still listed in full so switched-off models can be re-enabled. Add provider always creates an Azure resource.

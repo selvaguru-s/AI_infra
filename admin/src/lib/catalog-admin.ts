@@ -51,11 +51,11 @@ export function validateProviderForm(f: ProviderForm, isNew: boolean): string | 
   return null;
 }
 
-/** The JSON patch for platform_save_provider: only fields that make sense to send. */
+/** The JSON patch for platform_save_provider: only fields that make sense to send. A new provider is always an Azure resource. */
 export function providerPatch(f: ProviderForm, isNew: boolean): Record<string, unknown> {
   const p: Record<string, unknown> = { display_name: f.displayName.trim(), website: f.website.trim() === "" ? null : f.website.trim(), notes: f.notes.trim() === "" ? null : f.notes.trim(), enabled: f.enabled, sort: Number(f.sort) };
   if (f.badge.trim() !== "") p.badge = f.badge.trim();
-  void isNew;
+  if (isNew) p.adapter = "azure"; // Azure only (Z6): every provider an operator adds is an Azure resource (region or resource), served by the Azure adapter
   return p;
 }
 
@@ -233,7 +233,7 @@ export function changedFields(c: Pick<Change, "before" | "after">): FieldChange[
 const ACTION_WORD: Record<Change["action"], string> = { insert: "Created", update: "Changed", enable: "Switched on", disable: "Switched off", reorder: "Provider order changed", delete: "Deleted" };
 export const actionWord = (a: Change["action"]): string => ACTION_WORD[a];
 
-/** "azure-openai → openai → bedrock" for a reorder entry. */
+/** "azure-openai → azure-eastus2" for a reorder entry. */
 export function orderText(side: Record<string, unknown> | null): string {
   const order = (side?.order as { provider?: string }[] | undefined) ?? [];
   return order.map((o) => o.provider ?? "?").join(" → ") || "—";

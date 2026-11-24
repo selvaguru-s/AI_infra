@@ -51,7 +51,7 @@ export default function LimitsAndFailover() {
         <li><strong>Does not fail over on</strong> errors caused by the caller (400, 413, 422 …): they are returned as they are. The same route is never retried.</li>
         <li><strong>Limits:</strong> at most <strong>3 routes</strong> per request; <strong>60 seconds</strong> overall; each attempt except the last is capped at 45 seconds (the last gets what is left). An agent&apos;s backup models and automatic choice&apos;s ranked #2 and #3 use the same 3-route limit.</li>
         <li><strong>Streaming</strong> fails over only before the first token. After the first byte a failure ends the stream with an <code>error</code> event (and <code>response.failed</code> on the Responses API); it never switches provider mid-answer.</li>
-        <li>Callers get the format they asked for even after a cross-format failover: a native Claude route that fails can be followed by an OpenAI-style route and an Anthropic-format caller still receives a Messages answer.</li>
+        <li>Callers get the format they asked for even after a cross-format failover: an Anthropic-format caller (<code>/v1/messages</code>) still receives a Messages answer even when a failed route is followed by another Azure route.</li>
         <li>When nothing succeeds: one route tried gives that route&apos;s own mapping (429, 502, 504); several tried and all rate limited gives 429 with the shortest <code>Retry-After</code>; mixed failures give 503 <code>all_providers_failed</code> with <code>Retry-After: 5</code>; every route skipped by an open circuit gives 503 <code>no_provider_available</code> with the time until a probe is possible.</li>
       </ul>
 

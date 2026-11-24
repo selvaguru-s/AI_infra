@@ -5,7 +5,7 @@ export const PAGE_HELP: Record<string, { title: string; text: string }> = {
   "/projects": { title: "Projects", text: "A project is one app or environment, for example “website” or “staging”. Keys, limits and logs are kept per project." },
   "/keys": { title: "API keys", text: "Your app sends this key with every request instead of the AI providers' own keys. Create one per app, so you can stop one without affecting the others." },
   "/playground": { title: "Playground", text: "Try any model right here without writing code, or switch to Compare models to send one prompt to 2 to 4 models and see answers, speed and cost side by side. Requests are real: they show up in Logs and use your credit." },
-  "/credentials": { title: "Provider keys", text: "Optional: add your own account keys from OpenAI, Anthropic and others, so requests are billed by them directly instead of from your credit here." },
+  "/credentials": { title: "Provider keys", text: "Optional: add your own Azure key and endpoint, so requests are billed by Azure directly instead of from your credit here." },
   "/models": { title: "Models", text: "Every AI model you can call, with what it can do and how long a conversation it can handle." },
   "/usage": { title: "Usage", text: "How much you spent, how many requests ran, and how fast and reliable they were, by day, model and customer." },
   "/logs": { title: "Logs", text: "Every request your apps made: who, which model, what it cost, how long it took, and whether it worked. Click a row for details." },

@@ -25,7 +25,8 @@ describe("provider form", () => {
     expect(validateProviderForm({ ...ok, id: "" }, false)).toBeNull();
   });
   it("builds a patch with the badge only when one was typed (the database picks a default otherwise)", () => {
-    expect(providerPatch(ok, true)).toEqual({ display_name: "Acme AI", website: null, notes: null, enabled: true, sort: 100 });
+    expect(providerPatch(ok, true)).toEqual({ display_name: "Acme AI", website: null, notes: null, enabled: true, sort: 100, adapter: "azure" });
+    expect(providerPatch(ok, false)).not.toHaveProperty("adapter"); // the adapter is set on creation only
     expect(providerPatch({ ...ok, badge: " AC ", website: "https://a.example.com" }, true)).toMatchObject({ badge: "AC", website: "https://a.example.com" });
   });
 });

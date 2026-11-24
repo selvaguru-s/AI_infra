@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 
-/** A small button that copies `text` (for example "bedrock/claude-sonnet-5-5"). It says "Copied" for a moment, in words as well as by icon. */
+/** A small button that copies `text` (for example "azure-eastus2/gpt-5"). It says "Copied" for a moment, in words as well as by icon. */
 export function CopyName({ text, label }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
   const t = useRef<ReturnType<typeof setTimeout> | null>(null);

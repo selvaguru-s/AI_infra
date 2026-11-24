@@ -37,8 +37,8 @@ export function ProvidersTab({ providers, counts }: { providers: Provider[]; cou
         <div>
           <h2 id="providers-h" className="text-lg font-semibold tracking-tight">Providers</h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Who can serve models. Switching a provider off hides its offers and stops serving them. A provider you add here is only a name until the gateway has code to call it
-            (the ones marked &quot;Built in&quot; already have it).
+            Each Azure resource or region is a provider here. Switching one off hides its offers and stops serving them. A provider you add is an Azure resource: give it its key and
+            endpoint in the gateway environment (AZURE_&lt;ID&gt;_API_KEY and AZURE_&lt;ID&gt;_BASE_URL); the gateway picks it up within about a minute.
           </p>
         </div>
         <Button onClick={() => openForm({ isNew: true, f: emptyProviderForm() })}>Add provider</Button>

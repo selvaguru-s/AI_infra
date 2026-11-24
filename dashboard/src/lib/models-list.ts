@@ -19,7 +19,7 @@ export function offersOf(models: CatalogModel[]): Offer[] {
   return out;
 }
 
-/** What a caller writes to pick this provider: "bedrock/claude-sonnet-5-5". */
+/** What a caller writes to pick this provider: "azure-eastus2/gpt-5". */
 export const pinName = (o: Pick<Offer, "model" | "route">): string => `${o.route.provider}/${o.model.id}`;
 
 export type OfferFilter = { q: string; vendor: string; stage: "all" | "ga" | "preview"; caps: string[]; provider: string };

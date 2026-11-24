@@ -30,12 +30,6 @@ export default function Caching() {
       </p>
       <p>To stay safe, everything else must be identical: the system prompt, the model, and the earlier turns of the conversation. A short follow-up like &quot;yes&quot; therefore never matches an unrelated conversation. If anything goes wrong (the lookup is slow or unavailable), it is simply treated as a miss and the request carries on normally.</p>
 
-      <h2>3. The provider&apos;s own prompt cache</h2>
-      <p>
-        Providers such as Anthropic charge less for a long, repeated beginning of a prompt (like a big system prompt). With the setting on, the gateway marks a long system prompt (about 4,096 characters or more) so the provider can reuse it.
-        The first request pays a small premium to write it, and later ones read it at the cheaper price.
-      </p>
-
       <Example title="What repeats are worth">
         <p>Suppose an app sends 10,000 requests a month and costs $200. If 3 of every 10 are exact or same-meaning repeats and caching is on, those 3,000 requests cost $0, so the bill falls to about <strong>$140</strong> (a 30% hit rate).</p>
         <p>These are illustrative numbers. Your own hit rate is on the Usage page: it is the share of requests that cost nothing.</p>

@@ -14,7 +14,7 @@ export default function Headers() {
         <thead><tr><th>Header</th><th>Value and effect</th></tr></thead>
         <tbody>
           <tr><td><code>Authorization</code> or <code>x-api-key</code></td><td>Your gateway API key (<code>Bearer &lt;key&gt;</code> or the bare key).</td></tr>
-          <tr><td><code>X-Gateway-Provider</code></td><td>Serve this request from ONE provider only, for example <code>bedrock</code> or <code>openai</code> (the same as writing <code>provider/model</code> as the model name). There is no failover to another provider. See <Link href="/docs/developers/model-selection">Model selection</Link>.</td></tr>
+          <tr><td><code>X-Gateway-Provider</code></td><td>Serve this request from ONE provider only, for example <code>azure-eastus2</code> (the same as writing <code>provider/model</code> as the model name). There is no failover to another provider. See <Link href="/docs/developers/model-selection">Model selection</Link>.</td></tr>
           <tr><td><code>X-Agent</code></td><td>Name of an agent to use for this request. An unknown name is a 400 <code>agent_not_found</code>. A key that already has an agent ignores this header.</td></tr>
           <tr><td><code>x-gateway-goal</code></td><td>For <code>model: &quot;auto&quot;</code>: <code>cost</code>, <code>balanced</code>, <code>quality</code> or <code>speed</code>. An invalid value is ignored (the explanation says so), not rejected. A locked agent keeps its own goal.</td></tr>
           <tr><td><code>X-Gateway-Session-Id</code></td><td>Keeps one conversation on the same model for 30 minutes when using <code>auto</code>. Also recorded for tracing. Without it, a hash of the system prompt and first user message is used.</td></tr>
@@ -23,7 +23,7 @@ export default function Headers() {
           <tr><td><code>x-gateway-semantic-threshold</code></td><td>A number from 0.5 to 1: the similarity needed for a meaning-based cache hit on this request (default 0.95). Values outside the range are ignored.</td></tr>
           <tr><td><code>x-gateway-prompt</code></td><td>Use a stored prompt: <code>slug</code>, <code>slug@label</code> or <code>slug@3</code> (a number is a version). Variables go in the body field <code>prompt_variables</code>. The body form <code>&#123;&quot;prompt&quot;: &#123;&quot;id&quot;: …&#125;&#125;</code> wins over the header.</td></tr>
           <tr><td><code>traceparent</code> / <code>X-Gateway-Trace-Id</code></td><td>Continue your own trace. The gateway returns <code>traceparent</code> pointing at its span.</td></tr>
-          <tr><td><code>anthropic-version</code>, <code>anthropic-beta</code></td><td>Passed through to Anthropic on <code>/v1/messages</code>.</td></tr>
+          <tr><td><code>anthropic-version</code>, <code>anthropic-beta</code></td><td>Accepted on <code>/v1/messages</code>; the gateway translates the request, so nothing is sent on to a provider.</td></tr>
         </tbody>
       </table>
 

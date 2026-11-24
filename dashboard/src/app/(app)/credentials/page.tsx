@@ -17,7 +17,7 @@ export default async function CredentialsPage() {
   return (
     <CredentialsView
       orgId={ctx.org.id}
-      creds={(creds ?? []).map((c) => ({ ...c, region: null })) as CredentialRow[]}
+      creds={(creds ?? []) as CredentialRow[]}
       mode={(org?.credential_mode as string) ?? "platform"}
       fallback={!!org?.byok_fallback_to_platform}
       canChangeMode={can(ctx.role, "org.settings")}

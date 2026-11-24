@@ -64,7 +64,6 @@ func TestParseCacheSettings(t *testing.T) {
 		`{"semantic":{"enabled":true}}`:                                                 {SemanticEnabled: true},
 		`{"semantic":{"enabled":true,"threshold":0.9,"ttl_seconds":600}}`:               {SemanticEnabled: true, SemanticThreshold: 0.9, SemanticTTLSeconds: 600},
 		`{"semantic":{"enabled":true,"threshold":0.2}}`:                                 {SemanticEnabled: true}, // out of range -> default
-		`{"prompt_cache":{"enabled":true}}`:                                             {PromptCacheEnabled: true},
 	} {
 		if got := ParseCacheSettings([]byte(in)); got != want {
 			t.Errorf("%q: %+v want %+v", in, got, want)

@@ -63,7 +63,7 @@ export function OffersTab({ routes, models, providers }: { routes: AdminRoute[];
       </div>
       <FlashAlert flash={flash} />
       <div className="flex flex-wrap items-end gap-2">
-        <TextInput label="Search offers" value={filter.q} onChange={(v) => setFilter({ ...filter, q: v })} placeholder="gpt, claude, nova…" className="w-60" />
+        <TextInput label="Search offers" value={filter.q} onChange={(v) => setFilter({ ...filter, q: v })} placeholder="gpt, grok, llama…" className="w-60" />
         <SimpleSelect label="Provider" showLabel value={filter.provider} onChange={(v) => setFilter({ ...filter, provider: v })} items={[["", "All providers"], ...providers.map((p) => [p.id, p.display_name] as const)]} className="w-52" />
         <SimpleSelect label="Show" showLabel value={filter.state} onChange={(v) => setFilter({ ...filter, state: v as OfferFilter["state"] })}
           items={[["all", `All (${routes.length})`], ["on", "On"], ["off", "Off"], ["unverified", `Price not checked (${unverified})`]]} className="w-52" />
@@ -124,7 +124,7 @@ export function OffersTab({ routes, models, providers }: { routes: AdminRoute[];
               <p className="text-sm text-muted-foreground">The model and the provider of an offer cannot change. To move a model to another provider, add a new offer and switch this one off.</p>
             )}
             <TextInput label="Provider's model id" value={form.f.providerModelId} onChange={(v) => setForm({ ...form, f: { ...form.f, providerModelId: v } })} autoComplete="off" spellCheck={false}
-              hint="What the provider calls this model: an OpenAI model name, an Azure deployment name, a Bedrock id such as us.amazon.nova-pro-v1:0." />
+              hint="What the provider calls this model: the name of your Azure deployment, usually the same as the model name, such as gpt-5." />
             <div className="grid gap-3 sm:grid-cols-3">
               <TextInput label="Input price" value={form.f.input} onChange={(v) => setForm({ ...form, f: { ...form.f, input: v } })} inputMode="decimal" />
               <TextInput label="Output price" value={form.f.output} onChange={(v) => setForm({ ...form, f: { ...form.f, output: v } })} inputMode="decimal" />

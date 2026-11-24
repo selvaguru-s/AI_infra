@@ -10,7 +10,7 @@ export function SystemMapDiagram() {
       desc="Your app calls the gateway. The gateway uses Redis for fast shared state, Supabase for configuration and ClickHouse indirectly through workers, and calls the AI providers. Workers move and compute data between the stores. The dashboard reads Supabase and ClickHouse."
       nodes={[
         { id: "app", label: "Your app", sub: "OpenAI / Anthropic library", kind: "actor", col: 0, row: 1 },
-        { id: "prov", label: "AI providers", sub: "OpenAI · Anthropic · Google\nDeepSeek · Azure OpenAI", kind: "actor", col: 1, row: 0 },
+        { id: "prov", label: "Azure", sub: "Azure AI Foundry\n(one or more Azure resources)", kind: "actor", col: 1, row: 0 },
         { id: "gw", label: "Gateway", sub: "one Go service, stateless\nchecks · cache · router", col: 1, row: 1 },
         { id: "work", label: "Workers", sub: "log · alert · billing · eval\nmonitor · score · status\nsuggestion", col: 1, row: 2 },
         { id: "redis", label: "Redis", sub: "limits · budgets · sessions\nexact cache · log stream", kind: "store", col: 2, row: 0 },

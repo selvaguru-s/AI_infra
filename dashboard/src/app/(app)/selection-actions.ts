@@ -95,7 +95,7 @@ export type ModelRuleInput = {
 export async function saveModelRule(id: string | null, input: ModelRuleInput): Promise<ActionResult> {
   const ctx = await requireCap("keys.manage");
   const pattern = input.pattern.trim().toLowerCase();
-  if (!PATTERN.test(pattern)) return { ok: false, error: "Pattern: a model name, with * for any characters (e.g. gpt-4o* or claude-*)." };
+  if (!PATTERN.test(pattern)) return { ok: false, error: "Pattern: a model name, with * for any characters (e.g. gpt-5* or gpt-4.1*)." };
   if (!["org", "project", "agent", "key"].includes(input.scope) || (input.scope !== "org" && !UUID.test(input.scopeId))) return { ok: false, error: "Choose where the rule applies." };
   if (!["model", "default", "auto"].includes(input.action)) return { ok: false, error: "Choose what the rule does." };
   if (input.action === "model" && !MODEL.test(input.target)) return { ok: false, error: "Choose the model to use instead." };
@@ -196,7 +196,6 @@ export async function explainModel(model: string, keyId: string, agent: string, 
 export type CacheInput = {
   exactEnabled: boolean; exactTtlMinutes: number; nonzeroTemperature: boolean;
   semanticEnabled: boolean; threshold: number; semanticTtlMinutes: number;
-  promptCacheEnabled: boolean;
 };
 
 /** The current project's cache settings (projects.cache_settings), read by the gateway with the API key (within a minute). */
@@ -210,7 +209,6 @@ export async function saveCacheSettings(input: CacheInput): Promise<ActionResult
   const settings = {
     exact: { enabled: input.exactEnabled, ttl_seconds: input.exactTtlMinutes * 60, cache_nonzero_temperature: input.nonzeroTemperature },
     semantic: { enabled: input.semanticEnabled, threshold: Math.round(input.threshold * 1000) / 1000, ttl_seconds: input.semanticTtlMinutes * 60 },
-    prompt_cache: { enabled: input.promptCacheEnabled },
   };
   const supabase = await createClient();
   const { data, error } = await supabase.from("projects").update({ cache_settings: settings }).eq("id", ctx.project.id).eq("org_id", ctx.org.id).select("id");

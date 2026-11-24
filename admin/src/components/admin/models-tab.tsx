@@ -69,7 +69,7 @@ export function ModelsTab({ models, routes }: { models: AdminModel[]; routes: Ad
       </div>
       <FlashAlert flash={flash} />
       <div className="flex flex-wrap items-end gap-2">
-        <TextInput label="Search models" value={q} onChange={setQ} placeholder="gpt, claude, nova…" className="w-60" />
+        <TextInput label="Search models" value={q} onChange={setQ} placeholder="gpt, grok, llama…" className="w-60" />
         <SimpleSelect label="Show" showLabel value={show} onChange={(v) => setShow(v as typeof show)} items={[["all", `All (${models.length})`], ["on", "On"], ["off", "Off"]]} className="w-44" />
       </div>
       <TableFrame>
@@ -118,7 +118,7 @@ export function ModelsTab({ models, routes }: { models: AdminModel[]; routes: Ad
             <TextInput label="Display name" value={form.f.displayName} onChange={(v) => set({ displayName: v })} maxLength={100} />
             <div className="grid gap-3 sm:grid-cols-2">
               <TextInput label="Vendor" value={form.f.vendor} onChange={(v) => set({ vendor: v })} hint="Who made the model, for example OpenAI." />
-              <TextInput label="Family" value={form.f.family} onChange={(v) => set({ family: v })} hint="For example gpt or claude." />
+              <TextInput label="Family" value={form.f.family} onChange={(v) => set({ family: v })} hint="For example gpt or llama." />
             </div>
             <TextAreaInput label="Description" value={form.f.description} onChange={(v) => set({ description: v })} rows={3} maxLength={1000} />
             <div className="grid gap-3 sm:grid-cols-3">

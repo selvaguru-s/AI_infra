@@ -12,29 +12,22 @@ import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 
-export type CredentialRow = { id: string; provider: string; label: string | null; key_hint: string | null; base_url: string | null; region: string | null; created_at: string; validated_at: string | null };
+export type CredentialRow = { id: string; provider: string; label: string | null; key_hint: string | null; base_url: string | null; created_at: string; validated_at: string | null };
 
-// Which providers accept a customer's own key is a gateway capability (code), so the list of ids lives here; the NAMES come from the providers table.
-const BYOK: { id: string; needsUrl?: boolean; needsRegion?: boolean }[] = [
-  { id: "openai" }, { id: "anthropic" }, { id: "google" }, { id: "deepseek" }, { id: "azure-openai", needsUrl: true }, { id: "bedrock", needsRegion: true },
-];
+// A customer has ONE Azure key and endpoint; it serves every Azure model. Names of providers in the list come from the providers table.
+const AZURE = "azure-openai";
 const MODES: { id: string; name: string; blurb: string }[] = [
   { id: "platform", name: "Platform", blurb: "Always use our provider accounts (billed through us)." },
-  { id: "byok", name: "Bring your own keys", blurb: "Only your own provider keys are used; requests fail if you have none for that provider." },
-  { id: "hybrid", name: "Hybrid", blurb: "Your key where you added one, our accounts for other providers." },
+  { id: "byok", name: "Bring your own keys", blurb: "Only your own Azure key is used; requests fail if you have none." },
+  { id: "hybrid", name: "Hybrid", blurb: "Your Azure key if you added one, our account otherwise." },
 ];
 
 export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode, providerNames }: { orgId: string; creds: CredentialRow[]; mode: string; fallback: boolean; canChangeMode: boolean; providerNames: Record<string, string> }) {
-  const PROVIDERS = BYOK.map((b) => ({ ...b, name: providerNames[b.id] ?? b.id }));
-  const [provider, setProvider] = useState("openai");
   const [label, setLabel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
-  const [region, setRegion] = useState("");
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
-  const needsUrl = PROVIDERS.find((p) => p.id === provider)?.needsUrl;
-  const needsRegion = PROVIDERS.find((p) => p.id === provider)?.needsRegion;
 
   function run(fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>, after?: () => void) {
     start(async () => {
@@ -46,7 +39,7 @@ export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode, p
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <PageHeader title="Provider keys" description={<>Use your own provider accounts (<Term k="byok">BYOK</Term>). Keys are verified with the provider, then stored encrypted; they can never be read back.</>} />
+      <PageHeader title="Provider keys" description={<>Use your own Azure account (<Term k="byok">BYOK</Term>). Keys are verified with the provider, then stored encrypted; they can never be read back.</>} />
       <FlashAlert flash={flash} />
 
       <Card>
@@ -66,8 +59,8 @@ export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode, p
 
       <Card>
         <CardHeader>
-          <CardTitle>Add a provider key</CardTitle>
-          <CardDescription>Adding a new key for a provider replaces the previous one.</CardDescription>
+          <CardTitle>Add your Azure key</CardTitle>
+          <CardDescription>Your Azure AI Foundry or Azure OpenAI resource: its endpoint and a key. Adding a new key replaces the previous one.</CardDescription>
         </CardHeader>
         <CardContent>
           {/* Not a login form: without these hints browsers autofill the dashboard email into "Label" and the saved login password into "API key". */}
@@ -76,15 +69,13 @@ export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode, p
             className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              run(() => addCredential(orgId, provider, label, apiKey, baseUrl, region), () => { setApiKey(""); setLabel(""); setBaseUrl(""); setRegion(""); });
+              run(() => addCredential(orgId, AZURE, label, apiKey, baseUrl), () => { setApiKey(""); setLabel(""); setBaseUrl(""); });
             }}
           >
-            <SimpleSelect label="Provider" value={provider} onChange={setProvider} items={PROVIDERS.map((p) => [p.id, p.name] as const)} className="max-w-xs" />
             <TextInput label="Label (optional)" name="provider-key-label" value={label} onChange={setLabel} maxLength={120} placeholder="e.g. Production account" autoComplete="off" data-1p-ignore="" data-lpignore="true" data-bwignore="" />
-            <TextInput label="API key" name="provider-api-key" required type="password" value={apiKey} onChange={setApiKey} autoComplete="new-password" spellCheck={false} placeholder="Paste the provider key" data-1p-ignore="" data-lpignore="true" data-bwignore="" />
-            {needsUrl && <TextInput label="Endpoint URL" name="provider-endpoint" required value={baseUrl} onChange={setBaseUrl} autoComplete="off" placeholder="https://YOUR-RESOURCE.openai.azure.com" />}
-            {needsRegion && <TextInput label="AWS region" name="provider-region" required value={region} onChange={setRegion} autoComplete="off" spellCheck={false} placeholder="us-east-1" hint="Where your Bedrock models are enabled. Use an Amazon Bedrock API key (not an IAM access key)." />}
-            <div><Button type="submit" disabled={pending || apiKey.trim().length < 8 || (needsRegion && region.trim() === "")}>{pending ? "Verifying with the provider…" : "Save key"}</Button></div>
+            <TextInput label="API key" name="provider-api-key" required type="password" value={apiKey} onChange={setApiKey} autoComplete="new-password" spellCheck={false} placeholder="Paste the Azure key" data-1p-ignore="" data-lpignore="true" data-bwignore="" />
+            <TextInput label="Endpoint URL" name="provider-endpoint" required value={baseUrl} onChange={setBaseUrl} autoComplete="off" spellCheck={false} placeholder="https://YOUR-RESOURCE.services.ai.azure.com" hint="Ends in .services.ai.azure.com, .openai.azure.com or .cognitiveservices.azure.com." />
+            <div><Button type="submit" disabled={pending || apiKey.trim().length < 8 || baseUrl.trim() === ""}>{pending ? "Verifying with Azure…" : "Save key"}</Button></div>
           </form>
         </CardContent>
       </Card>
@@ -94,11 +85,11 @@ export function CredentialsView({ orgId, creds, mode, fallback, canChangeMode, p
           <TableHeader><TableRow><TableHead>Provider</TableHead><TableHead>Label</TableHead><TableHead>Key</TableHead><TableHead>Status</TableHead><TableHead>Added</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
           <TableBody>
             {creds.length === 0 && (
-              <TableRow><TableCell colSpan={6}><EmptyState icon={Plug} title="No provider keys yet" hint="Optional. Add your own OpenAI, Anthropic or other account key so those providers bill you directly." /></TableCell></TableRow>
+              <TableRow><TableCell colSpan={6}><EmptyState icon={Plug} title="No Azure key yet" hint="Optional. Add your own Azure resource key so Azure bills you directly." /></TableCell></TableRow>
             )}
             {creds.map((c) => (
               <TableRow key={c.id}>
-                <TableCell className="font-medium">{PROVIDERS.find((p) => p.id === c.provider)?.name ?? c.provider}{c.region && <span className="ml-2 font-normal text-muted-foreground">{c.region}</span>}</TableCell>
+                <TableCell className="font-medium">{providerNames[c.provider] ?? c.provider}</TableCell>
                 <TableCell>{c.label ?? ""}</TableCell>
                 <TableCell><code className="text-xs">{c.key_hint}</code></TableCell>
                 <TableCell><Tone tone={c.validated_at ? "good" : "warn"}>{c.validated_at ? "Verified" : "Not verified"}</Tone></TableCell>

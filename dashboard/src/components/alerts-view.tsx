@@ -252,7 +252,7 @@ export function AlertsView({ orgId, alerts, rules, channels, projects, canManage
             {ruleDlg.input.type === "provider_outage" && (
               <>
                 <SimpleSelect label="Alert when" value={ruleDlg.input.minStatus} onChange={(v) => set({ minStatus: v })} items={[["outage", "A provider is in outage"], ["degraded", "A provider is degraded or in outage"]]} />
-                <Field label="Only this provider (optional)" value={ruleDlg.input.provider} onChange={(v) => set({ provider: v })} placeholder="openai" />
+                <Field label="Only this provider (optional)" value={ruleDlg.input.provider} onChange={(v) => set({ provider: v })} placeholder="azure-openai" />
               </>
             )}
             {ruleDlg.input.type !== "budget" && ruleDlg.input.type !== "provider_outage" && <Field label="Only this model (optional)" value={ruleDlg.input.model} onChange={(v) => set({ model: v })} placeholder="gpt-5-mini" />}

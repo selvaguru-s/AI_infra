@@ -35,7 +35,7 @@ export function AliasesTab({ aliases, models }: { aliases: Alias[]; models: Admi
         <div>
           <h2 id="aliases-h" className="text-lg font-semibold tracking-tight">Aliases</h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Other names that reach a model, for example <span className="font-mono">claude-sonnet-5.5</span> for <span className="font-mono">claude-sonnet-5-5</span>. A real model name always wins over an alias.
+            Other names that reach a model, for example <span className="font-mono">gpt-4.1-latest</span> for <span className="font-mono">gpt-4.1</span>. A real model name always wins over an alias.
             An alias is switched off, never deleted.
           </p>
         </div>

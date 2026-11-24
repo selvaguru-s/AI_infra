@@ -8,8 +8,7 @@ import { GATEWAY } from "../shared";
 const settings = `// projects.cache_settings (Settings > Caching in the dashboard)
 {
   "exact":       { "enabled": true, "ttl_seconds": 3600, "cache_nonzero_temperature": false },
-  "semantic":    { "enabled": true, "threshold": 0.95, "ttl_seconds": 3600 },
-  "prompt_cache": { "enabled": true }
+  "semantic":    { "enabled": true, "threshold": 0.95, "ttl_seconds": 3600 }
 }`;
 
 const demo = `# same request twice, temperature 0
@@ -57,12 +56,6 @@ export default function CachingRef() {
         <li><strong>TTL:</strong> <code>semantic.ttl_seconds</code>, else the exact TTL, else 1 hour. Expired entries are purged in the database.</li>
         <li>Stored answers are JSON values, so a hit is semantically the same JSON but its key order may differ from the original bytes.</li>
       </ul>
-
-      <h2>Provider prompt caching assist</h2>
-      <p>
-        With <code>prompt_cache.enabled</code>, a plain-string system prompt of 4,096 characters or more sent to an Anthropic route gets one <code>cache_control</code> breakpoint covering the whole system prompt. The first request pays the provider&apos;s cache-write premium; later ones read at the cached price.
-        Array-form system prompts and native <code>/v1/messages</code> requests are left untouched, because the caller already controls <code>cache_control</code>. Cached input tokens appear in the log.
-      </p>
 
       <h2>Headers</h2>
       <table>

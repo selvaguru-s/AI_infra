@@ -36,7 +36,7 @@ const record = `{
     {"model": "gpt-5-mini", "score": 0.0310, "quality": 0.92, "quality_source": "tenant", "samples": 60, "est_cost_usd": 0.0003, "p95_ms": 850},
     {"model": "gpt-5-nano", "score": 0.0000, "quality": 0.90, "quality_source": "baseline", "est_cost_usd": 0.00005}
   ],
-  "dropped": [{"Model": "deepseek-chat", "Reason": "no vision support"}]
+  "dropped": [{"Model": "deepseek-v3.2", "Reason": "no vision support"}]
 }`;
 
 export default function AutoRoutingRef() {
