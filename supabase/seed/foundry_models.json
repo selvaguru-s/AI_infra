@@ -1,0 +1,4065 @@
+{
+ "source": {
+  "models_url": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure",
+  "retirement_url": "https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-retirement-schedule",
+  "page_updated_at": "2026-11-24T15:07:00.0000000Z",
+  "page_git_commit": "ba72285b638f1724cecd2fff60503de5037a2cdf",
+  "fetched_at": "2026-11-24T17:51:38Z",
+  "today": "2026-11-24",
+  "note": "rendered markdown from learn.microsoft.com (GitHub source not readable); a flag of null means the page does not say"
+ },
+ "counts": {
+  "models": 113,
+  "rows_parsed": 132,
+  "retired_left_out": 17,
+  "skipped": 1,
+  "by_kind": {
+   "chat": 65,
+   "audio": 4,
+   "embeddings": 6,
+   "image": 14,
+   "stt": 5,
+   "tts": 3,
+   "realtime": 8,
+   "rerank": 4,
+   "ocr": 3,
+   "video": 1
+  },
+  "chat_without_modality_info": 2,
+  "without_retirement_date": 13
+ },
+ "chat_without_modality_info": [
+  "gpt-4",
+  "o1-mini"
+ ],
+ "without_retirement_date": [
+  "computer-use-preview",
+  "gpt-4",
+  "gpt-5-codex",
+  "gpt-6.2-astra",
+  "gpt-6.2-sol",
+  "gpt-live-transcribe",
+  "gpt-oss-20b",
+  "gpt-realtime-2",
+  "mistral-large-3",
+  "mistral-large-4-latest",
+  "mistral-medium-3-5",
+  "o1-mini",
+  "sora-2"
+ ],
+ "retired": [
+  {
+   "id": "gpt-5.3-chat",
+   "version": "2026-03-03",
+   "reason": "marked Retired on the page"
+  },
+  {
+   "id": "gpt-5.2-chat",
+   "version": "2025-12-11",
+   "reason": "marked Retired on the page"
+  },
+  {
+   "id": "gpt-5.2-chat",
+   "version": "2026-02-10",
+   "reason": "marked Retired on the page"
+  },
+  {
+   "id": "gpt-5.1-chat",
+   "version": "2025-11-13",
+   "reason": "marked Retired on the page"
+  },
+  {
+   "id": "gpt-5-chat",
+   "version": "2025-08-07",
+   "reason": "marked Retired on the page"
+  },
+  {
+   "id": "gpt-5-chat",
+   "version": "2025-10-03",
+   "reason": "marked Retired on the page"
+  },
+  {
+   "id": "o1-preview",
+   "version": "2024-09-12",
+   "reason": "marked Retired on the page"
+  },
+  {
+   "id": "gpt-chat-latest",
+   "version": "2026-06-24",
+   "reason": "retirement date 2026-11-17 is before 2026-11-24"
+  },
+  {
+   "id": "gpt-chat-latest",
+   "version": "2026-05-05",
+   "reason": "retirement date 2026-11-17 is before 2026-11-24"
+  },
+  {
+   "id": "codex-mini",
+   "version": "2025-05-16",
+   "reason": "retirement date 2026-11-17 is before 2026-11-24"
+  },
+  {
+   "id": "o3-pro",
+   "version": "2025-06-10",
+   "reason": "retirement date 2026-11-19 is before 2026-11-24"
+  },
+  {
+   "id": "o4-mini",
+   "version": "2025-04-16",
+   "reason": "retirement date 2026-11-19 is before 2026-11-24"
+  },
+  {
+   "id": "o3",
+   "version": "2025-04-16",
+   "reason": "retirement date 2026-11-19 is before 2026-11-24"
+  },
+  {
+   "id": "o3-mini",
+   "version": "2025-01-31",
+   "reason": "retirement date 2026-11-19 is before 2026-11-24"
+  },
+  {
+   "id": "o1",
+   "version": "2024-12-17",
+   "reason": "retirement date 2026-11-19 is before 2026-11-24"
+  },
+  {
+   "id": "gpt-image-1",
+   "version": null,
+   "reason": "retirement date 2026-10-28 is before 2026-11-24"
+  },
+  {
+   "id": "cohere-command-a-plus-05-2026",
+   "version": null,
+   "reason": "retirement date 2026-10-16 is before 2026-11-24"
+  }
+ ],
+ "skipped": [
+  {
+   "section": "Microsoft models sold by Azure",
+   "row": "Microsoft-Decision-1.1",
+   "reason": "type 'decision, text classification, zero shot classific' has no gateway endpoint"
+  }
+ ],
+ "models": [
+  {
+   "id": "flux-1.1-pro",
+   "page_id": "FLUX-1.1-pro",
+   "vendor": "Black Forest Labs",
+   "family": "black forest labs",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 5000,
+   "max_input": 5000,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Black Forest Labs models sold by Azure",
+   "retires_at": "2027-01-05",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-01-05",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "flux.1-kontext-pro",
+   "page_id": "FLUX.1-Kontext-pro",
+   "vendor": "Black Forest Labs",
+   "family": "black forest labs",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 5000,
+   "max_input": 5000,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Black Forest Labs models sold by Azure",
+   "retires_at": "2027-01-05",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-01-05",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "flux.2-flex",
+   "page_id": "FLUX.2-flex",
+   "vendor": "Black Forest Labs",
+   "family": "black forest labs",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 32000,
+   "max_input": 32000,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Black Forest Labs models sold by Azure",
+   "retires_at": "2027-01-20",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-01-20",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "flux.2-pro",
+   "page_id": "FLUX.2-pro",
+   "vendor": "Black Forest Labs",
+   "family": "black forest labs",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 32000,
+   "max_input": 32000,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Black Forest Labs models sold by Azure",
+   "retires_at": "2027-01-20",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-01-20",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "cohere-command-a",
+   "page_id": "Cohere-command-a",
+   "vendor": "Cohere",
+   "family": "cohere",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 131072,
+   "max_input": 131072,
+   "max_output": 8182,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": null,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: Cohere models sold by Azure",
+   "retires_at": "2027-02-15",
+   "retirement_status": "GA",
+   "replacement": "coherelabs-command-a-plus-05-2026-fp8, coherelabs-command-a-plus-05-2026-bf16, coherelabs-command-a-plus-05-2026-w4a4",
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-02-15",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "cohere-embed-v5-fast",
+   "page_id": "Cohere-Embed-V5-Fast",
+   "vendor": "Cohere",
+   "family": "cohere",
+   "kind": "embeddings",
+   "version": null,
+   "lifecycle": "preview",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Cohere models sold by Azure",
+   "retires_at": "2027-01-23",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-01-23",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "cohere-embed-v5-pro",
+   "page_id": "Cohere-Embed-V5-Pro",
+   "vendor": "Cohere",
+   "family": "cohere",
+   "kind": "embeddings",
+   "version": null,
+   "lifecycle": "preview",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Cohere models sold by Azure",
+   "retires_at": "2027-01-23",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-01-23",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "cohere-parse-v5",
+   "page_id": "Cohere-parse-v5",
+   "vendor": "Cohere",
+   "family": "cohere",
+   "kind": "ocr",
+   "version": null,
+   "lifecycle": "preview",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "image"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Cohere models sold by Azure",
+   "retires_at": "2026-12-15",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2026-12-15",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "cohere-rerank-v4.0-fast",
+   "page_id": "Cohere-rerank-v4.0-fast",
+   "vendor": "Cohere",
+   "family": "cohere",
+   "kind": "rerank",
+   "version": null,
+   "lifecycle": "ga",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Cohere models sold by Azure",
+   "retires_at": "2027-09-14",
+   "retirement_status": "GA",
+   "replacement": "Cohere-rerank-v5-fast",
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-09-14",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "cohere-rerank-v4.0-pro",
+   "page_id": "Cohere-rerank-v4.0-pro",
+   "vendor": "Cohere",
+   "family": "cohere",
+   "kind": "rerank",
+   "version": null,
+   "lifecycle": "ga",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Cohere models sold by Azure",
+   "retires_at": "2027-09-14",
+   "retirement_status": "GA",
+   "replacement": "Cohere-rerank-v5-pro",
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-09-14",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "cohere-rerank-v5-fast",
+   "page_id": "Cohere-rerank-v5-fast",
+   "vendor": "Cohere",
+   "family": "cohere",
+   "kind": "rerank",
+   "version": null,
+   "lifecycle": "preview",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Cohere models sold by Azure",
+   "retires_at": "2027-02-12",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-02-12",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "cohere-rerank-v5-pro",
+   "page_id": "Cohere-rerank-v5-pro",
+   "vendor": "Cohere",
+   "family": "cohere",
+   "kind": "rerank",
+   "version": null,
+   "lifecycle": "preview",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Cohere models sold by Azure",
+   "retires_at": "2027-02-12",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-02-12",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "embed-v-4-0",
+   "page_id": "embed-v-4-0",
+   "vendor": "Cohere",
+   "family": "cohere",
+   "kind": "embeddings",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 512,
+   "max_input": 512,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Cohere models sold by Azure",
+   "retires_at": "2027-06-01",
+   "retirement_status": "GA",
+   "replacement": "Coher-embed-v5-fast, Cohere-embed-v5-pro",
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-06-01",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "deepseek-v3.2",
+   "page_id": "DeepSeek-V3.2",
+   "vendor": "DeepSeek",
+   "family": "deepseek",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 128000,
+   "max_input": 128000,
+   "max_output": 128000,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: DeepSeek models sold by Azure",
+   "retires_at": "2027-11-02",
+   "retirement_status": "GA",
+   "replacement": "DeepSeek-V4.1-Flash",
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-11-02",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "deepseek-v3.2-speciale",
+   "page_id": "DeepSeek-V3.2-Speciale",
+   "vendor": "DeepSeek",
+   "family": "deepseek",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 128000,
+   "max_input": 128000,
+   "max_output": 128000,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: DeepSeek models sold by Azure",
+   "retires_at": "2027-11-01",
+   "retirement_status": "GA",
+   "replacement": "DeepSeek-V4-Pro",
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-11-01",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "deepseek-v4-flash",
+   "page_id": "DeepSeek-V4-Flash",
+   "vendor": "DeepSeek",
+   "family": "deepseek",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 1000000,
+   "max_input": 1000000,
+   "max_output": 384000,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: DeepSeek models sold by Azure",
+   "retires_at": "2028-02-22",
+   "retirement_status": "GA",
+   "replacement": "DeepSeek-V4-Flash-0731",
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2028-02-22",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "deepseek-v4-flash-0731",
+   "page_id": "DeepSeek-V4-Flash-0731",
+   "vendor": "DeepSeek",
+   "family": "deepseek",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 1000000,
+   "max_input": 1000000,
+   "max_output": 384000,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: DeepSeek models sold by Azure",
+   "retires_at": "2026-12-03",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2026-12-03",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "deepseek-v4-pro",
+   "page_id": "DeepSeek-V4-Pro",
+   "vendor": "DeepSeek",
+   "family": "deepseek",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 1000000,
+   "max_input": 1000000,
+   "max_output": 384000,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: DeepSeek models sold by Azure",
+   "retires_at": "2028-02-22",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2028-02-22",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "deepseek-v4.1-flash",
+   "page_id": "DeepSeek-V4.1-Flash",
+   "vendor": "DeepSeek",
+   "family": "deepseek",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 1000000,
+   "max_input": 1000000,
+   "max_output": 384000,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: DeepSeek models sold by Azure",
+   "retires_at": "2026-12-15",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2026-12-15",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "llama-3.3-70b-instruct",
+   "page_id": "Llama-3.3-70B-Instruct",
+   "vendor": "Meta",
+   "family": "meta",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 128000,
+   "max_input": 128000,
+   "max_output": 8192,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: Meta models sold by Azure",
+   "retires_at": "2027-02-03",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-02-03",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "llama-4-maverick-17b-128e-instruct-fp8",
+   "page_id": "Llama-4-Maverick-17B-128E-Instruct-FP8",
+   "vendor": "Meta",
+   "family": "meta",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 1000000,
+   "max_input": 1000000,
+   "max_output": 1000000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "others: Meta models sold by Azure",
+   "retires_at": "2027-02-03",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-02-03",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "mai-image-2.5",
+   "page_id": "MAI-Image-2.5",
+   "vendor": "Microsoft",
+   "family": "microsoft",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 32000,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Microsoft models sold by Azure",
+   "retires_at": "2026-11-24",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2026-11-24",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "mai-image-2.5-flash",
+   "page_id": "MAI-Image-2.5-Flash",
+   "vendor": "Microsoft",
+   "family": "microsoft",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 32000,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Microsoft models sold by Azure",
+   "retires_at": "2026-11-24",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2026-11-24",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "mai-image-2.5-pro",
+   "page_id": "MAI-Image-2.5-Pro",
+   "vendor": "Microsoft",
+   "family": "microsoft",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 32000,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Microsoft models sold by Azure",
+   "retires_at": "2026-11-24",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2026-11-24",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "mai-image-2.6",
+   "page_id": "MAI-Image-2.6",
+   "vendor": "Microsoft",
+   "family": "microsoft",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 32000,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Microsoft models sold by Azure",
+   "retires_at": "2027-05-01",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-05-01",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "mai-image-2.6-flash",
+   "page_id": "MAI-Image-2.6-Flash",
+   "vendor": "Microsoft",
+   "family": "microsoft",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 32000,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Microsoft models sold by Azure",
+   "retires_at": "2027-05-01",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-05-01",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "mai-thinking-1",
+   "page_id": "MAI-Thinking-1",
+   "vendor": "Microsoft",
+   "family": "microsoft",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 256000,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: Microsoft models sold by Azure",
+   "retires_at": "2027-03-02",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-03-02",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "model-router",
+   "page_id": "model-router",
+   "vendor": "Microsoft",
+   "family": "microsoft",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 200000,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": null,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "others: Microsoft models sold by Azure",
+   "retires_at": "2027-05-20",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-05-20",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "mistral-document-ai-2512",
+   "page_id": "mistral-document-ai-2512",
+   "vendor": "Mistral",
+   "family": "mistral",
+   "kind": "ocr",
+   "version": null,
+   "lifecycle": "ga",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "image"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Mistral models sold by Azure",
+   "retires_at": "2027-02-15",
+   "retirement_status": "GA",
+   "replacement": "mistral-ocr-4-0",
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-02-15",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "mistral-large-3",
+   "page_id": "Mistral-Large-3",
+   "vendor": "Mistral",
+   "family": "mistral",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "others: Mistral models sold by Azure",
+   "retires_at": null,
+   "retirement_status": null,
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": null,
+     "retirement_status": null
+    }
+   ]
+  },
+  {
+   "id": "mistral-large-4-latest",
+   "page_id": "mistral-large-4-latest",
+   "vendor": "Mistral",
+   "family": "mistral",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "others: Mistral models sold by Azure",
+   "retires_at": null,
+   "retirement_status": null,
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": null,
+     "retirement_status": null
+    }
+   ]
+  },
+  {
+   "id": "mistral-medium-3-5",
+   "page_id": "mistral-medium-3-5",
+   "vendor": "Mistral",
+   "family": "mistral",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 128000,
+   "max_input": 128000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "others: Mistral models sold by Azure",
+   "retires_at": null,
+   "retirement_status": null,
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": null,
+     "retirement_status": null
+    }
+   ]
+  },
+  {
+   "id": "mistral-ocr-4-0",
+   "page_id": "mistral-ocr-4-0",
+   "vendor": "Mistral",
+   "family": "mistral",
+   "kind": "ocr",
+   "version": null,
+   "lifecycle": "ga",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "image"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": false,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "others: Mistral models sold by Azure",
+   "retires_at": "2027-10-01",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-10-01",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "kimi-k2.5",
+   "page_id": "Kimi-K2.5",
+   "vendor": "Moonshot AI",
+   "family": "moonshot ai",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 262144,
+   "max_input": 262144,
+   "max_output": 262144,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "others: Moonshot AI models sold by Azure",
+   "retires_at": "2027-01-26",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-01-26",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "kimi-k2.6",
+   "page_id": "Kimi-K2.6",
+   "vendor": "Moonshot AI",
+   "family": "moonshot ai",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 262144,
+   "max_input": 262144,
+   "max_output": 262144,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "others: Moonshot AI models sold by Azure",
+   "retires_at": "2027-04-16",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-04-16",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "kimi-k2.7-code",
+   "page_id": "Kimi-K2.7-Code",
+   "vendor": "Moonshot AI",
+   "family": "moonshot ai",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 262144,
+   "max_input": 262144,
+   "max_output": 262144,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "others: Moonshot AI models sold by Azure",
+   "retires_at": "2027-04-16",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-04-16",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "kimi-k3.1-pro",
+   "page_id": "Kimi-K3.1-Pro",
+   "vendor": "Moonshot AI",
+   "family": "moonshot ai",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 1000000,
+   "max_input": 1000000,
+   "max_output": 262144,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "others: Moonshot AI models sold by Azure",
+   "retires_at": "2027-11-04",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-11-04",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "grok-4",
+   "page_id": "grok-4",
+   "vendor": "SpaceXAI",
+   "family": "spacexai",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 262000,
+   "max_input": 262000,
+   "max_output": 8192,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": null,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: SpaceXAI models sold by Azure",
+   "retires_at": "2027-01-31",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-01-31",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "grok-4-20-non-reasoning",
+   "page_id": "grok-4-20-non-reasoning",
+   "vendor": "SpaceXAI",
+   "family": "spacexai",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 262000,
+   "max_input": 262000,
+   "max_output": 8192,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: SpaceXAI models sold by Azure",
+   "retires_at": "2027-04-06",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-04-06",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "grok-4-20-reasoning",
+   "page_id": "grok-4-20-reasoning",
+   "vendor": "SpaceXAI",
+   "family": "spacexai",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 262000,
+   "max_input": 262000,
+   "max_output": 8192,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: SpaceXAI models sold by Azure",
+   "retires_at": "2027-04-06",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-04-06",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "grok-4.1-fast-non-reasoning",
+   "page_id": "grok-4.1-fast-non-reasoning",
+   "vendor": "SpaceXAI",
+   "family": "spacexai",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 128000,
+   "max_input": 128000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "others: SpaceXAI models sold by Azure",
+   "retires_at": "2027-05-19",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-05-19",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "grok-4.1-fast-reasoning",
+   "page_id": "grok-4.1-fast-reasoning",
+   "vendor": "SpaceXAI",
+   "family": "spacexai",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 128000,
+   "max_input": 128000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "others: SpaceXAI models sold by Azure",
+   "retires_at": "2027-05-19",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-05-19",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "grok-4.3",
+   "page_id": "grok-4.3",
+   "vendor": "SpaceXAI",
+   "family": "spacexai",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 200000,
+   "max_input": 200000,
+   "max_output": 8192,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": null,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: SpaceXAI models sold by Azure",
+   "retires_at": "2027-05-12",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-05-12",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "grok-4.6",
+   "page_id": "grok-4.6",
+   "vendor": "SpaceXAI",
+   "family": "spacexai",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 200000,
+   "max_input": null,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "others: SpaceXAI models sold by Azure",
+   "retires_at": "2027-08-24",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-08-24",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "grok-4.7",
+   "page_id": "grok-4.7",
+   "vendor": "SpaceXAI",
+   "family": "spacexai",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 500000,
+   "max_input": 500000,
+   "max_output": 500000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "others: SpaceXAI models sold by Azure",
+   "retires_at": "2027-10-05",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-10-05",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "grok-code-fast-1",
+   "page_id": "grok-code-fast-1",
+   "vendor": "SpaceXAI",
+   "family": "spacexai",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 256000,
+   "max_input": 256000,
+   "max_output": 8192,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": null,
+   "vision": false,
+   "training_cutoff": null,
+   "source": "others: SpaceXAI models sold by Azure",
+   "retires_at": "2027-01-31",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-01-31",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "computer-use-preview",
+   "page_id": "computer-use-preview",
+   "vendor": "openai",
+   "family": "computer-use-preview",
+   "kind": "chat",
+   "version": "2025-03-11",
+   "lifecycle": "ga",
+   "context": 8192,
+   "max_input": null,
+   "max_output": 1024,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": "2023-10",
+   "source": "azure-openai: computer-use-preview / Capabilities",
+   "retires_at": null,
+   "retirement_status": null,
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-03-11",
+     "lifecycle": "ga",
+     "retires_at": null,
+     "retirement_status": null
+    }
+   ]
+  },
+  {
+   "id": "gpt-4",
+   "page_id": "gpt-4",
+   "vendor": "openai",
+   "family": "gpt-4 and gpt-4 turbo models",
+   "kind": "chat",
+   "version": "turbo-2024-04-09",
+   "lifecycle": "ga",
+   "context": 128000,
+   "max_input": 128000,
+   "max_output": 4096,
+   "input_modalities": null,
+   "output_modalities": null,
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2023-12",
+   "source": "azure-openai: GPT-4 and GPT-4 Turbo models / Capabilities",
+   "retires_at": null,
+   "retirement_status": null,
+   "replacement": null,
+   "versions": [
+    {
+     "version": "turbo-2024-04-09",
+     "lifecycle": "ga",
+     "retires_at": null,
+     "retirement_status": null
+    }
+   ]
+  },
+  {
+   "id": "gpt-4.1",
+   "page_id": "gpt-4.1",
+   "vendor": "openai",
+   "family": "gpt-4.1 series",
+   "kind": "chat",
+   "version": "2025-04-14",
+   "lifecycle": "ga",
+   "context": 1047576,
+   "max_input": null,
+   "max_output": 32768,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": "2024-05-31",
+   "source": "azure-openai: GPT-4.1 series / Capabilities",
+   "retires_at": "2027-04-14",
+   "retirement_status": "Deprecated",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-04-14",
+     "lifecycle": "ga",
+     "retires_at": "2027-04-14",
+     "retirement_status": "Deprecated"
+    }
+   ]
+  },
+  {
+   "id": "gpt-4.1-mini",
+   "page_id": "gpt-4.1-mini",
+   "vendor": "openai",
+   "family": "gpt-4.1 series",
+   "kind": "chat",
+   "version": "2025-04-14",
+   "lifecycle": "ga",
+   "context": 1047576,
+   "max_input": null,
+   "max_output": 32768,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": "2024-05-31",
+   "source": "azure-openai: GPT-4.1 series / Capabilities",
+   "retires_at": "2027-04-14",
+   "retirement_status": "Deprecated",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-04-14",
+     "lifecycle": "ga",
+     "retires_at": "2027-04-14",
+     "retirement_status": "Deprecated"
+    }
+   ]
+  },
+  {
+   "id": "gpt-4.1-nano",
+   "page_id": "gpt-4.1-nano",
+   "vendor": "openai",
+   "family": "gpt-4.1 series",
+   "kind": "chat",
+   "version": "2025-04-14",
+   "lifecycle": "ga",
+   "context": 1047576,
+   "max_input": null,
+   "max_output": 32768,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": "2024-05-31",
+   "source": "azure-openai: GPT-4.1 series / Capabilities",
+   "retires_at": "2027-04-14",
+   "retirement_status": "Deprecated",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-04-14",
+     "lifecycle": "ga",
+     "retires_at": "2027-04-14",
+     "retirement_status": "Deprecated"
+    }
+   ]
+  },
+  {
+   "id": "gpt-4o",
+   "page_id": "gpt-4o",
+   "vendor": "openai",
+   "family": "gpt-4 and gpt-4 turbo models",
+   "kind": "chat",
+   "version": "2024-11-20",
+   "lifecycle": "ga",
+   "context": 128000,
+   "max_input": 128000,
+   "max_output": 16384,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": "2023-10",
+   "source": "azure-openai: GPT-4 and GPT-4 Turbo models / Capabilities",
+   "retires_at": "2027-04-14",
+   "retirement_status": "Legacy",
+   "replacement": "gpt-5.1",
+   "versions": [
+    {
+     "version": "2024-05-13",
+     "lifecycle": "ga",
+     "retires_at": "2027-01-14",
+     "retirement_status": "Deprecated"
+    },
+    {
+     "version": "2024-08-06",
+     "lifecycle": "ga",
+     "retires_at": "2027-04-14",
+     "retirement_status": "Deprecated"
+    },
+    {
+     "version": "2024-11-20",
+     "lifecycle": "ga",
+     "retires_at": "2027-04-14",
+     "retirement_status": "Legacy"
+    }
+   ]
+  },
+  {
+   "id": "gpt-4o-mini",
+   "page_id": "gpt-4o-mini",
+   "vendor": "openai",
+   "family": "gpt-4 and gpt-4 turbo models",
+   "kind": "chat",
+   "version": "2024-07-18",
+   "lifecycle": "ga",
+   "context": 128000,
+   "max_input": 128000,
+   "max_output": 16384,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": "2023-10",
+   "source": "azure-openai: GPT-4 and GPT-4 Turbo models / Capabilities",
+   "retires_at": "2027-04-14",
+   "retirement_status": "Deprecated",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2024-07-18",
+     "lifecycle": "ga",
+     "retires_at": "2027-04-14",
+     "retirement_status": "Deprecated"
+    }
+   ]
+  },
+  {
+   "id": "gpt-4o-mini-transcribe",
+   "page_id": "gpt-4o-mini-transcribe",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "stt",
+   "version": "2025-12-15",
+   "lifecycle": "preview",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "audio"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Audio models / Speech-to-text models",
+   "max_request_bytes": 25000000,
+   "retires_at": "2027-06-15",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-03-20",
+     "lifecycle": "preview",
+     "retires_at": "2027-01-20",
+     "retirement_status": "GA"
+    },
+    {
+     "version": "2025-12-15",
+     "lifecycle": "preview",
+     "retires_at": "2027-06-15",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-4o-mini-tts",
+   "page_id": "gpt-4o-mini-tts",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "tts",
+   "version": "2025-12-15",
+   "lifecycle": "ga",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "audio"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Audio models / Text-to-speech models (preview)",
+   "retires_at": "2027-06-15",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-03-20",
+     "lifecycle": "ga",
+     "retires_at": "2027-01-20",
+     "retirement_status": "Preview"
+    },
+    {
+     "version": "2025-12-15",
+     "lifecycle": "ga",
+     "retires_at": "2027-06-15",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-4o-transcribe",
+   "page_id": "gpt-4o-transcribe",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "stt",
+   "version": "2025-03-20",
+   "lifecycle": "preview",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "audio"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Audio models / Speech-to-text models",
+   "max_request_bytes": 25000000,
+   "retires_at": "2027-02-26",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-03-20",
+     "lifecycle": "preview",
+     "retires_at": "2027-02-26",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-4o-transcribe-diarize",
+   "page_id": "gpt-4o-transcribe-diarize",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "stt",
+   "version": "2025-10-15",
+   "lifecycle": "preview",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "audio"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Audio models / Speech-to-text models",
+   "max_request_bytes": 25000000,
+   "retires_at": "2027-04-15",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-10-15",
+     "lifecycle": "preview",
+     "retires_at": "2027-04-15",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5",
+   "page_id": "gpt-5",
+   "vendor": "openai",
+   "family": "gpt-5",
+   "kind": "chat",
+   "version": "2025-08-07",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2024-09-30",
+   "source": "azure-openai: GPT-5 / Capabilities",
+   "retires_at": "2027-02-09",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-08-07",
+     "lifecycle": "ga",
+     "retires_at": "2027-02-09",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5-codex",
+   "page_id": "gpt-5-codex",
+   "vendor": "openai",
+   "family": "gpt-5",
+   "kind": "chat",
+   "version": "2025-09-11",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "azure-openai: GPT-5 / Capabilities",
+   "retires_at": null,
+   "retirement_status": null,
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-09-11",
+     "lifecycle": "ga",
+     "retires_at": null,
+     "retirement_status": null
+    }
+   ]
+  },
+  {
+   "id": "gpt-5-mini",
+   "page_id": "gpt-5-mini",
+   "vendor": "openai",
+   "family": "gpt-5",
+   "kind": "chat",
+   "version": "2025-08-07",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2024-05-31",
+   "source": "azure-openai: GPT-5 / Capabilities",
+   "retires_at": "2027-07-13",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-08-07",
+     "lifecycle": "ga",
+     "retires_at": "2027-07-13",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5-nano",
+   "page_id": "gpt-5-nano",
+   "vendor": "openai",
+   "family": "gpt-5",
+   "kind": "chat",
+   "version": "2025-08-07",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2024-05-31",
+   "source": "azure-openai: GPT-5 / Capabilities",
+   "retires_at": "2027-02-09",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-08-07",
+     "lifecycle": "ga",
+     "retires_at": "2027-02-09",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5-pro",
+   "page_id": "gpt-5-pro",
+   "vendor": "openai",
+   "family": "gpt-5",
+   "kind": "chat",
+   "version": "2025-10-06",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2024-09-30",
+   "source": "azure-openai: GPT-5 / Capabilities",
+   "retires_at": "2027-04-07",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-10-06",
+     "lifecycle": "ga",
+     "retires_at": "2027-04-07",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.1",
+   "page_id": "gpt-5.1",
+   "vendor": "openai",
+   "family": "gpt-5.1",
+   "kind": "chat",
+   "version": "2025-11-13",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2024-09-30",
+   "source": "azure-openai: GPT-5.1 / Capabilities",
+   "retires_at": "2027-07-13",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-11-13",
+     "lifecycle": "ga",
+     "retires_at": "2027-07-13",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.1-codex",
+   "page_id": "gpt-5.1-codex",
+   "vendor": "openai",
+   "family": "gpt-5.1",
+   "kind": "chat",
+   "version": "2025-11-13",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": "2024-09-30",
+   "source": "azure-openai: GPT-5.1 / Capabilities",
+   "retires_at": "2027-05-15",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-11-13",
+     "lifecycle": "ga",
+     "retires_at": "2027-05-15",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.1-codex-max",
+   "page_id": "gpt-5.1-codex-max",
+   "vendor": "openai",
+   "family": "gpt-5.1",
+   "kind": "chat",
+   "version": "2025-12-04",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": "2024-09-30",
+   "source": "azure-openai: GPT-5.1 / Capabilities",
+   "retires_at": "2027-05-18",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-12-04",
+     "lifecycle": "ga",
+     "retires_at": "2027-05-18",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.1-codex-mini",
+   "page_id": "gpt-5.1-codex-mini",
+   "vendor": "openai",
+   "family": "gpt-5.1",
+   "kind": "chat",
+   "version": "2025-11-13",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": null,
+   "vision": true,
+   "training_cutoff": "2024-09-30",
+   "source": "azure-openai: GPT-5.1 / Capabilities",
+   "retires_at": "2027-05-15",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-11-13",
+     "lifecycle": "ga",
+     "retires_at": "2027-05-15",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.2",
+   "page_id": "gpt-5.2",
+   "vendor": "openai",
+   "family": "gpt-5.2",
+   "kind": "chat",
+   "version": "2025-12-11",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2025-08",
+   "source": "azure-openai: GPT-5.2 / Capabilities",
+   "retires_at": "2027-06-08",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-12-11",
+     "lifecycle": "ga",
+     "retires_at": "2027-06-08",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.2-codex",
+   "page_id": "gpt-5.2-codex",
+   "vendor": "openai",
+   "family": "gpt-5.2",
+   "kind": "chat",
+   "version": "2026-01-14",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": null,
+   "source": "azure-openai: GPT-5.2 / Capabilities",
+   "retires_at": "2027-07-13",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-01-14",
+     "lifecycle": "ga",
+     "retires_at": "2027-07-13",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.3-codex",
+   "page_id": "gpt-5.3-codex",
+   "vendor": "openai",
+   "family": "gpt-5.3",
+   "kind": "chat",
+   "version": "2026-02-24",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2025-08",
+   "source": "azure-openai: GPT-5.3 / Capabilities",
+   "retires_at": "2027-08-24",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-02-24",
+     "lifecycle": "ga",
+     "retires_at": "2027-08-24",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.4",
+   "page_id": "gpt-5.4",
+   "vendor": "openai",
+   "family": "gpt-5.4",
+   "kind": "chat",
+   "version": "2026-03-05",
+   "lifecycle": "ga",
+   "context": 1050000,
+   "max_input": 922000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2025-08",
+   "source": "azure-openai: GPT-5.4 / Capabilities",
+   "retires_at": "2027-09-02",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-03-05",
+     "lifecycle": "ga",
+     "retires_at": "2027-09-02",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.4-mini",
+   "page_id": "gpt-5.4-mini",
+   "vendor": "openai",
+   "family": "gpt-5.4",
+   "kind": "chat",
+   "version": "2026-03-17",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2025-08",
+   "source": "azure-openai: GPT-5.4 / Capabilities",
+   "retires_at": "2027-09-21",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-03-17",
+     "lifecycle": "ga",
+     "retires_at": "2027-09-21",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.4-nano",
+   "page_id": "gpt-5.4-nano",
+   "vendor": "openai",
+   "family": "gpt-5.4",
+   "kind": "chat",
+   "version": "2026-03-17",
+   "lifecycle": "ga",
+   "context": 400000,
+   "max_input": 272000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2025-08",
+   "source": "azure-openai: GPT-5.4 / Capabilities",
+   "retires_at": "2027-09-21",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-03-17",
+     "lifecycle": "ga",
+     "retires_at": "2027-09-21",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.4-pro",
+   "page_id": "gpt-5.4-pro",
+   "vendor": "openai",
+   "family": "gpt-5.4",
+   "kind": "chat",
+   "version": "2026-03-05",
+   "lifecycle": "ga",
+   "context": 1050000,
+   "max_input": 922000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2025-08",
+   "source": "azure-openai: GPT-5.4 / Capabilities",
+   "retires_at": "2027-09-07",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-03-05",
+     "lifecycle": "ga",
+     "retires_at": "2027-09-07",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.5",
+   "page_id": "gpt-5.5",
+   "vendor": "openai",
+   "family": "gpt-5.5",
+   "kind": "chat",
+   "version": "2026-04-24",
+   "lifecycle": "ga",
+   "context": 1050000,
+   "max_input": 922000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2025-12",
+   "source": "azure-openai: GPT-5.5 / Capabilities",
+   "retires_at": "2027-10-26",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-04-24",
+     "lifecycle": "ga",
+     "retires_at": "2027-10-26",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.6-luna",
+   "page_id": "gpt-5.6-luna",
+   "vendor": "openai",
+   "family": "gpt-5.6",
+   "kind": "chat",
+   "version": "2026-07-09",
+   "lifecycle": "ga",
+   "context": 1050000,
+   "max_input": 922000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2026-02",
+   "source": "azure-openai: GPT-5.6 / Capabilities",
+   "retires_at": "2028-01-11",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-07-09",
+     "lifecycle": "ga",
+     "retires_at": "2028-01-11",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.6-sol",
+   "page_id": "gpt-5.6-sol",
+   "vendor": "openai",
+   "family": "gpt-5.6",
+   "kind": "chat",
+   "version": "2026-07-09",
+   "lifecycle": "ga",
+   "context": 1050000,
+   "max_input": 922000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2026-02",
+   "source": "azure-openai: GPT-5.6 / Capabilities",
+   "retires_at": "2028-01-11",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-07-09",
+     "lifecycle": "ga",
+     "retires_at": "2028-01-11",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-5.6-terra",
+   "page_id": "gpt-5.6-terra",
+   "vendor": "openai",
+   "family": "gpt-5.6",
+   "kind": "chat",
+   "version": "2026-07-09",
+   "lifecycle": "ga",
+   "context": 1050000,
+   "max_input": 922000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2026-02",
+   "source": "azure-openai: GPT-5.6 / Capabilities",
+   "retires_at": "2028-01-11",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-07-09",
+     "lifecycle": "ga",
+     "retires_at": "2028-01-11",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-6-astra",
+   "page_id": "gpt-6-astra",
+   "vendor": "openai",
+   "family": "gpt-6",
+   "kind": "chat",
+   "version": "2026-09-03",
+   "lifecycle": "ga",
+   "context": 1050000,
+   "max_input": 922000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2026-04",
+   "source": "azure-openai: GPT-6 / Capabilities",
+   "retires_at": "2028-01-11",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-09-03",
+     "lifecycle": "ga",
+     "retires_at": "2028-01-11",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-6-luna",
+   "page_id": "gpt-6-luna",
+   "vendor": "openai",
+   "family": "gpt-6",
+   "kind": "chat",
+   "version": "2026-09-22",
+   "lifecycle": "ga",
+   "context": 1050000,
+   "max_input": 922000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2026-05",
+   "source": "azure-openai: GPT-6 / Capabilities",
+   "retires_at": "2028-03-11",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-09-22",
+     "lifecycle": "ga",
+     "retires_at": "2028-03-11",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-6-sol",
+   "page_id": "gpt-6-sol",
+   "vendor": "openai",
+   "family": "gpt-6",
+   "kind": "chat",
+   "version": "2026-09-22",
+   "lifecycle": "ga",
+   "context": 1050000,
+   "max_input": 922000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2026-04",
+   "source": "azure-openai: GPT-6 / Capabilities",
+   "retires_at": "2028-03-11",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-09-22",
+     "lifecycle": "ga",
+     "retires_at": "2028-03-11",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-6.1-sol",
+   "page_id": "gpt-6.1-sol",
+   "vendor": "openai",
+   "family": "gpt-6.1",
+   "kind": "chat",
+   "version": "2026-09-29",
+   "lifecycle": "ga",
+   "context": 1050000,
+   "max_input": 922000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2026-04",
+   "source": "azure-openai: GPT-6.1 / Capabilities",
+   "retires_at": "2028-03-11",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-09-29",
+     "lifecycle": "ga",
+     "retires_at": "2028-03-11",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-6.1-terra",
+   "page_id": "gpt-6.1-terra",
+   "vendor": "openai",
+   "family": "gpt-6.1",
+   "kind": "chat",
+   "version": "2026-10-26",
+   "lifecycle": "ga",
+   "context": 1050000,
+   "max_input": 922000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2026-06",
+   "source": "azure-openai: GPT-6.1 / Capabilities",
+   "retires_at": "2027-10-26",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-10-26",
+     "lifecycle": "ga",
+     "retires_at": "2027-10-26",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-6.2-astra",
+   "page_id": "gpt-6.2-astra",
+   "vendor": "openai",
+   "family": "gpt-6.2",
+   "kind": "chat",
+   "version": "2026-11-17",
+   "lifecycle": "ga",
+   "context": 1050000,
+   "max_input": 922000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2026-05",
+   "source": "azure-openai: GPT-6.2 / Capabilities",
+   "retires_at": null,
+   "retirement_status": null,
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-11-17",
+     "lifecycle": "ga",
+     "retires_at": null,
+     "retirement_status": null
+    }
+   ]
+  },
+  {
+   "id": "gpt-6.2-sol",
+   "page_id": "gpt-6.2-sol",
+   "vendor": "openai",
+   "family": "gpt-6.2",
+   "kind": "chat",
+   "version": "2026-11-17",
+   "lifecycle": "ga",
+   "context": 1050000,
+   "max_input": 922000,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2026-07",
+   "source": "azure-openai: GPT-6.2 / Capabilities",
+   "retires_at": null,
+   "retirement_status": null,
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-11-17",
+     "lifecycle": "ga",
+     "retires_at": null,
+     "retirement_status": null
+    }
+   ]
+  },
+  {
+   "id": "gpt-audio",
+   "page_id": "gpt-audio",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "audio",
+   "version": "2025-08-28",
+   "lifecycle": "ga",
+   "context": 128000,
+   "max_input": 128000,
+   "max_output": 16384,
+   "input_modalities": [
+    "audio",
+    "text"
+   ],
+   "output_modalities": [
+    "audio",
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2023-10",
+   "source": "azure-openai: Audio models / GPT-4o audio models",
+   "retires_at": "2027-03-02",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-08-28",
+     "lifecycle": "ga",
+     "retires_at": "2027-03-02",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-audio-1.5",
+   "page_id": "gpt-audio-1.5",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "audio",
+   "version": "2026-02-23",
+   "lifecycle": "ga",
+   "context": 128000,
+   "max_input": 128000,
+   "max_output": 16384,
+   "input_modalities": [
+    "audio",
+    "text"
+   ],
+   "output_modalities": [
+    "audio",
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2024-09",
+   "source": "azure-openai: Audio models / GPT-4o audio models",
+   "retires_at": "2027-08-24",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-02-23",
+     "lifecycle": "ga",
+     "retires_at": "2027-08-24",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-audio-mini",
+   "page_id": "gpt-audio-mini",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "audio",
+   "version": "2025-10-06",
+   "lifecycle": "ga",
+   "context": 128000,
+   "max_input": 128000,
+   "max_output": 16384,
+   "input_modalities": [
+    "audio",
+    "text"
+   ],
+   "output_modalities": [
+    "audio",
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2023-10",
+   "source": "azure-openai: Audio models / GPT-4o audio models",
+   "retires_at": "2027-04-06",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-10-06",
+     "lifecycle": "ga",
+     "retires_at": "2027-04-06",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-chat-latest",
+   "page_id": "gpt-chat-latest",
+   "vendor": "openai",
+   "family": "gpt-chat-latest",
+   "kind": "chat",
+   "version": "2026-10-07",
+   "lifecycle": "preview",
+   "context": 128000,
+   "max_input": null,
+   "max_output": 128000,
+   "input_modalities": [
+    "image",
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": true,
+   "training_cutoff": "2026-02",
+   "source": "azure-openai: GPT-chat-latest / Capabilities",
+   "retires_at": "2027-02-02",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-05-28",
+     "lifecycle": "preview",
+     "retires_at": "2026-12-08",
+     "retirement_status": "Preview"
+    },
+    {
+     "version": "2026-08-06",
+     "lifecycle": "preview",
+     "retires_at": "2027-01-12",
+     "retirement_status": "Preview"
+    },
+    {
+     "version": "2026-10-07",
+     "lifecycle": "preview",
+     "retires_at": "2027-02-02",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "gpt-image-1-mini",
+   "page_id": "gpt-image-1-mini",
+   "vendor": "openai",
+   "family": "image generation models",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "ga",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Image generation models",
+   "max_request_chars": 4000,
+   "retires_at": "2027-04-07",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-04-07",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-image-1.5",
+   "page_id": "gpt-image-1.5",
+   "vendor": "openai",
+   "family": "image generation models",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "ga",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Image generation models",
+   "max_request_chars": 4000,
+   "retires_at": "2027-06-16",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-06-16",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-image-2",
+   "page_id": "gpt-image-2",
+   "vendor": "openai",
+   "family": "image generation models",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "ga",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Image generation models",
+   "max_request_chars": 4000,
+   "retires_at": "2027-10-21",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-10-21",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-image-2.5-flare",
+   "page_id": "gpt-image-2.5-flare",
+   "vendor": "openai",
+   "family": "image generation models",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "ga",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Image generation models",
+   "max_request_chars": 4000,
+   "retires_at": "2027-09-09",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-09-09",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-image-2.5-sunburst",
+   "page_id": "gpt-image-2.5-sunburst",
+   "vendor": "openai",
+   "family": "image generation models",
+   "kind": "image",
+   "version": null,
+   "lifecycle": "ga",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "image"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Image generation models",
+   "max_request_chars": 4000,
+   "retires_at": "2027-09-09",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2027-09-09",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-live-transcribe",
+   "page_id": "gpt-live-transcribe",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "audio",
+   "version": "2026-07-29",
+   "lifecycle": "ga",
+   "context": 32000,
+   "max_input": 32000,
+   "max_output": 4096,
+   "input_modalities": [
+    "audio",
+    "text"
+   ],
+   "output_modalities": [
+    "audio",
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2024-09",
+   "source": "azure-openai: Audio models / GPT-4o audio models",
+   "retires_at": null,
+   "retirement_status": null,
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-07-29",
+     "lifecycle": "ga",
+     "retires_at": null,
+     "retirement_status": null
+    }
+   ]
+  },
+  {
+   "id": "gpt-oss-120b",
+   "page_id": "gpt-oss-120b",
+   "vendor": "openai",
+   "family": "gpt-oss",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 131072,
+   "max_input": null,
+   "max_output": 131072,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": false,
+   "training_cutoff": "2024-05-31",
+   "source": "azure-openai: gpt-oss / Capabilities",
+   "retires_at": "2027-09-15",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2027-09-15",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-oss-20b",
+   "page_id": "gpt-oss-20b",
+   "vendor": "openai",
+   "family": "gpt-oss",
+   "kind": "chat",
+   "version": null,
+   "lifecycle": "preview",
+   "context": 131072,
+   "max_input": null,
+   "max_output": 131072,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": true,
+   "reasoning": true,
+   "vision": false,
+   "training_cutoff": "2024-05-31",
+   "source": "azure-openai: gpt-oss / Capabilities",
+   "retires_at": null,
+   "retirement_status": null,
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": null,
+     "retirement_status": null
+    }
+   ]
+  },
+  {
+   "id": "gpt-realtime",
+   "page_id": "gpt-realtime",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "realtime",
+   "version": "2025-08-28",
+   "lifecycle": "ga",
+   "context": 32000,
+   "max_input": 32000,
+   "max_output": 4096,
+   "input_modalities": [
+    "audio",
+    "text"
+   ],
+   "output_modalities": [
+    "audio",
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2023-10",
+   "source": "azure-openai: Audio models / GPT-4o audio models",
+   "retires_at": "2027-03-02",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-08-28",
+     "lifecycle": "ga",
+     "retires_at": "2027-03-02",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-realtime-1.5",
+   "page_id": "gpt-realtime-1.5",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "realtime",
+   "version": "2026-02-23",
+   "lifecycle": "ga",
+   "context": 32000,
+   "max_input": 32000,
+   "max_output": 4096,
+   "input_modalities": [
+    "audio",
+    "text"
+   ],
+   "output_modalities": [
+    "audio",
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2024-09",
+   "source": "azure-openai: Audio models / GPT-4o audio models",
+   "retires_at": "2027-08-24",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-02-23",
+     "lifecycle": "ga",
+     "retires_at": "2027-08-24",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-realtime-2",
+   "page_id": "gpt-realtime-2",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "realtime",
+   "version": "2026-05-07",
+   "lifecycle": "ga",
+   "context": 32000,
+   "max_input": 32000,
+   "max_output": 4096,
+   "input_modalities": [
+    "audio",
+    "text"
+   ],
+   "output_modalities": [
+    "audio",
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2024-09",
+   "source": "azure-openai: Audio models / GPT-4o audio models",
+   "retires_at": null,
+   "retirement_status": null,
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-05-07",
+     "lifecycle": "ga",
+     "retires_at": null,
+     "retirement_status": null
+    }
+   ]
+  },
+  {
+   "id": "gpt-realtime-2.1",
+   "page_id": "gpt-realtime-2.1",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "realtime",
+   "version": "2026-07-07",
+   "lifecycle": "ga",
+   "context": 32000,
+   "max_input": 32000,
+   "max_output": 4096,
+   "input_modalities": [
+    "audio",
+    "text"
+   ],
+   "output_modalities": [
+    "audio",
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2024-09",
+   "source": "azure-openai: Audio models / GPT-4o audio models",
+   "retires_at": "2027-07-31",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-07-07",
+     "lifecycle": "ga",
+     "retires_at": "2027-07-31",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-realtime-2.1-mini",
+   "page_id": "gpt-realtime-2.1-mini",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "realtime",
+   "version": "2026-07-07",
+   "lifecycle": "ga",
+   "context": 32000,
+   "max_input": 32000,
+   "max_output": 4096,
+   "input_modalities": [
+    "audio",
+    "text"
+   ],
+   "output_modalities": [
+    "audio",
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2024-09",
+   "source": "azure-openai: Audio models / GPT-4o audio models",
+   "retires_at": "2027-07-31",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-07-07",
+     "lifecycle": "ga",
+     "retires_at": "2027-07-31",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-realtime-mini",
+   "page_id": "gpt-realtime-mini",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "realtime",
+   "version": "2025-12-15",
+   "lifecycle": "ga",
+   "context": 32000,
+   "max_input": 32000,
+   "max_output": 4096,
+   "input_modalities": [
+    "audio",
+    "text"
+   ],
+   "output_modalities": [
+    "audio",
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2023-10",
+   "source": "azure-openai: Audio models / GPT-4o audio models",
+   "retires_at": "2027-06-15",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2025-10-06",
+     "lifecycle": "ga",
+     "retires_at": "2027-04-06",
+     "retirement_status": "GA"
+    },
+    {
+     "version": "2025-12-15",
+     "lifecycle": "ga",
+     "retires_at": "2027-06-15",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-realtime-translate",
+   "page_id": "gpt-realtime-translate",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "realtime",
+   "version": "2026-05-06",
+   "lifecycle": "ga",
+   "context": 32000,
+   "max_input": 32000,
+   "max_output": 4096,
+   "input_modalities": [
+    "audio",
+    "text"
+   ],
+   "output_modalities": [
+    "audio",
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2024-09",
+   "source": "azure-openai: Audio models / GPT-4o audio models",
+   "retires_at": "2027-11-09",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-05-06",
+     "lifecycle": "ga",
+     "retires_at": "2027-11-09",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-realtime-whisper",
+   "page_id": "gpt-realtime-whisper",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "realtime",
+   "version": "2026-05-06",
+   "lifecycle": "ga",
+   "context": 32000,
+   "max_input": 32000,
+   "max_output": 4096,
+   "input_modalities": [
+    "audio",
+    "text"
+   ],
+   "output_modalities": [
+    "audio",
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2024-09",
+   "source": "azure-openai: Audio models / GPT-4o audio models",
+   "retires_at": "2027-11-09",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2026-05-06",
+     "lifecycle": "ga",
+     "retires_at": "2027-11-09",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "gpt-transcribe",
+   "page_id": "gpt-transcribe",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "stt",
+   "version": null,
+   "lifecycle": "ga",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "audio"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Audio models / Speech-to-text models",
+   "max_request_bytes": 25000000,
+   "retires_at": "2028-02-01",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2028-02-01",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "o1-mini",
+   "page_id": "o1-mini",
+   "vendor": "openai",
+   "family": "o-series models",
+   "kind": "chat",
+   "version": "2024-09-12",
+   "lifecycle": "ga",
+   "context": 128000,
+   "max_input": 128000,
+   "max_output": 65536,
+   "input_modalities": null,
+   "output_modalities": null,
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2023-10",
+   "source": "azure-openai: O-Series models / Capabilities",
+   "retires_at": null,
+   "retirement_status": null,
+   "replacement": null,
+   "versions": [
+    {
+     "version": "2024-09-12",
+     "lifecycle": "ga",
+     "retires_at": null,
+     "retirement_status": null
+    }
+   ]
+  },
+  {
+   "id": "sora-2",
+   "page_id": "sora-2",
+   "vendor": "openai",
+   "family": "video generation models",
+   "kind": "video",
+   "version": null,
+   "lifecycle": "ga",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "video"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Video generation models",
+   "max_request_chars": 4000,
+   "retires_at": null,
+   "retirement_status": null,
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": null,
+     "retirement_status": null
+    }
+   ]
+  },
+  {
+   "id": "text-embedding-3-large",
+   "page_id": "text-embedding-3-large",
+   "vendor": "openai",
+   "family": "embeddings",
+   "kind": "embeddings",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 8192,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2021-09",
+   "source": "azure-openai: Embeddings / Capabilities",
+   "dimensions": 3072,
+   "retires_at": "2028-02-09",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2028-02-09",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "text-embedding-3-small",
+   "page_id": "text-embedding-3-small",
+   "vendor": "openai",
+   "family": "embeddings",
+   "kind": "embeddings",
+   "version": null,
+   "lifecycle": "ga",
+   "context": 8192,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2021-09",
+   "source": "azure-openai: Embeddings / Capabilities",
+   "dimensions": 1536,
+   "retires_at": "2028-02-09",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2028-02-09",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "text-embedding-ada-002",
+   "page_id": "text-embedding-ada-002",
+   "vendor": "openai",
+   "family": "embeddings",
+   "kind": "embeddings",
+   "version": "2",
+   "lifecycle": "ga",
+   "context": 8192,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": null,
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": "2021-09",
+   "source": "azure-openai: Embeddings / Capabilities",
+   "dimensions": 1536,
+   "retires_at": "2028-02-09",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": "1",
+     "lifecycle": "ga",
+     "retires_at": "2028-02-09",
+     "retirement_status": "GA"
+    },
+    {
+     "version": "2",
+     "lifecycle": "ga",
+     "retires_at": "2028-02-09",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "tts",
+   "page_id": "tts",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "tts",
+   "version": null,
+   "lifecycle": "preview",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "audio"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Audio models / Text-to-speech models (preview)",
+   "retires_at": "2026-12-15",
+   "retirement_status": "Preview",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2026-12-15",
+     "retirement_status": "Preview"
+    }
+   ]
+  },
+  {
+   "id": "tts-hd",
+   "page_id": "tts-hd",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "tts",
+   "version": null,
+   "lifecycle": "preview",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "text"
+   ],
+   "output_modalities": [
+    "audio"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Audio models / Text-to-speech models (preview)",
+   "retires_at": "2026-12-15",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "preview",
+     "retires_at": "2026-12-15",
+     "retirement_status": "GA"
+    }
+   ]
+  },
+  {
+   "id": "whisper",
+   "page_id": "whisper",
+   "vendor": "openai",
+   "family": "audio models",
+   "kind": "stt",
+   "version": null,
+   "lifecycle": "ga",
+   "context": null,
+   "max_input": null,
+   "max_output": null,
+   "input_modalities": [
+    "audio"
+   ],
+   "output_modalities": [
+    "text"
+   ],
+   "tools": null,
+   "reasoning": null,
+   "vision": null,
+   "training_cutoff": null,
+   "source": "azure-openai: Audio models / Speech translation models",
+   "max_request_bytes": 25000000,
+   "retires_at": "2026-12-15",
+   "retirement_status": "GA",
+   "replacement": null,
+   "versions": [
+    {
+     "version": null,
+     "lifecycle": "ga",
+     "retires_at": "2026-12-15",
+     "retirement_status": "GA"
+    }
+   ]
+  }
+ ]
+}

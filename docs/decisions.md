@@ -641,3 +641,10 @@
 ## 2026-11-24: Z7, scripts, env, CI
 - ml/ is deleted (an unused stub; the product is all Go). CI keeps the go and rls jobs.
 - The legacy Postgres `requests` logworker path stays: the user chose to keep it, it is not Azure related and a retention e2e check covers both stores. It can be its own module later.
+
+## 2026-11-24: C1, Foundry model data
+- Source: the plan said GitHub docs markdown; both MicrosoftDocs/azure-ai-docs and azure-ai-docs-pr are unreadable (404) from the dev machine, so the script reads the same page's markdown that Learn serves with `Accept: text/markdown`, plus the model retirement schedule. The page timestamp and commit id are stored in supabase/seed/foundry_models.json so C3b knows which snapshot it imports.
+- One record per model id (page spelling lower-cased, `page_id` keeps the original); when the page lists several versions the newest fills the record and `versions` lists all. Booleans are true/false only when the page says so; null means not stated.
+- Retired = marked Retired on the page or a retirement date before today (taken from the schedule, never inferred). They are counted in the JSON, not imported.
+- Added the kind `audio` (audio chat models such as gpt-audio) to the plan's list; realtime, stt, tts stay separate.
+- C1 changes no database; importing is C3a/C3b.
