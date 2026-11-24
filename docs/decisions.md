@@ -655,3 +655,9 @@
 - Cache-write and long-context prices are stored next to the main price, not inside it. The catalog has one price per direction, so requests above the short-context limit would be under-billed: open point for C3a/B1.
 - Only token-metered chat and embedding models are priced in C2. Image, audio, video, rerank, ocr, stt and tts use other units and stay unpriced until the schema has a price unit (C3a).
 - Whether an API price counts as "verified" (verified_at) is decided when the catalog is imported (C3b); C2 only records the source of every number.
+
+## 2026-11-25: C3a, model kinds, price units and deployment
+- `models.kind` names what a model does; the gateway serves chat and embeddings, and every other kind gets a clear 400 `model_not_supported` (never a 404 or a provider error). `audio` (audio chat such as gpt-audio) is a kind of its own next to realtime, stt and tts.
+- An embeddings-only model (capabilities.embeddings and not chat) is served as embeddings even if its kind is still the column default `chat`, so a model made without a kind keeps working.
+- `model_routes.price_unit` + `unit_price` hold non-token prices; token routes keep input/output price per 1M tokens and unit_price null. `deployed_at` null means not deployed on our Azure resource yet; the gateway still serves only ENABLED routes, so a route imported by C3b stays disabled until it is deployed.
+- Existing routes were marked deployed at the migration time: they already serve (against the mock). R1 confirms the real ones.

@@ -14,7 +14,9 @@ MODELS = {
     "a1-chat": ({"chat": True, "tools": True, "vision": True, "json": True, "streaming": True}, [("azure-openai", 1), (PROV, 2)], 1.0, 2.0),
     "a1-embed": ({"embeddings": True}, [("azure-openai", 1), (PROV, 2)], 0.02, 0.0),
     "a1-only-b": ({"chat": True, "streaming": True}, [(PROV, 1)], 1.0, 2.0),
+    "a1-image": ({}, [("azure-openai", 1)], 5.0, 0.0),  # an image model (kind image): listed, never callable (C3a, kind_e2e.py)
 }
+KINDS = {"a1-image": "image"}
 
 
 def ok(st, what):
@@ -42,7 +44,7 @@ def create():
     ok(st, "provider")
     for name, (caps, routes, pin, pout) in MODELS.items():
         st, rows = svc("POST", "/rest/v1/models", {"public_name": name, "display_name": name, "family": "a1-test", "capabilities": caps, "context_length": 128000,
-                                                   "max_output_tokens": 16000, "enabled": True}, {"Prefer": "return=representation"})
+                                                   "max_output_tokens": 16000, "enabled": True, "kind": KINDS.get(name, "chat")}, {"Prefer": "return=representation"})
         ok(st, f"model {name}")
         for prov, prio in routes:
             st, _ = svc("POST", "/rest/v1/model_routes", {"model_id": rows[0]["id"], "provider": prov, "provider_model_id": name, "priority": prio,

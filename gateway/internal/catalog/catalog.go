@@ -40,6 +40,7 @@ type Model struct {
 	DisplayName     string       `json:"display_name"`
 	Family          string       `json:"family"`
 	Capabilities    Capabilities `json:"capabilities"`
+	Kind            string       `json:"kind"` // chat, audio, embeddings, image, stt, tts, realtime, rerank, ocr, video; "" in an older row
 	ContextLength   int          `json:"context_length"`
 	MaxOutputTokens *int         `json:"max_output_tokens"`
 	Enabled         bool         `json:"enabled"`
@@ -49,6 +50,18 @@ type Model struct {
 
 	// Routes is RawRoutes filtered to enabled routes, sorted by priority (1 first). Set by Build.
 	Routes []Route `json:"-"`
+}
+
+// EffectiveKind is the kind the gateway serves a model as. A model that can embed and cannot chat is an embeddings model whatever its kind says: the column
+// defaults to 'chat', and a model made before the operator tools could set a kind (or in the SQL editor) would otherwise be refused for the one thing it does.
+func (m *Model) EffectiveKind() string {
+	if (m.Kind == "" || m.Kind == "chat") && m.Capabilities.Embeddings && !m.Capabilities.Chat {
+		return "embeddings"
+	}
+	if m.Kind != "" {
+		return m.Kind
+	}
+	return "chat"
 }
 
 type aliasRow struct {

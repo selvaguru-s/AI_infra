@@ -35,8 +35,12 @@ func (d Deps) embeddings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, kindBadRequest, re.Msg)
 		return
 	}
-	model, ok := d.lookupModelFor(w, r, key, req.Model, func(m *catalog.Model) bool { return m.Capabilities.Embeddings })
+	model, ok := d.lookupModelFor(w, r, key, req.Model, func(m *catalog.Model) bool { return m.Capabilities.Embeddings && m.EffectiveKind() == "embeddings" })
 	if !ok {
+		return
+	}
+	if msg := kindProblem(model, "embeddings"); msg != "" {
+		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "model_not_supported", msg)
 		return
 	}
 	if !model.Capabilities.Embeddings {

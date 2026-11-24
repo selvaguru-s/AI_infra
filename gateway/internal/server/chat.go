@@ -184,8 +184,12 @@ func servedModel(selected *catalog.Model, a routeAttempt) *catalog.Model {
 
 // resolveModel is lookupModel plus the requirement that the model can chat.
 func (d Deps) resolveModel(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, name string) (*catalog.Model, bool) {
-	model, ok := d.lookupModelFor(w, r, key, name, func(m *catalog.Model) bool { return m.Capabilities.Chat })
+	model, ok := d.lookupModelFor(w, r, key, name, func(m *catalog.Model) bool { return m.Capabilities.Chat && m.EffectiveKind() == "chat" })
 	if !ok {
+		return nil, false
+	}
+	if msg := kindProblem(model, "chat"); msg != "" {
+		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "model_not_supported", msg)
 		return nil, false
 	}
 	if !model.Capabilities.Chat {

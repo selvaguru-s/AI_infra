@@ -68,7 +68,7 @@ func openAIModel(m *catalog.Model) map[string]any {
 	}
 	sort.Strings(caps)
 	out := map[string]any{"id": m.PublicName, "object": "model", "created": createdUnix(m), "owned_by": ownedBy(m),
-		"context_length": m.ContextLength, "capabilities": caps} // extras are ignored by SDKs; never prices or provider routes
+		"context_length": m.ContextLength, "capabilities": caps, "kind": m.EffectiveKind(), "callable": callableKind(m.EffectiveKind())} // extras are ignored by SDKs; never prices or provider routes
 	if m.MaxOutputTokens != nil {
 		out["max_output_tokens"] = *m.MaxOutputTokens
 	}

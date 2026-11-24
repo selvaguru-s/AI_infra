@@ -72,6 +72,9 @@ sleep 2
 wait_up 8098 8096
 GATEWAY_URL=http://localhost:8098 PIN_FAILOVER_URL=http://localhost:8096 $VENV/bin/python $E2E_DIR/provider_pin_e2e.py
 
+# Model kinds (C3a): the image fixture model (kind image) is listed with its kind and refused on every endpoint with a clear 400. Uses the gateway started above, after the fixture rows exist.
+GATEWAY_URL=http://localhost:8098 $VENV/bin/python $E2E_DIR/kind_e2e.py
+
 # Catalog admin (session B): what a platform admin does through the admin functions reaches a real gateway (1 s catalog refresh).
 # The test adds the Azure resource azure-e2eadmin at run time (a provider row with adapter azure): this gateway has its key and endpoint in the environment, but the row
 # does not exist when it starts, so serving from it proves a new resource is registered without a restart.

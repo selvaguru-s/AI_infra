@@ -34,6 +34,10 @@ func (d Deps) countTokens(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if msg := kindProblem(model, "chat"); msg != "" {
+		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "model_not_supported", msg)
+		return
+	}
 	if !model.Capabilities.Chat {
 		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "model_not_supported", "The model '"+model.PublicName+"' cannot be used for chat.")
 		return

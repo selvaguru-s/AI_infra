@@ -388,3 +388,23 @@ func TestAzureProvidersAsksForAdapterAzureAndReturnsTheIDs(t *testing.T) {
 		t.Error("a failing provider list must be an error, so the caller keeps what it has")
 	}
 }
+
+func TestEffectiveKind(t *testing.T) {
+	for _, c := range []struct {
+		m    Model
+		want string
+	}{
+		{Model{Kind: "image"}, "image"},
+		{Model{Kind: "embeddings"}, "embeddings"},
+		{Model{Capabilities: Capabilities{Chat: true}}, "chat"},
+		{Model{Capabilities: Capabilities{Embeddings: true}}, "embeddings"}, // an older row: embeds and cannot chat
+		{Model{Capabilities: Capabilities{Embeddings: true, Chat: true}}, "chat"},
+		{Model{Kind: "chat", Capabilities: Capabilities{Embeddings: true}}, "embeddings"}, // the column default on a model that only embeds
+		{Model{Kind: "image", Capabilities: Capabilities{Embeddings: true}}, "image"},     // an explicit non-chat kind always wins
+		{Model{}, "chat"},
+	} {
+		if got := c.m.EffectiveKind(); got != c.want {
+			t.Errorf("%+v: got %q want %q", c.m, got, c.want)
+		}
+	}
+}
