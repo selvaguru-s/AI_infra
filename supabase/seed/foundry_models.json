@@ -175,7 +175,9 @@
      "retires_at": "2027-01-05",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "flux.1-kontext-pro",
@@ -210,7 +212,9 @@
      "retires_at": "2027-01-05",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "flux.2-flex",
@@ -245,7 +249,9 @@
      "retires_at": "2027-01-20",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "flux.2-pro",
@@ -280,7 +286,9 @@
      "retires_at": "2027-01-20",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "cohere-command-a",
@@ -314,7 +322,36 @@
      "retires_at": "2027-02-15",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "Command A Inp Glbl",
+      "meterId": "4aafed91-5c97-517d-a6f9-67e1dc65e8e0",
+      "productName": "Cohere Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0025,
+      "effectiveStartDate": "2026-02-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "Command A Outp Glbl",
+      "meterId": "2c76624f-ee1c-5c3b-b89e-57266d0b002f",
+      "productName": "Cohere Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.01,
+      "effectiveStartDate": "2026-02-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 2.5,
+    "output": 10.0,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "cohere-embed-v5-fast",
@@ -347,7 +384,9 @@
      "retires_at": "2027-01-23",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "input: no meter found"
   },
   {
    "id": "cohere-embed-v5-pro",
@@ -380,7 +419,9 @@
      "retires_at": "2027-01-23",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "input: no meter found"
   },
   {
    "id": "cohere-parse-v5",
@@ -414,7 +455,9 @@
      "retires_at": "2026-12-15",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: ocr models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "cohere-rerank-v4.0-fast",
@@ -448,7 +491,9 @@
      "retires_at": "2027-09-14",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: rerank models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "cohere-rerank-v4.0-pro",
@@ -482,7 +527,9 @@
      "retires_at": "2027-09-14",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: rerank models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "cohere-rerank-v5-fast",
@@ -516,7 +563,9 @@
      "retires_at": "2027-02-12",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: rerank models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "cohere-rerank-v5-pro",
@@ -550,7 +599,9 @@
      "retires_at": "2027-02-12",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: rerank models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "embed-v-4-0",
@@ -583,7 +634,9 @@
      "retires_at": "2027-06-01",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "input: no meter found"
   },
   {
    "id": "deepseek-v3.2",
@@ -617,7 +670,36 @@
      "retires_at": "2027-11-02",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "V3.2 Inp glbl",
+      "meterId": "b43f504d-476c-55a0-9ce5-21feab88b9a5",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00058,
+      "effectiveStartDate": "2026-05-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "V3.2 Outp glbl",
+      "meterId": "742e33ca-7a80-5f7e-b801-201b6ba0eabc",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00168,
+      "effectiveStartDate": "2026-05-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.58,
+    "output": 1.68,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "deepseek-v3.2-speciale",
@@ -651,7 +733,36 @@
      "retires_at": "2027-11-01",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "V3.2 SP Inp glbl",
+      "meterId": "d90ff7be-861e-5a3d-b8e4-ca4096b34ce1",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00058,
+      "effectiveStartDate": "2026-05-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "V3.2 SP Outp glbl",
+      "meterId": "ce97bbf0-8652-5795-aef0-6b6bce5361ec",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00168,
+      "effectiveStartDate": "2026-05-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.58,
+    "output": 1.68,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "deepseek-v4-flash",
@@ -685,7 +796,46 @@
      "retires_at": "2028-02-22",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "V4 Flash Inp glbl",
+      "meterId": "f3999386-799b-591a-92e3-e0a61c8dc5d6",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00019,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "V4 Flash Outp glbl",
+      "meterId": "7a743393-d8eb-54ab-a193-a08069e29512",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00051,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "V4 Flash cached glbl",
+      "meterId": "1846b574-1a20-5d27-b60a-54b855ce7cb8",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 2.8e-05,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.19,
+    "output": 0.51,
+    "cached_input": 0.028
+   },
+   "price_note": null
   },
   {
    "id": "deepseek-v4-flash-0731",
@@ -719,7 +869,46 @@
      "retires_at": "2026-12-03",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "V4 Flash 0731 Inp glbl",
+      "meterId": "6501c8ec-9402-52f3-80c0-3ae76a75863e",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00044,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "V4 Flash 0731 Outp glbl",
+      "meterId": "abcde114-a47e-5743-8786-7778efbedf97",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00132,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "V4 Flash 0731 cached glbl",
+      "meterId": "ee77d942-06b3-5955-87cc-b31fff51b793",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 1.4e-05,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.44,
+    "output": 1.32,
+    "cached_input": 0.014
+   },
+   "price_note": null
   },
   {
    "id": "deepseek-v4-pro",
@@ -753,7 +942,46 @@
      "retires_at": "2028-02-22",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "V4 Pro Inp glbl",
+      "meterId": "953a1f53-3370-5e43-acb6-787a5f51c7dd",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00174,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "V4 Pro Outp glbl",
+      "meterId": "5a66215b-10ee-5065-9c92-12a31c0b3e52",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00348,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "V4 Pro cached glbl",
+      "meterId": "363af86e-2047-5df8-a32b-185e1623d8a4",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.000145,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 1.74,
+    "output": 3.48,
+    "cached_input": 0.145
+   },
+   "price_note": null
   },
   {
    "id": "deepseek-v4.1-flash",
@@ -787,7 +1015,46 @@
      "retires_at": "2026-12-15",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "V4.1 Flash Input Glbl",
+      "meterId": "19e634d3-2392-5db8-99f5-b3d6f609a62a",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.3,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "V4.1 Flash Output Glbl",
+      "meterId": "32a5f20a-906d-52b8-a318-f52c9e199662",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1M",
+      "retailPrice": 1.2,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "V4.1 Flash cached Glbl",
+      "meterId": "606ab74c-c085-588d-82df-c528cec1f1fa",
+      "productName": "Azure Deepseek Models",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.006,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.3,
+    "output": 1.2,
+    "cached_input": 0.006
+   },
+   "price_note": null
   },
   {
    "id": "llama-3.3-70b-instruct",
@@ -821,7 +1088,36 @@
      "retires_at": "2027-02-03",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "Llama 3.3 70B Inp glbl",
+      "meterId": "9edd42b5-b56b-57f8-aaec-d84f2fcf1536",
+      "productName": "Azure Llama Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00071,
+      "effectiveStartDate": "2026-01-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "Llama 3.3 70B Outp glbl",
+      "meterId": "22f6cedd-05aa-5b48-ac0f-0a9d29a68c3e",
+      "productName": "Azure Llama Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00071,
+      "effectiveStartDate": "2026-01-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.71,
+    "output": 0.71,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "llama-4-maverick-17b-128e-instruct-fp8",
@@ -856,7 +1152,36 @@
      "retires_at": "2027-02-03",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "Llama 4 Maverick 17B Inp glbl",
+      "meterId": "553e4ac4-3388-5b24-94f2-5c2eb3b05de4",
+      "productName": "Azure Llama Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00025,
+      "effectiveStartDate": "2025-06-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "Llama 4 Maverick 17B Outp glbl",
+      "meterId": "b3214ca3-1f41-51b8-a0ec-a15d6c586187",
+      "productName": "Azure Llama Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.001,
+      "effectiveStartDate": "2025-06-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.25,
+    "output": 1.0,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "mai-image-2.5",
@@ -891,7 +1216,9 @@
      "retires_at": "2026-11-24",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "mai-image-2.5-flash",
@@ -926,7 +1253,9 @@
      "retires_at": "2026-11-24",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "mai-image-2.5-pro",
@@ -961,7 +1290,9 @@
      "retires_at": "2026-11-24",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "mai-image-2.6",
@@ -996,7 +1327,9 @@
      "retires_at": "2027-05-01",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "mai-image-2.6-flash",
@@ -1031,7 +1364,9 @@
      "retires_at": "2027-05-01",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "mai-thinking-1",
@@ -1065,7 +1400,46 @@
      "retires_at": "2027-03-02",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "MAI-Thinking-1 Inp glbl",
+      "meterId": "be3b8462-7284-5f81-9aea-056c83e5d6d9",
+      "productName": "MAI Models",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.0,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "MAI-Thinking-1 Opt glbl",
+      "meterId": "bc38bb76-abd6-5967-b4d0-2d37c07391fa",
+      "productName": "MAI Models",
+      "unitOfMeasure": "1M",
+      "retailPrice": 8.0,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "MAI-Thinking-1 Cd Inp glbl",
+      "meterId": "1173654f-8e67-5eea-8f85-ca2fdbe6c4a2",
+      "productName": "MAI Models",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.2,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 2.0,
+    "output": 8.0,
+    "cached_input": 0.2
+   },
+   "price_note": null
   },
   {
    "id": "model-router",
@@ -1098,7 +1472,9 @@
      "retires_at": "2027-05-20",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "input: no meter found; output: no meter found"
   },
   {
    "id": "mistral-document-ai-2512",
@@ -1132,7 +1508,9 @@
      "retires_at": "2027-02-15",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: ocr models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "mistral-large-3",
@@ -1167,7 +1545,36 @@
      "retires_at": null,
      "retirement_status": null
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "Large 3 Inp glbl",
+      "meterId": "e792cbde-bf40-5b20-a7f4-c8d96f9f0715",
+      "productName": "Azure Mistral Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0005,
+      "effectiveStartDate": "2025-12-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "Large 3 Outp glbl",
+      "meterId": "f11c69c0-89be-540c-a1fd-3f7ccb954851",
+      "productName": "Azure Mistral Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0015,
+      "effectiveStartDate": "2025-12-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.5,
+    "output": 1.5,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "mistral-large-4-latest",
@@ -1202,7 +1609,46 @@
      "retires_at": null,
      "retirement_status": null
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "Large 4 Inp Glbl",
+      "meterId": "36be81d0-0d8f-52a2-83ef-8aeaaf815f5a",
+      "productName": "Azure Mistral Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0007,
+      "effectiveStartDate": "2026-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "Large 4 Outp Glbl",
+      "meterId": "6b430214-adaf-5d7f-bd54-2cab7a3914b2",
+      "productName": "Azure Mistral Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0021,
+      "effectiveStartDate": "2026-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "Large 4 Cached Glbl",
+      "meterId": "bba69a07-debc-56a6-9dca-83ae0095314e",
+      "productName": "Azure Mistral Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 7e-05,
+      "effectiveStartDate": "2026-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.7,
+    "output": 2.1,
+    "cached_input": 0.07
+   },
+   "price_note": null
   },
   {
    "id": "mistral-medium-3-5",
@@ -1237,7 +1683,9 @@
      "retires_at": null,
      "retirement_status": null
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "input: no meter found; output: no meter found"
   },
   {
    "id": "mistral-ocr-4-0",
@@ -1271,7 +1719,9 @@
      "retires_at": "2027-10-01",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: ocr models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "kimi-k2.5",
@@ -1306,7 +1756,46 @@
      "retires_at": "2027-01-26",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "K2.5 Thinking Inp glbl",
+      "meterId": "1e60942c-a9d7-58a8-b01f-583e8acdf312",
+      "productName": "Azure Kimi",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0006,
+      "effectiveStartDate": "2026-02-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "K2.5 Thinking Outp glbl",
+      "meterId": "bde0de0b-c20b-5705-a89f-0148b0b4a328",
+      "productName": "Azure Kimi",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.003,
+      "effectiveStartDate": "2026-02-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "K2.5 cached glbl",
+      "meterId": "fe9de55a-6fb7-5dcf-b237-e7e4b9327b68",
+      "productName": "Azure Kimi",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0001,
+      "effectiveStartDate": "2026-07-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.6,
+    "output": 3.0,
+    "cached_input": 0.1
+   },
+   "price_note": null
   },
   {
    "id": "kimi-k2.6",
@@ -1341,7 +1830,46 @@
      "retires_at": "2027-04-16",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "K2.6 Thinking Inp glbl",
+      "meterId": "54ca4f6d-a381-57c5-b63b-088873066d58",
+      "productName": "Azure Kimi",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00095,
+      "effectiveStartDate": "2026-05-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "K2.6 Thinking Outp glbl",
+      "meterId": "92c16b59-79b2-58e6-a181-c73e53b41d31",
+      "productName": "Azure Kimi",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.004,
+      "effectiveStartDate": "2026-05-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "K2.6 cached glbl",
+      "meterId": "061f7281-e2b9-556e-93f2-c01f494e22c7",
+      "productName": "Azure Kimi",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00016,
+      "effectiveStartDate": "2026-07-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.95,
+    "output": 4.0,
+    "cached_input": 0.16
+   },
+   "price_note": null
   },
   {
    "id": "kimi-k2.7-code",
@@ -1376,7 +1904,46 @@
      "retires_at": "2027-04-16",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "K2.7 Code Inp glbl",
+      "meterId": "ac1af938-8617-5644-9aee-285bd73d6f52",
+      "productName": "Azure Kimi",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00095,
+      "effectiveStartDate": "2026-07-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "K2.7 Code Outp glbl",
+      "meterId": "444c4240-febc-54c0-9e71-f8575172c9da",
+      "productName": "Azure Kimi",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.004,
+      "effectiveStartDate": "2026-07-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "K2.7 Code cached glbl",
+      "meterId": "77adb859-c690-5610-aa32-300434ec0506",
+      "productName": "Azure Kimi",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00019,
+      "effectiveStartDate": "2026-07-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.95,
+    "output": 4.0,
+    "cached_input": 0.19
+   },
+   "price_note": null
   },
   {
    "id": "kimi-k3.1-pro",
@@ -1411,7 +1978,36 @@
      "retires_at": "2027-11-04",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "Kimi 3.1 Pro Inp Glbl",
+      "meterId": "dbe755cc-dbe7-5e53-8913-0a5ab807848d",
+      "productName": "Azure Kimi",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.3,
+      "effectiveStartDate": "2026-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "Kimi 3.1 Pro Outp Glbl",
+      "meterId": "ad3e7b88-0eff-5179-bdd0-ceed4b111724",
+      "productName": "Azure Kimi",
+      "unitOfMeasure": "1M",
+      "retailPrice": 11.5,
+      "effectiveStartDate": "2026-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 2.3,
+    "output": 11.5,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "grok-4",
@@ -1445,7 +2041,36 @@
      "retires_at": "2027-01-31",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "Grok-4 Inp glbl",
+      "meterId": "cc8356f6-922d-55f1-bc8d-349b3ca57b54",
+      "productName": "Azure Grok Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.003,
+      "effectiveStartDate": "2026-01-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "Grok-4 Outp glbl",
+      "meterId": "8f6185e0-00f3-5fa4-9317-d3d057d34e57",
+      "productName": "Azure Grok Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.015,
+      "effectiveStartDate": "2026-01-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 3.0,
+    "output": 15.0,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "grok-4-20-non-reasoning",
@@ -1479,7 +2104,9 @@
      "retires_at": "2027-04-06",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "input: no meter found; output: no meter found"
   },
   {
    "id": "grok-4-20-reasoning",
@@ -1513,7 +2140,9 @@
      "retires_at": "2027-04-06",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "input: no meter found; output: no meter found"
   },
   {
    "id": "grok-4.1-fast-non-reasoning",
@@ -1548,7 +2177,9 @@
      "retires_at": "2027-05-19",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "input: no meter found; output: no meter found"
   },
   {
    "id": "grok-4.1-fast-reasoning",
@@ -1583,7 +2214,9 @@
      "retires_at": "2027-05-19",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "input: no meter found; output: no meter found"
   },
   {
    "id": "grok-4.3",
@@ -1617,7 +2250,51 @@
      "retires_at": "2027-05-12",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "4.3 Inp Glbl",
+      "meterId": "45f335ba-b1b5-5baa-9433-ff17110b7e25",
+      "productName": "Azure Grok Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00125,
+      "effectiveStartDate": "2026-05-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "4.3 Outp Glbl",
+      "meterId": "b956c8fc-6061-56e3-ad9e-dc33941e3f59",
+      "productName": "Azure Grok Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0025,
+      "effectiveStartDate": "2026-05-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "4.3 Cached Inp Glbl",
+      "meterId": "0593e918-6c4d-5dd1-87c9-c5e22a775f62",
+      "productName": "Azure Grok Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0002,
+      "effectiveStartDate": "2026-05-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 1.25,
+    "output": 2.5,
+    "cached_input": 0.2,
+    "long_context": {
+     "input": 2.5,
+     "output": 5.0,
+     "cached": 0.4
+    }
+   },
+   "price_note": null
   },
   {
    "id": "grok-4.6",
@@ -1652,7 +2329,51 @@
      "retires_at": "2027-08-24",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "4.6 Inp Glbl",
+      "meterId": "3a59c7f8-5366-5fcd-8ed8-754699934592",
+      "productName": "Azure Grok Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.002,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "4.6 Outp Glbl",
+      "meterId": "ed6ab9a1-669d-5daa-aef4-1cd328f0da61",
+      "productName": "Azure Grok Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.006,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "4.6 Cached Glbl",
+      "meterId": "286b9118-27e9-508a-9e6b-84cbc5c7f1de",
+      "productName": "Azure Grok Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0005,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 2.0,
+    "output": 6.0,
+    "cached_input": 0.5,
+    "long_context": {
+     "input": 4.0,
+     "output": 12.0,
+     "cached": 1.0
+    }
+   },
+   "price_note": null
   },
   {
    "id": "grok-4.7",
@@ -1687,7 +2408,51 @@
      "retires_at": "2027-10-05",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "4.7 Inp glbl",
+      "meterId": "59f3dd2e-bb58-5ae2-9486-2ff2ec9cb146",
+      "productName": "Azure Grok Models",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.0,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "4.7 Outp glbl",
+      "meterId": "e8e284f8-b569-51f6-9694-f284638a35f8",
+      "productName": "Azure Grok Models",
+      "unitOfMeasure": "1M",
+      "retailPrice": 6.0,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "4.7 Cached glbl",
+      "meterId": "0aefdded-e9b8-5f8f-8afd-bb23cc08597b",
+      "productName": "Azure Grok Models",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.5,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 2.0,
+    "output": 6.0,
+    "cached_input": 0.5,
+    "long_context": {
+     "input": 4.0,
+     "output": 12.0,
+     "cached": 1.0
+    }
+   },
+   "price_note": null
   },
   {
    "id": "grok-code-fast-1",
@@ -1721,7 +2486,36 @@
      "retires_at": "2027-01-31",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "Code Fast 1 Inp glbl",
+      "meterId": "bebd7564-7df4-502c-a565-4532256e97fd",
+      "productName": "Azure Grok Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0002,
+      "effectiveStartDate": "2025-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "Code Fast 1 Outp glbl",
+      "meterId": "9e5c6711-e490-58ed-97c4-76f8d789ad33",
+      "productName": "Azure Grok Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0015,
+      "effectiveStartDate": "2025-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.2,
+    "output": 1.5,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "computer-use-preview",
@@ -1754,7 +2548,9 @@
      "retires_at": null,
      "retirement_status": null
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "input: no meter found; output: no meter found"
   },
   {
    "id": "gpt-4",
@@ -1784,7 +2580,9 @@
      "retires_at": null,
      "retirement_status": null
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "input: no meter found; output: no meter found"
   },
   {
    "id": "gpt-4.1",
@@ -1819,7 +2617,46 @@
      "retires_at": "2027-04-14",
      "retirement_status": "Deprecated"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "gpt 4.1 Inp glbl",
+      "meterId": "5d73b08e-8cfd-51c4-bfb1-aaa5a2c47a2b",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.002,
+      "effectiveStartDate": "2025-04-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "gpt 4.1 Outp glbl",
+      "meterId": "9ee6da2e-c336-5ffb-b970-6c4eb086d0bb",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.008,
+      "effectiveStartDate": "2025-04-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "gpt 4.1 cached Inp glbl",
+      "meterId": "37631a39-0b96-5637-bd2e-70498f20e83c",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0005,
+      "effectiveStartDate": "2025-04-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 2.0,
+    "output": 8.0,
+    "cached_input": 0.5
+   },
+   "price_note": null
   },
   {
    "id": "gpt-4.1-mini",
@@ -1854,7 +2691,46 @@
      "retires_at": "2027-04-14",
      "retirement_status": "Deprecated"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "gpt 4.1 mini Inp glbl",
+      "meterId": "57521dfc-bef8-5487-b986-74c323006a82",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0004,
+      "effectiveStartDate": "2025-04-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "gpt 4.1 mini Outp glbl",
+      "meterId": "9e3ce534-5dc7-5335-974b-9d0c96250659",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0016,
+      "effectiveStartDate": "2025-04-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "gpt 4.1 mini cached Inp glbl",
+      "meterId": "abd9d756-173d-5ca3-851a-2516d17a9683",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0001,
+      "effectiveStartDate": "2025-04-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.4,
+    "output": 1.6,
+    "cached_input": 0.1
+   },
+   "price_note": null
   },
   {
    "id": "gpt-4.1-nano",
@@ -1889,7 +2765,46 @@
      "retires_at": "2027-04-14",
      "retirement_status": "Deprecated"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "gpt 4.1 nano Inp glbl",
+      "meterId": "4c589c44-ce68-5972-a41e-8a9ecff0b87e",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0001,
+      "effectiveStartDate": "2025-04-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "gpt 4.1 nano Outp glbl",
+      "meterId": "add6ade7-2fe1-57aa-b94a-adaf767084c3",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0004,
+      "effectiveStartDate": "2025-04-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "gpt 4.1 nano cached Inp glbl",
+      "meterId": "f320be75-f72e-5068-8f76-dc7fdd91e5a6",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 2.5e-05,
+      "effectiveStartDate": "2025-04-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.1,
+    "output": 0.4,
+    "cached_input": 0.025
+   },
+   "price_note": null
   },
   {
    "id": "gpt-4o",
@@ -1934,7 +2849,46 @@
      "retires_at": "2027-04-14",
      "retirement_status": "Legacy"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "gpt 4o 1120 Inp glbl",
+      "meterId": "e44b94b3-934f-5f67-bf3a-c9a64d3a83d5",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0025,
+      "effectiveStartDate": "2024-12-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "gpt 4o 1120 Outp glbl",
+      "meterId": "39ae1495-1ea6-51c4-b153-3b303891275b",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.01,
+      "effectiveStartDate": "2024-12-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "gpt 4o 1120 cached Inp glbl",
+      "meterId": "e8a1d52f-14fa-5436-8399-0ceedfe47bef",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00125,
+      "effectiveStartDate": "2024-12-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 2.5,
+    "output": 10.0,
+    "cached_input": 1.25
+   },
+   "price_note": null
   },
   {
    "id": "gpt-4o-mini",
@@ -1967,7 +2921,46 @@
      "retires_at": "2027-04-14",
      "retirement_status": "Deprecated"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "gpt-4o-mini-0718-Inp-glbl",
+      "meterId": "d11e204d-d190-546c-9927-f9887ce16ed2",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00015,
+      "effectiveStartDate": "2024-07-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "gpt-4o-mini-0718-Outp-glbl",
+      "meterId": "5ed304ac-5888-55fb-baa2-8780d3698f81",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0006,
+      "effectiveStartDate": "2024-07-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "gpt 4o mini 0718 cached Inp glbl",
+      "meterId": "f4b6c31e-baf4-5fbe-b3e1-c6bf31f1a3df",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 7.5e-05,
+      "effectiveStartDate": "2024-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.15,
+    "output": 0.6,
+    "cached_input": 0.075
+   },
+   "price_note": null
   },
   {
    "id": "gpt-4o-mini-transcribe",
@@ -2008,7 +3001,9 @@
      "retires_at": "2027-06-15",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: stt models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-4o-mini-tts",
@@ -2048,7 +3043,9 @@
      "retires_at": "2027-06-15",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: tts models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-4o-transcribe",
@@ -2083,7 +3080,9 @@
      "retires_at": "2027-02-26",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: stt models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-4o-transcribe-diarize",
@@ -2118,7 +3117,9 @@
      "retires_at": "2027-04-15",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: stt models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-5",
@@ -2151,7 +3152,46 @@
      "retires_at": "2027-02-09",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "GPT 5 Inpt Glbl",
+      "meterId": "2b5dfbb1-3022-533b-af98-bbd05f2e86a2",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 1.25,
+      "effectiveStartDate": "2025-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "GPT 5 outpt Glbl",
+      "meterId": "c1a67ed6-4b03-5612-b23d-ceae8cc91046",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 10.0,
+      "effectiveStartDate": "2025-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "GPT 5 cchd Inpt Glbl",
+      "meterId": "a23356b6-e82e-5b41-9280-79e1cf1946d4",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.125,
+      "effectiveStartDate": "2025-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 1.25,
+    "output": 10.0,
+    "cached_input": 0.125
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5-codex",
@@ -2186,7 +3226,36 @@
      "retires_at": null,
      "retirement_status": null
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "gpt-5-codex-inp-glbl",
+      "meterId": "941558e4-f3bd-5888-ac70-e1144938f400",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00125,
+      "effectiveStartDate": "2025-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "gpt-5-codex-out-glbl",
+      "meterId": "aff515f1-3d2b-56ed-9371-f4adcddb9b7a",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.01,
+      "effectiveStartDate": "2025-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 1.25,
+    "output": 10.0,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5-mini",
@@ -2219,7 +3288,46 @@
      "retires_at": "2027-07-13",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "GPT 5 Mini Inpt Glbl",
+      "meterId": "c49bbc0f-4a04-5700-b71a-92aa11ab9cee",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.25,
+      "effectiveStartDate": "2025-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "GPT 5 Mini outpt Glbl",
+      "meterId": "b9ce889d-2272-584c-a68c-c9f120813746",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.0,
+      "effectiveStartDate": "2025-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "GPT 5 Mini cchd Inpt Glbl",
+      "meterId": "d3fde0bf-d04f-57d4-a8c8-1d8b19d2ca21",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.025,
+      "effectiveStartDate": "2025-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.25,
+    "output": 2.0,
+    "cached_input": 0.025
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5-nano",
@@ -2252,7 +3360,46 @@
      "retires_at": "2027-02-09",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "GPT 5 Nano Inpt Glbl",
+      "meterId": "bb3530f3-00a2-5a99-ac10-5f0a15ce6705",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.05,
+      "effectiveStartDate": "2025-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "GPT 5 Nano outpt Glbl",
+      "meterId": "e7a655a7-30f1-5aa7-a06c-2f525ee584aa",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.4,
+      "effectiveStartDate": "2025-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "GPT 5 Nano cchd Inpt Glbl",
+      "meterId": "60057ae6-2310-5760-af18-e2cc5e1a9fc9",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.005,
+      "effectiveStartDate": "2025-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.05,
+    "output": 0.4,
+    "cached_input": 0.005
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5-pro",
@@ -2285,7 +3432,36 @@
      "retires_at": "2027-04-07",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "gpt 5 pro inp glbl",
+      "meterId": "729b817b-a913-5588-8769-6238b61491ad",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.015,
+      "effectiveStartDate": "2025-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "gpt 5 pro out glbl",
+      "meterId": "128106d5-7cdd-5e18-960f-844dd4f4b7fa",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.12,
+      "effectiveStartDate": "2025-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 15.0,
+    "output": 120.0,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.1",
@@ -2318,7 +3494,46 @@
      "retires_at": "2027-07-13",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "GPT 5.1 inp Gl",
+      "meterId": "d16338c8-7f13-5ddb-9a2c-89f7622af0c0",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 1.25,
+      "effectiveStartDate": "2025-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "GPT 5.1 opt Gl",
+      "meterId": "2d5597c3-b4c5-520f-9ab9-00b84c8649b4",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 10.0,
+      "effectiveStartDate": "2025-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "GPT 5.1 cd inp Gl",
+      "meterId": "2a2c435d-5a30-5d45-958a-75ac326f3868",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.125,
+      "effectiveStartDate": "2025-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 1.25,
+    "output": 10.0,
+    "cached_input": 0.125
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.1-codex",
@@ -2351,7 +3566,46 @@
      "retires_at": "2027-05-15",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "5.1 codex inp Gl",
+      "meterId": "e67fb8b5-7491-5cb6-9c2e-936535018cdd",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 1.25,
+      "effectiveStartDate": "2025-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "5.1 codex opt Gl",
+      "meterId": "99e0ade9-5815-59a5-a16b-1f63beaa54af",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 10.0,
+      "effectiveStartDate": "2025-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "5.1 codex cd inp Gl",
+      "meterId": "1d4c3ba6-fa71-5dc9-a2a7-403f25828a3d",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.125,
+      "effectiveStartDate": "2025-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 1.25,
+    "output": 10.0,
+    "cached_input": 0.125
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.1-codex-max",
@@ -2384,7 +3638,46 @@
      "retires_at": "2027-05-18",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "5.1 codex max inp Gl",
+      "meterId": "dde0359c-8f07-5c7d-bec1-bee3ad77c199",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 1.25,
+      "effectiveStartDate": "2025-12-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "5.1 codex max opt Gl",
+      "meterId": "5df13893-1130-5b05-8992-f4f0c07f3c8a",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 10.0,
+      "effectiveStartDate": "2025-12-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "5.1 codex max cd inp Gl",
+      "meterId": "0aa0c087-c409-58af-8768-1704629565b4",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.125,
+      "effectiveStartDate": "2025-12-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 1.25,
+    "output": 10.0,
+    "cached_input": 0.125
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.1-codex-mini",
@@ -2417,7 +3710,46 @@
      "retires_at": "2027-05-15",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "5.1 codex mini inp Gl",
+      "meterId": "2ccffd0b-1d2c-5808-8bff-8c745a4eb5e3",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.25,
+      "effectiveStartDate": "2025-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "5.1 codex mini opt Gl",
+      "meterId": "0f0f2332-d069-5e89-bd91-da321af6de4c",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.0,
+      "effectiveStartDate": "2025-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "5.1 codex mini cd inp Gl",
+      "meterId": "99d19c67-40a4-5ac8-8b8e-fb4e5a765d57",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.025,
+      "effectiveStartDate": "2025-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.25,
+    "output": 2.0,
+    "cached_input": 0.025
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.2",
@@ -2450,7 +3782,46 @@
      "retires_at": "2027-06-08",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "GPT 5.2 inp Gl",
+      "meterId": "51939794-a203-55a3-9b6e-98876279ec33",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 1.75,
+      "effectiveStartDate": "2025-12-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "GPT 5.2 opt Gl",
+      "meterId": "77a42d90-dbe2-5e8c-b378-bbcc7d890ed8",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 14.0,
+      "effectiveStartDate": "2025-12-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "GPT 5.2 cd inp Gl",
+      "meterId": "b62afd39-8449-547a-abd6-004e1c5bef23",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.175,
+      "effectiveStartDate": "2025-12-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 1.75,
+    "output": 14.0,
+    "cached_input": 0.175
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.2-codex",
@@ -2483,7 +3854,46 @@
      "retires_at": "2027-07-13",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "5.2 codex inp Gl",
+      "meterId": "270aa9cf-18eb-5c15-b551-d287589e8827",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 1.75,
+      "effectiveStartDate": "2026-01-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "5.2 codex opt Gl",
+      "meterId": "ef642e60-41f8-5c70-b7d8-14d79d48b19d",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 14.0,
+      "effectiveStartDate": "2026-01-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "5.2 codex cd inp Gl",
+      "meterId": "17d500b3-3bd0-5a86-acdd-7f88f12a3614",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.175,
+      "effectiveStartDate": "2026-01-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 1.75,
+    "output": 14.0,
+    "cached_input": 0.175
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.3-codex",
@@ -2516,7 +3926,46 @@
      "retires_at": "2027-08-24",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "5.3 codex inp Gl",
+      "meterId": "c6d293b0-79fd-56b1-a616-a6882d3453da",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 1.75,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "5.3 codex opt Gl",
+      "meterId": "5939e5eb-9b75-5b4b-8873-2915ec3110b2",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 14.0,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "5.3 codex cd inp Gl",
+      "meterId": "314268f9-0f16-52e0-ab4b-992775131170",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.175,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 1.75,
+    "output": 14.0,
+    "cached_input": 0.175
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.4",
@@ -2549,7 +3998,51 @@
      "retires_at": "2027-09-02",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "5.4 inp Gl",
+      "meterId": "5df1b121-9609-57d5-9211-4ede8b30ad19",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.5,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "5.4 opt Gl",
+      "meterId": "41bf7d2a-41b0-5d95-a8eb-ab269852b32b",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 15.0,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "5.4 cd inp Gl",
+      "meterId": "cc9c4fba-decd-5312-86f6-80568aae55d4",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.25,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 2.5,
+    "output": 15.0,
+    "cached_input": 0.25,
+    "long_context": {
+     "input": 5.0,
+     "output": 22.5,
+     "cached": 0.5
+    }
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.4-mini",
@@ -2582,7 +4075,46 @@
      "retires_at": "2027-09-21",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "5.4 mini Inp Gl",
+      "meterId": "fa5f9dcf-3bf0-50ea-8c22-7daa13474f66",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.75,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "5.4 mini Opt Gl",
+      "meterId": "5d711bbe-b247-5277-891f-a99e24468d2d",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 4.5,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "5.4 mini cd Inp Gl",
+      "meterId": "b965b52f-6049-5ec7-9279-fece5c656647",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.075,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.75,
+    "output": 4.5,
+    "cached_input": 0.075
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.4-nano",
@@ -2615,7 +4147,46 @@
      "retires_at": "2027-09-21",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "5.4 nano Inp Gl",
+      "meterId": "936d0d31-a73d-57ef-9537-1f770ed86d8b",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.2,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "5.4 nano Opt Gl",
+      "meterId": "8f0abeab-9213-57ba-bb6d-37c9d1ee001f",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 1.25,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "5.4 nano cd Inp Gl",
+      "meterId": "a01fa52c-4ff2-5a90-89c8-648c1699ab79",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.02,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.2,
+    "output": 1.25,
+    "cached_input": 0.02
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.4-pro",
@@ -2648,7 +4219,40 @@
      "retires_at": "2027-09-07",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "5.4 pro inp Gl",
+      "meterId": "7d647a7f-9eb4-5274-ae3b-671a59a1b720",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 30.0,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "5.4 pro opt Gl",
+      "meterId": "b167a842-38cb-5bb0-a0b3-95156a6cf59d",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 180.0,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 30.0,
+    "output": 180.0,
+    "cached_input": null,
+    "long_context": {
+     "input": 60.0,
+     "output": 270.0
+    }
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.5",
@@ -2681,7 +4285,51 @@
      "retires_at": "2027-10-26",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "5.5 ShortCo inp Gl",
+      "meterId": "0ccc177f-5e8b-58aa-b199-de642e97f0e7",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 5.0,
+      "effectiveStartDate": "2026-05-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "5.5 ShortCo opt Gl",
+      "meterId": "299dda6c-69f8-53dd-aaa4-aa5bdec0df70",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 30.0,
+      "effectiveStartDate": "2026-05-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "5.5 ShortCo cd inp Gl",
+      "meterId": "95964f11-c20c-5a24-b9af-342781e4dcc3",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.5,
+      "effectiveStartDate": "2026-05-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 5.0,
+    "output": 30.0,
+    "cached_input": 0.5,
+    "long_context": {
+     "input": 10.0,
+     "output": 45.0,
+     "cached": 1.0
+    }
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.6-luna",
@@ -2714,7 +4362,62 @@
      "retires_at": "2028-01-11",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "5.6 luna ShortCo Inp Std Gl",
+      "meterId": "1e606a78-a5c9-5eaf-8d82-4144957c289d",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.2,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "5.6 luna ShortCo Opt Std Gl",
+      "meterId": "0edf673f-01f3-55db-b300-3aaf436652c8",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 1.2,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "5.6 luna ShortCo Cd Inp Std Gl",
+      "meterId": "97d64f6e-0ace-5c93-80b2-815c38b4cfaf",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.02,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cache_write": {
+      "skuName": "5.6 luna ShortCo Cd Wr Std Gl",
+      "meterId": "bd1a96f4-50ec-52f1-afb3-8a7e7b8a2eee",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.25,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.2,
+    "output": 1.2,
+    "cached_input": 0.02,
+    "cache_write": 0.25,
+    "long_context": {
+     "input": 0.4,
+     "output": 1.8,
+     "cached": 0.04
+    }
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.6-sol",
@@ -2747,7 +4450,62 @@
      "retires_at": "2028-01-11",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "5.6 sol ShortCo Inp Std Gl",
+      "meterId": "f7d036c6-c2e3-5149-8ca2-7d46907199f9",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 4.0,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "5.6 sol ShortCo Opt Std Gl",
+      "meterId": "3b6e8e21-73bd-5697-badb-6b5618843d60",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 20.0,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "5.6 sol ShortCo Cd Inp Std Gl",
+      "meterId": "dbcc6baf-2efc-51d1-832c-796753ab55e6",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.4,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cache_write": {
+      "skuName": "5.6 sol ShortCo Cd Wr Std Gl",
+      "meterId": "34ca0d22-03af-5ffa-80aa-b967fa8bb862",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 5.0,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 4.0,
+    "output": 20.0,
+    "cached_input": 0.4,
+    "cache_write": 5.0,
+    "long_context": {
+     "input": 8.0,
+     "output": 30.0,
+     "cached": 0.8
+    }
+   },
+   "price_note": null
   },
   {
    "id": "gpt-5.6-terra",
@@ -2780,7 +4538,62 @@
      "retires_at": "2028-01-11",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "5.6 terra ShortCo Inp Std Gl",
+      "meterId": "23202329-568f-5ee3-b4fd-dd49947f5efb",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.0,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "5.6 terra ShortCo Opt Std Gl",
+      "meterId": "52393741-2230-5f8f-b556-5a268d8ac304",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 12.0,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "5.6 terra ShortCo Cd Inp Std Gl",
+      "meterId": "6042645e-38b6-5698-b773-5e24b299cb75",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.2,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cache_write": {
+      "skuName": "5.6 terra ShortCo Cd Wr Std Gl",
+      "meterId": "a3ce2ae6-355b-56f2-9e76-8baa4c68e264",
+      "productName": "Azure OpenAI GPT5",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.5,
+      "effectiveStartDate": "2026-08-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 2.0,
+    "output": 12.0,
+    "cached_input": 0.2,
+    "cache_write": 2.5,
+    "long_context": {
+     "input": 4.0,
+     "output": 18.0,
+     "cached": 0.4
+    }
+   },
+   "price_note": null
   },
   {
    "id": "gpt-6-astra",
@@ -2815,7 +4628,62 @@
      "retires_at": "2028-01-11",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "6-astra ShortCo Inp Std Gl",
+      "meterId": "b99c1012-a704-5c46-b858-de194d5c30e5",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 10.0,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "6-astra ShortCo Opt Std Gl",
+      "meterId": "ca1971c6-c96a-5b89-a08e-b6e11422e595",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 50.0,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "6-astra ShortCo Cd Inp Std Gl",
+      "meterId": "e8aba4f0-f1a8-57a2-a156-fba02d706c08",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 1.0,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cache_write": {
+      "skuName": "6-astra ShortCo Cd Wr Std Gl",
+      "meterId": "bddc7b29-29a7-5050-ba8f-4182cd81798b",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 12.5,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 10.0,
+    "output": 50.0,
+    "cached_input": 1.0,
+    "cache_write": 12.5,
+    "long_context": {
+     "input": 20.0,
+     "output": 75.0,
+     "cached": 2.0
+    }
+   },
+   "price_note": null
   },
   {
    "id": "gpt-6-luna",
@@ -2850,7 +4718,62 @@
      "retires_at": "2028-03-11",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "6-luna ShortCo Inp Std Gl",
+      "meterId": "80f11337-cd24-59ba-9ab0-cbab03513224",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.1,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "6-luna ShortCo Opt Std Gl",
+      "meterId": "7735b966-17da-5761-b529-5803b647e4bd",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.5,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "6-luna ShortCo Cd Inp Std Gl",
+      "meterId": "a32c8f4f-58f1-52bd-89c2-801dfc997a02",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.01,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cache_write": {
+      "skuName": "6-luna ShortCo Cd Wr Std Gl",
+      "meterId": "f5fdd17d-b38e-58c1-a029-4b75cbd45a4f",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.125,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.1,
+    "output": 0.5,
+    "cached_input": 0.01,
+    "cache_write": 0.125,
+    "long_context": {
+     "input": 0.2,
+     "output": 0.75,
+     "cached": 0.02
+    }
+   },
+   "price_note": null
   },
   {
    "id": "gpt-6-sol",
@@ -2885,7 +4808,62 @@
      "retires_at": "2028-03-11",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "6-sol ShortCo Inp Std Gl",
+      "meterId": "2997301e-705c-5050-a151-b513b64cd5f3",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.0,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "6-sol ShortCo Opt Std Gl",
+      "meterId": "1bb3a4f8-ea6d-5c3d-bff0-0e3e5bc268bb",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 10.0,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "6-sol ShortCo Cd Inp Std Gl",
+      "meterId": "fe5fd10f-20ed-5fa6-a2b9-c916d74ad084",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.2,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cache_write": {
+      "skuName": "6-sol ShortCo Cd Wr Std Gl",
+      "meterId": "d426c071-3e7e-5e0d-8d47-2fc3252209b3",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.5,
+      "effectiveStartDate": "2026-09-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 2.0,
+    "output": 10.0,
+    "cached_input": 0.2,
+    "cache_write": 2.5,
+    "long_context": {
+     "input": 4.0,
+     "output": 15.0,
+     "cached": 0.4
+    }
+   },
+   "price_note": null
   },
   {
    "id": "gpt-6.1-sol",
@@ -2920,7 +4898,62 @@
      "retires_at": "2028-03-11",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "6.1-sol ShortCo Inp Std Gl",
+      "meterId": "146da5d0-1643-56df-ac51-9dbadafb7ba4",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.0,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "6.1-sol ShortCo Opt Std Gl",
+      "meterId": "1a0d434b-1dba-5668-bc5e-2b033414246f",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 10.0,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "6.1-sol ShortCo Cd Inp Std Gl",
+      "meterId": "19478835-ba31-5516-bc8b-d1c758b48b43",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.1,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cache_write": {
+      "skuName": "6.1-sol ShortCo Cd Wr Std Gl",
+      "meterId": "8660b4b1-56d6-5653-9fb9-67953d040a8d",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.5,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 2.0,
+    "output": 10.0,
+    "cached_input": 0.1,
+    "cache_write": 2.5,
+    "long_context": {
+     "input": 4.0,
+     "output": 15.0,
+     "cached": 0.2
+    }
+   },
+   "price_note": null
   },
   {
    "id": "gpt-6.1-terra",
@@ -2953,7 +4986,62 @@
      "retires_at": "2027-10-26",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "61 terra ShortCo Inp Std Gl",
+      "meterId": "f52be688-1229-5d2d-a6c8-0c495fda5b5d",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 1.0,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "61 terra ShortCo Opt std Gl",
+      "meterId": "9297fc29-2129-5ae8-84f2-e01abd799c6a",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 5.0,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "61 terra ShortCo Cd Inp Std Gl",
+      "meterId": "0efb1d13-a01c-5e02-823b-466774a74618",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.05,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cache_write": {
+      "skuName": "61 terra ShortCo Cd Wr Std Gl",
+      "meterId": "49d0dddd-5a9d-59e5-b988-8a9ba7cab40b",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 1.25,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 1.0,
+    "output": 5.0,
+    "cached_input": 0.05,
+    "cache_write": 1.25,
+    "long_context": {
+     "input": 2.0,
+     "output": 7.5,
+     "cached": 0.1
+    }
+   },
+   "price_note": null
   },
   {
    "id": "gpt-6.2-astra",
@@ -2988,7 +5076,62 @@
      "retires_at": null,
      "retirement_status": null
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "6.2-astra ShCo Inp Std Gl",
+      "meterId": "b4500ce1-83df-52a1-ae38-79ac7eba03cf",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 8.0,
+      "effectiveStartDate": "2026-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "6.2-astra ShCo Opt Std Gl",
+      "meterId": "504099b8-a166-5ed7-a8c0-ee87bf99b6d3",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 40.0,
+      "effectiveStartDate": "2026-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "6.2-astra ShCo Cd Inp Std Gl",
+      "meterId": "42e73ea0-3ab7-512b-a90c-bde0f2c1a408",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.4,
+      "effectiveStartDate": "2026-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cache_write": {
+      "skuName": "6.2-astra ShCo Cd Wr Std Gl",
+      "meterId": "e54066d3-b90d-57a9-9663-b504bee9cc52",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 10.0,
+      "effectiveStartDate": "2026-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 8.0,
+    "output": 40.0,
+    "cached_input": 0.4,
+    "cache_write": 10.0,
+    "long_context": {
+     "input": 16.0,
+     "output": 60.0,
+     "cached": 0.8
+    }
+   },
+   "price_note": null
   },
   {
    "id": "gpt-6.2-sol",
@@ -3023,7 +5166,62 @@
      "retires_at": null,
      "retirement_status": null
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "6.2-sol ShCo Inp Std Gl",
+      "meterId": "1e1b3c51-2549-5772-a902-e5fd75407751",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.0,
+      "effectiveStartDate": "2026-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "6.2-sol ShCo Opt Std Gl",
+      "meterId": "70dbc5e6-40c8-582b-8a0a-56ecf0074107",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 10.0,
+      "effectiveStartDate": "2026-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "6.2-sol ShCo Cd Inp Std Gl",
+      "meterId": "4ca3a28f-1374-5e88-b7b0-8ddc6a9ce54d",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.1,
+      "effectiveStartDate": "2026-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cache_write": {
+      "skuName": "6.2-sol ShCo Cd Wr Std Gl",
+      "meterId": "9267a2d5-cde1-5646-b78a-c636a652d04f",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 2.5,
+      "effectiveStartDate": "2026-11-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 2.0,
+    "output": 10.0,
+    "cached_input": 0.1,
+    "cache_write": 2.5,
+    "long_context": {
+     "input": 4.0,
+     "output": 15.0,
+     "cached": 0.2
+    }
+   },
+   "price_note": null
   },
   {
    "id": "gpt-audio",
@@ -3059,7 +5257,9 @@
      "retires_at": "2027-03-02",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: audio models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-audio-1.5",
@@ -3095,7 +5295,9 @@
      "retires_at": "2027-08-24",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: audio models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-audio-mini",
@@ -3131,7 +5333,9 @@
      "retires_at": "2027-04-06",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: audio models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-chat-latest",
@@ -3178,7 +5382,46 @@
      "retires_at": "2027-02-02",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "chat-latest 10072026 inp Gl",
+      "meterId": "f1de820e-273a-5652-9ad5-a4ecd826657d",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 5.0,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "chat-latest 10072026 opt Gl",
+      "meterId": "8f3b1b65-db74-56b9-9775-814a188bb487",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 30.0,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "chat-latest 10072026 cd inp Gl",
+      "meterId": "34a9577c-6538-5102-be11-a61b337853f2",
+      "productName": "Azure OpenAI GPT6",
+      "unitOfMeasure": "1M",
+      "retailPrice": 0.5,
+      "effectiveStartDate": "2026-10-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 5.0,
+    "output": 30.0,
+    "cached_input": 0.5
+   },
+   "price_note": null
   },
   {
    "id": "gpt-image-1-mini",
@@ -3213,7 +5456,9 @@
      "retires_at": "2027-04-07",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-image-1.5",
@@ -3248,7 +5493,9 @@
      "retires_at": "2027-06-16",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-image-2",
@@ -3283,7 +5530,9 @@
      "retires_at": "2027-10-21",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-image-2.5-flare",
@@ -3318,7 +5567,9 @@
      "retires_at": "2027-09-09",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-image-2.5-sunburst",
@@ -3353,7 +5604,9 @@
      "retires_at": "2027-09-09",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: image models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-live-transcribe",
@@ -3389,7 +5642,9 @@
      "retires_at": null,
      "retirement_status": null
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: audio models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-oss-120b",
@@ -3423,7 +5678,36 @@
      "retires_at": "2027-09-15",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "gpt-oss-120B Inp glbl",
+      "meterId": "783895d5-56d0-5851-8f5f-c9fcda448dea",
+      "productName": "Azure OpenAI OSS Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00015,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "gpt-oss-120B Outp glbl",
+      "meterId": "65f66754-0032-56ed-b3c8-5c05e2bbe9f7",
+      "productName": "Azure OpenAI OSS Models",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0006,
+      "effectiveStartDate": "2026-03-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.15,
+    "output": 0.6,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "gpt-oss-20b",
@@ -3457,7 +5741,9 @@
      "retires_at": null,
      "retirement_status": null
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "input: no meter found; output: no meter found"
   },
   {
    "id": "gpt-realtime",
@@ -3493,7 +5779,9 @@
      "retires_at": "2027-03-02",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: realtime models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-realtime-1.5",
@@ -3529,7 +5817,9 @@
      "retires_at": "2027-08-24",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: realtime models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-realtime-2",
@@ -3565,7 +5855,9 @@
      "retires_at": null,
      "retirement_status": null
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: realtime models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-realtime-2.1",
@@ -3601,7 +5893,9 @@
      "retires_at": "2027-07-31",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: realtime models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-realtime-2.1-mini",
@@ -3637,7 +5931,9 @@
      "retires_at": "2027-07-31",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: realtime models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-realtime-mini",
@@ -3679,7 +5975,9 @@
      "retires_at": "2027-06-15",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: realtime models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-realtime-translate",
@@ -3715,7 +6013,9 @@
      "retires_at": "2027-11-09",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: realtime models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-realtime-whisper",
@@ -3751,7 +6051,9 @@
      "retires_at": "2027-11-09",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: realtime models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "gpt-transcribe",
@@ -3786,7 +6088,9 @@
      "retires_at": "2028-02-01",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: stt models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "o1-mini",
@@ -3816,7 +6120,46 @@
      "retires_at": null,
      "retirement_status": null
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "o1 mini input glbl",
+      "meterId": "ea06b399-fbaf-57cb-a311-4fa462d2856c",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0011,
+      "effectiveStartDate": "2025-04-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "output": {
+      "skuName": "o1 mini output glbl",
+      "meterId": "51eeba8d-92e7-5966-ab01-79ea5b931891",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.0044,
+      "effectiveStartDate": "2025-04-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     },
+     "cached_input": {
+      "skuName": "o1 mini cached input glbl",
+      "meterId": "b1ebd22c-d034-5d28-b014-e2a139b06fe0",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00055,
+      "effectiveStartDate": "2025-04-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 1.1,
+    "output": 4.4,
+    "cached_input": 0.55
+   },
+   "price_note": null
   },
   {
    "id": "sora-2",
@@ -3851,7 +6194,9 @@
      "retires_at": null,
      "retirement_status": null
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: video models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "text-embedding-3-large",
@@ -3884,7 +6229,26 @@
      "retires_at": "2028-02-09",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "text-embedding-3-large-glbl",
+      "meterId": "8ce2de83-faac-5b2b-b941-1934d7ab2d23",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 0.00013,
+      "effectiveStartDate": "2024-06-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.13,
+    "output": null,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "text-embedding-3-small",
@@ -3917,7 +6281,26 @@
      "retires_at": "2028-02-09",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": {
+    "unit": "USD per 1M tokens",
+    "sources": {
+     "input": {
+      "skuName": "text-embedding-3-small-glbl",
+      "meterId": "79411302-3248-56fa-acef-d3c36c861a0f",
+      "productName": "Azure OpenAI",
+      "unitOfMeasure": "1K",
+      "retailPrice": 2e-05,
+      "effectiveStartDate": "2024-06-01T00:00:00Z",
+      "region": "eastus2",
+      "fetched_at": "2026-11-24T17:58:04Z"
+     }
+    },
+    "input": 0.02,
+    "output": null,
+    "cached_input": null
+   },
+   "price_note": null
   },
   {
    "id": "text-embedding-ada-002",
@@ -3956,7 +6339,9 @@
      "retires_at": "2028-02-09",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "input: no meter found"
   },
   {
    "id": "tts",
@@ -3990,7 +6375,9 @@
      "retires_at": "2026-12-15",
      "retirement_status": "Preview"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: tts models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "tts-hd",
@@ -4024,7 +6411,9 @@
      "retires_at": "2026-12-15",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: tts models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
   },
   {
    "id": "whisper",
@@ -4059,7 +6448,78 @@
      "retires_at": "2026-12-15",
      "retirement_status": "GA"
     }
-   ]
+   ],
+   "price": null,
+   "price_note": "not token-priced here: stt models are billed per image, second, hour, search or page, or by text and audio tokens apart (unit support comes with C3a)"
+  }
+ ],
+ "price_source": {
+  "api": "https://prices.azure.com/api/retail/prices",
+  "service": "Foundry Models",
+  "region": "eastus2",
+  "checked_regions": [
+   "eastus",
+   "westus",
+   "swedencentral"
+  ],
+  "currency": "USD",
+  "fetched_at": "2026-11-24T17:58:04Z",
+  "tier": "Global, standard (not batch, flex or priority), short context",
+  "note": "list prices from the public Retail Prices API; whether a price counts as verified is decided when the catalog is imported (C3b)"
+ },
+ "price_counts": {
+  "priced": 58,
+  "unpriced": 55,
+  "by_kind": {
+   "image": {
+    "priced": 0,
+    "unpriced": 14
+   },
+   "chat": {
+    "priced": 56,
+    "unpriced": 9
+   },
+   "embeddings": {
+    "priced": 2,
+    "unpriced": 4
+   },
+   "ocr": {
+    "priced": 0,
+    "unpriced": 3
+   },
+   "rerank": {
+    "priced": 0,
+    "unpriced": 4
+   },
+   "stt": {
+    "priced": 0,
+    "unpriced": 5
+   },
+   "tts": {
+    "priced": 0,
+    "unpriced": 3
+   },
+   "audio": {
+    "priced": 0,
+    "unpriced": 4
+   },
+   "realtime": {
+    "priced": 0,
+    "unpriced": 8
+   },
+   "video": {
+    "priced": 0,
+    "unpriced": 1
+   }
+  },
+  "region_differences": 0,
+  "meter_missing_in_a_checked_region": 1
+ },
+ "price_region_differences": [],
+ "price_not_offered_in_region": [
+  {
+   "id": "text-embedding-3-large",
+   "region": "westus"
   }
  ]
 }

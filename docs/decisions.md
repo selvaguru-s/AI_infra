@@ -648,3 +648,10 @@
 - Retired = marked Retired on the page or a retirement date before today (taken from the schedule, never inferred). They are counted in the JSON, not imported.
 - Added the kind `audio` (audio chat models such as gpt-audio) to the plan's list; realtime, stt, tts stay separate.
 - C1 changes no database; importing is C3a/C3b.
+
+## 2026-11-24: C2, Foundry prices
+- Source: the public Azure Retail Prices API, service Foundry Models, USD, Global deployment, standard tier, short context. A wrong price is worse than none, so a model is priced only when exactly one meter matches each of input and output; everything else stays "price not verified" for the operator to enter.
+- `pp` in a meter name is the priority tier (2x the standard price), not provisioned throughput and not the standard price. Batch, flex, data zone, regional, fine-tune and realtime meters are never used for the main price.
+- Cache-write and long-context prices are stored next to the main price, not inside it. The catalog has one price per direction, so requests above the short-context limit would be under-billed: open point for C3a/B1.
+- Only token-metered chat and embedding models are priced in C2. Image, audio, video, rerank, ocr, stt and tts use other units and stay unpriced until the schema has a price unit (C3a).
+- Whether an API price counts as "verified" (verified_at) is decided when the catalog is imported (C3b); C2 only records the source of every number.
