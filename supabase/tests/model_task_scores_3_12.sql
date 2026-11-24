@@ -32,7 +32,9 @@ select pg_temp.check(public.blend_quality(10, 0.9, null) = 0.9, 'blend: no basel
 select pg_temp.check(public.blend_quality(10, 0.9, 0.7, 10) = 0.8, 'blend: k can be changed');
 
 -- the placeholder baseline
-select pg_temp.check((select count(distinct model) from public.model_task_scores where org_id is null) = (select count(*) from public.models where owner_org_id is null and enabled and capabilities ->> 'chat' = 'true'), 'every chat model has baseline rows');
+-- Z5a: switched-off models (removed providers) keep their baseline rows, so the check is: every ENABLED chat model has baseline rows
+select pg_temp.check(not exists (select 1 from public.models m where m.owner_org_id is null and m.enabled and m.capabilities ->> 'chat' = 'true'
+  and not exists (select 1 from public.model_task_scores s where s.org_id is null and s.model = m.public_name)), 'every enabled chat model has baseline rows');
 select pg_temp.check((select count(*) = 0 from public.model_task_scores where org_id is null and verified), 'every baseline row starts as a placeholder (verified = false)');
 select pg_temp.check((select bool_and(note is not null and quality between 0 and 1) from public.model_task_scores where org_id is null), 'placeholders say so and are valid');
 select pg_temp.check((select count(*) = 0 from public.model_task_scores s join public.models m on m.public_name = s.model and m.owner_org_id is null where s.org_id is null and s.task = 'vision' and m.capabilities ->> 'vision' is distinct from 'true'), 'no vision score for a model without vision');

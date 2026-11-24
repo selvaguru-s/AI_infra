@@ -623,3 +623,8 @@
 - The openai package is now the Azure wire format only; no production code builds a plain bearer adapter. A test-only `New()` keeps the protocol tests independent of Azure URLs. The unused plain-adapter fields (prefix, bearer auth, noEmbeddings) are dead production code, left for a later cleanup.
 - "Check models" (catalog check) is removed everywhere, as the plan recommended; it returns in R1 as an Azure deployments lister with a real key.
 - The mock LLM serves Azure-style routes only. A prefix like `openai/gpt-5` is no longer a provider pin (the gateway cannot call `openai`), so it answers 404 model_not_found; provider_pin_e2e expects that.
+
+## 2026-11-24: Z5a, Azure-only catalog in the database
+- Disabled, not deleted: routes of non-Azure providers and the 11 public models left without a route (and their aliases). Reversible in the operator app.
+- Baseline model_task_scores rows of switched-off models stay; test model_task_scores_3_12 now requires baselines for every ENABLED chat model instead of an exact match.
+- supabase/seed/catalog.sql lists 4 Azure models only and deletes stale routes only for the models it lists, so it can no longer remove routes of models made by migrations.
