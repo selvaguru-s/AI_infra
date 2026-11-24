@@ -25,7 +25,6 @@ tests/e2e/               Python scripts that drive the REAL stack with the offic
 infra/                   clickhouse schema (binary + data git-ignored), jaeger (binary git-ignored)
 scripts/                 dev-up/down, migrate, test-rls, e2e, operator, seed-demo, ClickHouse helpers
 docs/                    SETUP.md, this file, decisions.md, PROMPTS.md, plans/ (one plan per larger piece of work)
-ml/                      tiny FastAPI stub (the product is all Go; ml/ is unused for now)
 ```
 
 ## 3. How a request flows

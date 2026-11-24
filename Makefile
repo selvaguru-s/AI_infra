@@ -1,17 +1,15 @@
 # Where things live comes from scripts/paths.sh (one place, overridable: REPOS_DIR or single *_DIR variables, see that file).
-$(foreach v,ROOT SCRIPTS_DIR DASHBOARD_DIR ADMIN_DIR GATEWAY_DIR ML_DIR SUPABASE_DIR INFRA_DIR E2E_DIR ENV_FILE,$(eval $(v) := $(shell ./scripts/paths.sh --get $(v))))
+$(foreach v,ROOT SCRIPTS_DIR DASHBOARD_DIR ADMIN_DIR GATEWAY_DIR SUPABASE_DIR INFRA_DIR E2E_DIR ENV_FILE,$(eval $(v) := $(shell ./scripts/paths.sh --get $(v))))
 LOAD_ENV = set -a; [ -f "$(ENV_FILE)" ] && . "$(ENV_FILE)"; set +a
-.PHONY: up down test test-go test-ml db-migrate test-rls test-rls-selftest db-seed e2e
-up:            ## local Redis + gateway + ml (Supabase is hosted; reads .env)
+.PHONY: up down test test-go db-migrate test-rls test-rls-selftest db-seed e2e
+up:            ## local Redis + gateway (Supabase is hosted; reads .env)
 	@redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
-	@($(LOAD_ENV); cd $(GATEWAY_DIR) && go build -o /tmp/gateway-bin . && /tmp/gateway-bin >/tmp/gateway.log 2>&1 &) ; (cd $(ML_DIR) && .venv/bin/uvicorn main:app --port 8000 &) ; sleep 2
+	@($(LOAD_ENV); cd $(GATEWAY_DIR) && go build -o /tmp/gateway-bin . && /tmp/gateway-bin >/tmp/gateway.log 2>&1 &) ; sleep 2
 down:
-	-pkill -x gateway-bin ; pkill -f "uvicorn main:app" ; redis-cli shutdown nosave
-test: test-go test-ml
+	-pkill -x gateway-bin ; redis-cli shutdown nosave
+test: test-go
 test-go:
 	cd $(GATEWAY_DIR) && go vet ./... && go test ./...
-test-ml:
-	cd $(ML_DIR) && .venv/bin/pytest -q
 
 db-migrate:
 	$(SCRIPTS_DIR)/migrate.sh

@@ -22,7 +22,7 @@ The system has these running parts:
 |---|---|---|
 | Go | 1.27 (`gateway/go.mod`) | https://go.dev/dl |
 | Node.js + npm | 20.x or newer | dashboard and admin app (some packages warn about Node 22; it works on 20) |
-| Python | 3.13 | only for the e2e test scripts and the tiny `ml/` stub |
+| Python | 3.13 | only for the e2e test scripts |
 | Redis | 7 or 8 | `redis-server` and `redis-cli` on the PATH |
 | PostgreSQL client | 17 | only `psql` (used by the migration, test and operator scripts) |
 | `jq`, `curl` | any | used by scripts |
@@ -39,9 +39,8 @@ git clone <your repo url> AI_infra && cd AI_infra
 # one npm workspace, so ONE install at the repo root (there is no per-app node_modules or lockfile)
 npm ci
 
-# python environments (e2e scripts and the ml stub)
+# python environments (the e2e scripts)
 python3 -m venv tests/e2e/.venv && tests/e2e/.venv/bin/pip install -r tests/e2e/requirements.txt
-python3 -m venv ml/.venv && ml/.venv/bin/pip install -r ml/requirements.txt
 
 # go modules download on first build
 (cd gateway && go build ./...)

@@ -5,10 +5,10 @@
 # Today everything is one repo, so every folder defaults to its place under the root. After the split into several repos,
 # put them side by side and set REPOS_DIR (or override single folders):
 #   $REPOS_DIR/gateway-frontend   dashboard/ admin/ packages/ui
-#   $REPOS_DIR/gateway-backend    gateway/ ml/
+#   $REPOS_DIR/gateway-backend    gateway/
 #   $REPOS_DIR/gateway-platform   supabase/ infra/
 # The workspace repo (this one) keeps scripts/, tests/e2e/ and the .env file.
-# Overrides (all optional): REPOS_DIR, FRONTEND_DIR, BACKEND_DIR, PLATFORM_DIR, DASHBOARD_DIR, ADMIN_DIR, GATEWAY_DIR, ML_DIR,
+# Overrides (all optional): REPOS_DIR, FRONTEND_DIR, BACKEND_DIR, PLATFORM_DIR, DASHBOARD_DIR, ADMIN_DIR, GATEWAY_DIR,
 # SUPABASE_DIR, INFRA_DIR, E2E_DIR, ENV_FILE.
 
 _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,10 +20,10 @@ else
   : "${FRONTEND_DIR:=$ROOT}" "${BACKEND_DIR:=$ROOT}" "${PLATFORM_DIR:=$ROOT}"
 fi
 : "${DASHBOARD_DIR:=$FRONTEND_DIR/dashboard}" "${ADMIN_DIR:=$FRONTEND_DIR/admin}"
-: "${GATEWAY_DIR:=$BACKEND_DIR/gateway}" "${ML_DIR:=$BACKEND_DIR/ml}"
+: "${GATEWAY_DIR:=$BACKEND_DIR/gateway}"
 : "${SUPABASE_DIR:=$PLATFORM_DIR/supabase}" "${INFRA_DIR:=$PLATFORM_DIR/infra}"
 : "${E2E_DIR:=$ROOT/tests/e2e}" "${ENV_FILE:=$ROOT/.env}"
-export ROOT SCRIPTS_DIR FRONTEND_DIR BACKEND_DIR PLATFORM_DIR DASHBOARD_DIR ADMIN_DIR GATEWAY_DIR ML_DIR SUPABASE_DIR INFRA_DIR E2E_DIR ENV_FILE
+export ROOT SCRIPTS_DIR FRONTEND_DIR BACKEND_DIR PLATFORM_DIR DASHBOARD_DIR ADMIN_DIR GATEWAY_DIR SUPABASE_DIR INFRA_DIR E2E_DIR ENV_FILE
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then   # run, not sourced: print one value (used by the Makefile)
   [ "${1:-}" = "--get" ] && [ -n "${2:-}" ] || { echo "usage: source scripts/paths.sh   |   scripts/paths.sh --get NAME" >&2; exit 2; }

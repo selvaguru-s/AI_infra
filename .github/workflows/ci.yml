@@ -8,13 +8,6 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version-file: gateway/go.mod }
       - run: cd gateway && go vet ./... && go test ./...
-  ml:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.13" }
-      - run: cd ml && pip install -r requirements.txt && pytest -q
   rls:
     # Runs the cross-tenant RLS suite against a Supabase project. Use a dedicated TEST project:
     # all SQL is rolled back, but it connects for real. Set repo secret SUPABASE_DB_URL_TEST.

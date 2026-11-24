@@ -637,3 +637,7 @@
 - A customer has one Azure key and endpoint (stored under azure-openai); the form has no provider picker. The endpoint rule is checked in the server action with the same regex as the database.
 - The prompt_cache project setting is removed from the dashboard and from the gateway's settings parser; old values in projects.cache_settings are ignored.
 - The operator Catalog shows only providers with adapter azure and their offers. Models and aliases are still listed in full so switched-off models can be re-enabled. Add provider always creates an Azure resource.
+
+## 2026-11-24: Z7, scripts, env, CI
+- ml/ is deleted (an unused stub; the product is all Go). CI keeps the go and rls jobs.
+- The legacy Postgres `requests` logworker path stays: the user chose to keep it, it is not Azure related and a retention e2e check covers both stores. It can be its own module later.
