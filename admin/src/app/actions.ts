@@ -5,7 +5,6 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import type { CatalogReport } from "@/lib/catalog-check";
 import {
   modelPatch, offerPatch, providerPatch, validateAliasForm, validateModelForm, validateOfferForm, validateProviderForm,
   type Change, type ModelForm, type OfferForm, type ProviderForm,
@@ -28,23 +27,6 @@ function fail(error: { message?: string; code?: string } | null, fallback: strin
   const known = ["23514", "23505", "42501", "P0001", "54000", "22023"];
   const msg = error?.code && known.includes(error.code) && error.message ? error.message : fallback;
   return { ok: false, error: msg };
-}
-
-/** Platform admin: compare our model catalog with what each provider lists (read only). The gateway does the work and re-checks the role. */
-export async function checkCatalog(): Promise<{ ok: true; report: CatalogReport } | { ok: false; error: string }> {
-  const supabase = await createClient();
-  const { data: sess } = await supabase.auth.getSession();
-  const token = sess.session?.access_token;
-  if (!token) return { ok: false, error: "Your session expired. Sign in again." };
-  let res: Response;
-  try {
-    res = await fetch(`${GATEWAY_URL}/admin/v1/catalog-check`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: "{}", cache: "no-store" });
-  } catch {
-    return { ok: false, error: "The gateway is not reachable right now." };
-  }
-  const body = (await res.json().catch(() => null)) as (CatalogReport & { error?: { message?: string } }) | null;
-  if (!res.ok || !body || !Array.isArray(body.providers)) return { ok: false, error: body?.error?.message ?? "The check could not run." };
-  return { ok: true, report: { checked_at: body.checked_at, providers: body.providers } };
 }
 
 export type PlatformSettings = { markup: number; byok: number; free: number; min: number; max: number; enforce: boolean };

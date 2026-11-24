@@ -26,8 +26,6 @@ type AdminConfig struct {
 	ServiceKey     string                            // only used to mark a credential validated
 	Validators     map[string]providers.KeyValidator // provider name -> key check
 	Endpoint       func(provider string) string      // provider endpoint override (mock servers); "" = provider default
-	Listers        map[string]providers.ModelLister   // provider name -> model list (the platform-admin catalog check)
-	PlatformCred   func(ctx context.Context, provider string) (providers.Credential, bool) // the PLATFORM key of a provider (env); tenants' keys are never used
 	HC             *http.Client
 
 	mu      sync.Mutex

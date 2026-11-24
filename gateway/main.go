@@ -72,16 +72,13 @@ func main() {
 	var admin *server.AdminConfig
 	if cfg.SupabasePublishableKey != "" {
 		validators := map[string]providers.KeyValidator{}
-		for _, p := range []providers.Provider{openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION"))} {
+		for _, p := range []providers.Provider{openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION"))} {
 			if v, ok := p.(providers.KeyValidator); ok {
 				validators[p.Name()] = v
 			}
 		}
 		admin = &server.AdminConfig{SupabaseURL: cfg.SupabaseURL, PublishableKey: cfg.SupabasePublishableKey, ServiceKey: cfg.SupabaseSecretKey,
-			Validators: validators, Endpoint: func(p string) string { u, _ := platformCreds.EndpointOverride(p); return u },
-			// the platform-admin catalog check lists models with OUR keys, only at providers whose list shows ids (Azure lists deployments, not models)
-			Listers:      map[string]providers.ModelLister{"openai": openaiprov.New()},
-			PlatformCred: func(ctx context.Context, p string) (providers.Credential, bool) { return platformCreds.Get(ctx, "", "", p) }}
+			Validators: validators, Endpoint: func(p string) string { u, _ := platformCreds.EndpointOverride(p); return u }}
 	} else {
 		logger.Warn("SUPABASE_PUBLISHABLE_KEY not set: the admin API (/admin/v1) is disabled")
 	}
@@ -132,7 +129,7 @@ func main() {
 	defer stopBG()
 	go models.Run(bg)
 
-	registry := providers.NewRegistry(openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")))
+	registry := providers.NewRegistry(openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")))
 	// Every provider row with adapter = 'azure' (azure-openai, azure-swedencentral, ...) gets its own Azure adapter, so failover,
 	// breakers and status see each resource separately. New rows are picked up every refresh, without a restart.
 	// Platform keys per resource: AZURE_<ID>_API_KEY and AZURE_<ID>_BASE_URL (id upper-cased, "-" as "_").

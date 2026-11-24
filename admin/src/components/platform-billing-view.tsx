@@ -6,7 +6,6 @@ import Link from "next/link";
 import { money } from "@/lib/money";
 import { Dialog } from "@gateway/ui/components/dialog";
 import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
-import { CatalogCheckCard } from "@/components/catalog-check-card";
 import { PageHeader } from "@gateway/ui/components/page-header";
 import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@gateway/ui/components/form";
 import { Button } from "@gateway/ui/components/ui/button";
@@ -19,7 +18,7 @@ function Num({ label, value, onChange, hint }: { label: string; value: string; o
   return <TextInput label={label} value={value} onChange={onChange} inputMode="decimal" hint={hint} className="w-44" />;
 }
 
-export function PlatformBillingView({ settings, orgs, scores, providerNames }: { settings: PlatformSettings; orgs: OrgRow[]; scores: ScoreRow[]; providerNames: Record<string, string> }) {
+export function PlatformBillingView({ settings, orgs, scores }: { settings: PlatformSettings; orgs: OrgRow[]; scores: ScoreRow[] }) {
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
   const [s, setS] = useState({ markup: String(settings.markup), byok: String(settings.byok), free: String(settings.free), min: String(settings.min), max: String(settings.max), enforce: settings.enforce });
@@ -78,7 +77,6 @@ export function PlatformBillingView({ settings, orgs, scores, providerNames }: {
         </TableFrame>
       </section>
 
-      <CatalogCheckCard names={providerNames} />
       <section aria-labelledby="prices-h" className="flex flex-col gap-1">
         <h2 id="prices-h" className="text-lg font-semibold tracking-tight">Model prices</h2>
         <p className="text-sm text-muted-foreground">

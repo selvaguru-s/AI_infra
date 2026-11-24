@@ -42,10 +42,10 @@ func TestErrorInsideHTTP200(t *testing.T) {
 		{`{"error":{"message":"no code at all"}}`, providers.KindServer, "no code at all"}, // missing code => treated as 502
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(c.body)) }))
-		_, err := NewDeepSeek().Chat(context.Background(), qCall(t, "deepseek", srv.URL, qReq))
+		_, err := New().Chat(context.Background(), qCall(t, "openai", srv.URL, qReq))
 		srv.Close()
 		pe, ok := err.(*providers.Error)
-		if !ok || pe.Kind != c.kind || pe.Message != c.msg || pe.Provider != "deepseek" {
+		if !ok || pe.Kind != c.kind || pe.Message != c.msg || pe.Provider != "openai" {
 			t.Errorf("%s: got %+v", c.body, err)
 		}
 	}

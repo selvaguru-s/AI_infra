@@ -49,7 +49,7 @@ func (d Deps) splitProvider(r *http.Request, orgID, name string) (pin, model str
 	hdr := strings.ToLower(strings.TrimSpace(r.Header.Get(pinHeader)))
 	if hdr != "" {
 		if !providerIDRE.MatchString(hdr) || d.Providers.Get(hdr) == nil {
-			return "", name, pinError(http.StatusBadRequest, "unknown_provider", "The header "+pinHeader+" must name a provider this gateway can call, for example openai or bedrock.")
+			return "", name, pinError(http.StatusBadRequest, "unknown_provider", "The header "+pinHeader+" must name a provider this gateway can call, for example azure-openai.")
 		}
 		if prefix != "" && prefix != hdr {
 			return "", name, pinError(http.StatusBadRequest, "conflicting_provider", "The model name asks for provider '"+prefix+"' but the header "+pinHeader+" asks for '"+hdr+"'. Send one of them, or make them agree.")

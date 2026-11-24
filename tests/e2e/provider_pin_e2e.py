@@ -66,7 +66,8 @@ check(st == 200 and h.get("x-gateway-provider") == "azure-eastus2" and "event: m
 # 4. clear errors, and no provider is called for them
 for what, model, hdr, want_status, want_code, text in [
     ("a resource that does not offer the model", "azure-openai/a1-only-b", None, 400, "provider_not_offered", "azure-eastus2"),
-    ("a provider the model does not use", "openai/a1-chat", None, 400, "provider_not_offered", "azure-eastus2, azure-openai"),
+    # Z4: "openai" is no longer a provider the gateway can call, so its prefix is not a pin, just an unknown model name
+    ("a removed direct provider as prefix", "openai/a1-chat", None, 404, "model_not_found", ""),
     ("an unknown provider in the header", "a1-chat", {"X-Gateway-Provider": "nope"}, 400, "unknown_provider", "must name a provider"),
     ("prefix and header disagree", "azure-openai/a1-chat", {"X-Gateway-Provider": "azure-eastus2"}, 400, "conflicting_provider", "'azure-openai'"),
     ("a typo in the prefix", "azure-eastus/a1-chat", None, 404, "model_not_found", ""),

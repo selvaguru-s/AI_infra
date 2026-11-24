@@ -17,8 +17,8 @@ import (
 
 const maxRespBytes = 32 << 20
 
-// Adapter speaks the OpenAI chat-completions protocol. It serves OpenAI itself and any
-// OpenAI-compatible provider (DeepSeek, OpenRouter ...): only name, default URL and a few quirks differ.
+// Adapter speaks the OpenAI chat-completions protocol. In production it serves Azure only (NewAzure, NewAzureNamed);
+// the package is the Azure wire format.
 type Adapter struct {
 	hc      *http.Client
 	name    string
@@ -33,19 +33,6 @@ type Adapter struct {
 	urlFor func(base, model, endpoint string) string
 	// noEmbeddings / noResponses: the provider does not offer that API
 	noEmbeddings, noResponses bool
-}
-
-func New() *Adapter {
-	return &Adapter{hc: providers.NewHTTPClient(), name: "openai", baseURL: "https://api.openai.com",
-		prefix: "/v1", renameMaxTokens: true}
-}
-
-// NewDeepSeek: DeepSeek's API is OpenAI-compatible (its chat path has no /v1 prefix). It reports
-// cache hits as usage.prompt_cache_hit_tokens (handled in chat.ParseUsage) and returns
-// reasoning_content from deepseek-reasoner, which is passed through untouched.
-func NewDeepSeek() *Adapter {
-	return &Adapter{hc: providers.NewHTTPClient(), name: "deepseek", baseURL: "https://api.deepseek.com",
-		noEmbeddings: true, noResponses: true}
 }
 
 // NewAzure: Azure OpenAI. Each customer resource has its own endpoint (credential BaseURL, e.g.

@@ -106,26 +106,3 @@ type KeyValidator interface {
 	// kinds when the provider could not be reached or answered unexpectedly.
 	ValidateKey(ctx context.Context, cred Credential) error
 }
-
-// ProviderModel is one model a provider says it offers. ContextLength and MaxOutput are 0 when the provider does not say.
-type ProviderModel struct {
-	ID            string
-	ContextLength int
-	MaxOutput     int
-}
-
-// ModelList is the answer of a list-models call. Notes carry non-fatal findings in plain words (for example "the key may not list
-// inference profiles"); they never contain the key or the provider's raw error text.
-type ModelList struct {
-	Models []ProviderModel
-	Notes  []string
-}
-
-// ModelLister is implemented by adapters that can list the models a credential may use (read-only, no tokens spent).
-// Used by the platform-admin catalog check; prices are NOT part of any provider's list.
-type ModelLister interface {
-	ListModels(ctx context.Context, cred Credential) (ModelList, error)
-}
-
-// MaxListPages bounds the paging of every list-models call (a runaway or hostile server cannot loop us forever).
-const MaxListPages = 20

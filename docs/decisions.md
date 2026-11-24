@@ -618,3 +618,8 @@
 - e2e: the second resource and the models a1-chat, a1-embed (a route on each resource) and a1-only-b (resource B only) are TEMPORARY catalog rows made by tests/e2e/a1_fixture.py (never in the seed or a migration: seed-catalog.sh deletes routes it does not list) and removed again with their catalog_changes rows.
 - byok_e2e stays parked, now under Z5b: a customer's Azure key can only be stored with a real Azure host, so the mock cannot receive BYOK traffic. BYOK by adapter is covered by Go tests (Resolver, VaultBYOK endpoint guard) and by the SQL test for the endpoint rule.
 
+
+## 2026-11-24: Z4, OpenAI direct and DeepSeek direct removed
+- The openai package is now the Azure wire format only; no production code builds a plain bearer adapter. A test-only `New()` keeps the protocol tests independent of Azure URLs. The unused plain-adapter fields (prefix, bearer auth, noEmbeddings) are dead production code, left for a later cleanup.
+- "Check models" (catalog check) is removed everywhere, as the plan recommended; it returns in R1 as an Azure deployments lister with a real key.
+- The mock LLM serves Azure-style routes only. A prefix like `openai/gpt-5` is no longer a provider pin (the gateway cannot call `openai`), so it answers 404 model_not_found; provider_pin_e2e expects that.

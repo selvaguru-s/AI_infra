@@ -133,7 +133,6 @@ func New(d Deps) http.Handler {
 	root.Handle("/v1/", Chain(v1, auth(d.Keys, d.Now, d.KeyUsed), d.limits))
 	if d.Admin != nil {
 		root.HandleFunc("POST /admin/v1/provider-credentials", d.createCredential)
-		root.HandleFunc("POST /admin/v1/catalog-check", d.catalogCheck)
 		root.HandleFunc("POST /admin/v1/playground-key", d.playgroundKey)
 		root.HandleFunc("POST /admin/v1/feedback", d.userFeedback)
 		root.HandleFunc("POST /admin/v1/explain-model", d.explainModel)

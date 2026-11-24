@@ -13,13 +13,6 @@ func TestContractOpenAI(t *testing.T) {
 		Upstream: contract.OpenAICompat{Path: "/v1/chat/completions", ModelsPath: "/v1/models"}})
 }
 
-// DeepSeek: OpenAI protocol under a different path, and its own name for cached tokens.
-func TestContractDeepSeek(t *testing.T) {
-	contract.Run(t, contract.Case{Name: "deepseek", APIKey: "sk-deepseek-secret",
-		New:      func() providers.Provider { return NewDeepSeek() },
-		Upstream: contract.OpenAICompat{Path: "/chat/completions", ModelsPath: "/models", DeepSeekUsage: true}})
-}
-
 // Azure OpenAI, newer "v1" API: /openai/v1/..., deployment name in the model field, api-key header.
 func TestContractAzureV1(t *testing.T) {
 	contract.Run(t, contract.Case{Name: "azure-openai", APIKey: "azure-secret-key",

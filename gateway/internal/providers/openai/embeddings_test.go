@@ -59,9 +59,6 @@ func TestEmbeddingsURLsAuthAndBody(t *testing.T) {
 }
 
 func TestEmbeddingsErrorsAndUnsupported(t *testing.T) {
-	if _, err := NewDeepSeek().Embeddings(context.Background(), embCall(t, "deepseek", "http://x")); err == nil || NewDeepSeek().SupportsEmbeddings() {
-		t.Fatal("DeepSeek has no embeddings API")
-	}
 	for _, c := range []struct {
 		status int
 		body   string

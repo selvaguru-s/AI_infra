@@ -147,18 +147,13 @@ func apiError(w http.ResponseWriter, status int, typ, code, msg string) {
 }
 
 func chatHandler(w http.ResponseWriter, r *http.Request) {
-	azure := strings.HasPrefix(r.URL.Path, "/openai/") // Azure OpenAI style: api-key header, deployment URLs
-	if azure {
-		if r.Header.Get("api-key") == "" || r.Header.Get("Authorization") != "" {
-			apiError(w, 401, "401", "401", "Access denied due to missing or invalid subscription key.")
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/openai/deployments/") && r.URL.Query().Get("api-version") == "" {
-			apiError(w, 404, "404", "404", "Resource not found (classic Azure URLs need ?api-version=...)")
-			return
-		}
-	} else if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
-		apiError(w, 401, "invalid_request_error", "invalid_api_key", "Missing bearer token")
+	// every route is Azure OpenAI style: api-key header, deployment URLs
+	if r.Header.Get("api-key") == "" || r.Header.Get("Authorization") != "" {
+		apiError(w, 401, "401", "401", "Access denied due to missing or invalid subscription key.")
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/openai/deployments/") && r.URL.Query().Get("api-version") == "" {
+		apiError(w, 404, "404", "404", "Resource not found (classic Azure URLs need ?api-version=...)")
 		return
 	}
 	var req struct {
@@ -171,10 +166,7 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// which provider key was used? (lets tests prove BYOK vs platform). Known-bad tenant keys fail like a real provider.
-	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if tok == "" {
-		tok = r.Header.Get("api-key")
-	}
+	tok := r.Header.Get("api-key")
 	switch {
 	case strings.Contains(tok, "RATELIMITED"):
 		w.Header().Set("Retry-After", "2")
@@ -401,19 +393,11 @@ func main() {
 		addr = ":9001"
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/chat/completions", chatHandler)
-	mux.HandleFunc("GET /v1/models", modelsHandler)
-	mux.HandleFunc("GET /models", modelsHandler)
 	mux.HandleFunc("GET /openai/v1/models", modelsHandler)
-	mux.HandleFunc("GET /v1beta/models", modelsHandler)
-	mux.HandleFunc("POST /v1/responses", responsesHandler)
 	mux.HandleFunc("POST /openai/v1/responses", responsesHandler)
-	mux.HandleFunc("POST /v1/embeddings", embeddingsHandler)
 	mux.HandleFunc("POST /openai/v1/embeddings", embeddingsHandler)
-	mux.HandleFunc("POST /chat/completions", chatHandler)                                 // DeepSeek-style path (no /v1)
 	mux.HandleFunc("POST /openai/v1/chat/completions", chatHandler)                       // Azure OpenAI, v1 API
 	mux.HandleFunc("POST /openai/deployments/{deployment}/chat/completions", chatHandler) // Azure OpenAI, classic API
-	mux.HandleFunc("POST /_models", setLists)
 	mux.HandleFunc("GET /_stats", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"streams_started": started.Load(), "streams_completed": completed.Load(), "streams_cancelled": cancelled.Load(), "requests": requests.Load(), "embedding_requests": embedRequests.Load(), "models": modelCounts()})
 	})
@@ -445,16 +429,14 @@ func main() {
 	log.Fatal(http.ListenAndServe(addr, handler))
 }
 
-// modelsHandler serves the "list models" calls the gateway uses to validate a tenant's key.
-// A key containing BADKEY is rejected in the provider's own style.
+// modelsHandler serves the "list models" call the gateway uses to validate a tenant's key.
+// A key containing BADKEY is rejected in Azure's style.
 func modelsHandler(w http.ResponseWriter, r *http.Request) {
-	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if tok == "" {
-		tok = r.Header.Get("api-key")
-	}
+	tok := r.Header.Get("api-key")
 	if tok == "" || strings.Contains(tok, "BADKEY") {
-		apiError(w, 401, "invalid_request_error", "invalid_api_key", "Incorrect API key provided")
+		apiError(w, 401, "401", "401", "Access denied due to missing or invalid subscription key.")
 		return
 	}
-	openaiList(w)
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"object":"list","data":[]}`))
 }

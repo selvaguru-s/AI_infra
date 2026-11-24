@@ -83,7 +83,7 @@ func setup(t *testing.T, routes ...string) (*Embedder, map[string]*upstream, *mi
 	}
 	e := &Embedder{
 		Models:    models{DefaultModel: m},
-		Providers: providers.NewRegistry(openai.New()),
+		Providers: providers.NewRegistry(openai.NewAzureNamed("openai", "")),
 		Creds:     &providers.Resolver{Platform: cr},
 		RDB:       redis.NewClient(&redis.Options{Addr: mr.Addr()}),
 	}
@@ -130,7 +130,7 @@ func TestCacheSavesCallsAndOnlyMissesAreSent(t *testing.T) {
 
 func TestFailoverToTheNextRouteAndPlatformCostCounter(t *testing.T) {
 	e, ups, mr := setup(t, "azure-openai", "openai")
-	e.Providers = providers.NewRegistry(openai.NewAzure(""), openai.New())
+	e.Providers = providers.NewRegistry(openai.NewAzure(""), openai.NewAzureNamed("openai", ""))
 	ups["azure-openai"].fail = true
 	if _, ok := e.Embed1(context.Background(), "hello"); !ok {
 		t.Fatal("azure fails, openai answers")

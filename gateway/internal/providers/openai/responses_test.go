@@ -61,10 +61,10 @@ func TestResponsesSupportMatrix(t *testing.T) {
 	if !New().SupportsResponses() || !NewAzure("").SupportsResponses() {
 		t.Error("OpenAI and Azure v1 serve /responses")
 	}
-	if NewAzure("2024-10-21").SupportsResponses() || NewDeepSeek().SupportsResponses() {
-		t.Error("classic Azure and DeepSeek do not: they are reached by translation")
+	if NewAzure("2024-10-21").SupportsResponses() {
+		t.Error("classic Azure does not: it is reached by translation")
 	}
-	if _, err := NewDeepSeek().Responses(context.Background(), rCall(t, "http://x")); err == nil {
+	if _, err := NewAzure("2024-10-21").Responses(context.Background(), rCall(t, "http://x")); err == nil {
 		t.Error("unsupported provider must refuse")
 	}
 }

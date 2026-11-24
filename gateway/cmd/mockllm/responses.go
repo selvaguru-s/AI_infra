@@ -29,8 +29,7 @@ func respObject(model, id, status string, output []any, usage map[string]any, st
 }
 
 func responsesHandler(w http.ResponseWriter, r *http.Request) {
-	azure := strings.HasPrefix(r.URL.Path, "/openai/")
-	if (azure && r.Header.Get("api-key") == "") || (!azure && !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")) {
+	if r.Header.Get("api-key") == "" { // every route is Azure style
 		apiError(w, 401, "invalid_request_error", "invalid_api_key", "missing credentials")
 		return
 	}
@@ -214,8 +213,7 @@ func responsesHandler(w http.ResponseWriter, r *http.Request) {
 
 func embeddingsHandler(w http.ResponseWriter, r *http.Request) {
 	embedRequests.Add(1) // background embeddings (the use-case classifier) are not chat traffic: tests that count chat calls subtract them
-	azure := strings.HasPrefix(r.URL.Path, "/openai/")
-	if (azure && r.Header.Get("api-key") == "") || (!azure && !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")) {
+	if r.Header.Get("api-key") == "" { // every route is Azure style
 		apiError(w, 401, "invalid_request_error", "invalid_api_key", "missing credentials")
 		return
 	}

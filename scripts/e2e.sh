@@ -18,8 +18,6 @@ pkill -f otlp_collector.py 2>/dev/null || true
 $VENV/bin/python $E2E_DIR/otlp_collector.py 4318 /tmp/otlp-e2e.jsonl >/tmp/otlp-collector.log 2>&1 &
 trap 'pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null; $VENV/bin/python $E2E_DIR/a1_fixture.py delete >/dev/null 2>&1' EXIT
 MOCK_ADDR=:9001 /tmp/mockllm-bin >/tmp/mockllm.log 2>&1 &
-OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 \
-  DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway.log 2>&1 &
 sleep 2.5
 wait_up 8080
@@ -27,7 +25,6 @@ export GATEWAY_KEY=$("$SCRIPTS_DIR/dev-key.sh")
 $VENV/bin/python $E2E_DIR/openai_sdk.py
 $VENV/bin/python $E2E_DIR/cross_format.py
 $VENV/bin/python $E2E_DIR/stream_cross.py
-parked providers_e2e.py Z4
 $VENV/bin/python $E2E_DIR/endpoints_e2e.py
 
 # Azure: a second gateway that has ONLY Azure credentials (so OpenAI models must route to azure-openai),
@@ -75,17 +72,6 @@ sleep 2
 wait_up 8098 8096
 GATEWAY_URL=http://localhost:8098 PIN_FAILOVER_URL=http://localhost:8096 $VENV/bin/python $E2E_DIR/provider_pin_e2e.py
 
-# Platform-admin catalog check against the providers' model lists: its own mock (:9094, controlled lists) and two gateways:
-# :8099 with platform keys for OpenAI and Anthropic; :8100 where the Anthropic key is rejected.
-MOCK_ADDR=:9094 /tmp/mockllm-bin >/tmp/mockllm-lists.log 2>&1 &
-GATEWAY_ADDR=:8099 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9094 \
-  /tmp/gateway-bin >/tmp/gateway-catalogcheck.log 2>&1 &
-GATEWAY_ADDR=:8100 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9094 \
-  /tmp/gateway-bin >/tmp/gateway-catalogcheck2.log 2>&1 &
-sleep 2
-wait_up 8099 8100
-parked catalog_check_e2e.py Z4
-
 # Catalog admin (session B): what a platform admin does through the admin functions reaches a real gateway (1 s catalog refresh).
 # The test adds the Azure resource azure-e2eadmin at run time (a provider row with adapter azure): this gateway has its key and endpoint in the environment, but the row
 # does not exist when it starts, so serving from it proves a new resource is registered without a restart.
@@ -95,14 +81,14 @@ wait_up 8101
 GATEWAY_URL=http://localhost:8101 $VENV/bin/python $E2E_DIR/catalog_admin_e2e.py
 
 # BYOK + access modes against the REAL Supabase (Auth, Vault, RLS) with 1s key/credential cache TTLs.
-SEMANTIC_CACHE_TIMEOUT_MS=3000 CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=e2e-dummy-secret DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 PROMPT_LABEL_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
+SEMANTIC_CACHE_TIMEOUT_MS=3000 CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=e2e-dummy-secret DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 PROMPT_LABEL_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway-byok.log 2>&1 &
 sleep 2
 wait_up 8086
 parked byok_e2e.py Z5b
 
 # Key limits (1.15) against real Supabase + real Redis. A second gateway trusts loopback as a proxy (X-Forwarded-For).
-GATEWAY_ADDR=:8087 TRUSTED_PROXY_CIDRS=127.0.0.0/8,::1/128 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
+GATEWAY_ADDR=:8087 TRUSTED_PROXY_CIDRS=127.0.0.0/8,::1/128 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-proxy.log 2>&1 &
 sleep 2
 wait_up 8087
@@ -163,8 +149,7 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/usecase_e2e.py
 # usable route, so on the BYOK gateway above (no Azure, no DeepSeek) a model like gpt-4.1 would silently drop out of the ranking.
 # No CLICKHOUSE_URL on purpose: that is the router's only source of recent p95 latency, and the traffic of the scripts that ran before (slow-path tests, hundreds of
 # fast requests) would change the ranking from run to run; the scripts below compute their expectations with the latency term at 0.
-GATEWAY_ADDR=:8094 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
-  DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
+GATEWAY_ADDR=:8094 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-auto.log 2>&1 &
 sleep 2.5
 wait_up 8094
