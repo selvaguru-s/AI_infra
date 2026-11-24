@@ -628,3 +628,7 @@
 - Disabled, not deleted: routes of non-Azure providers and the 11 public models left without a route (and their aliases). Reversible in the operator app.
 - Baseline model_task_scores rows of switched-off models stay; test model_task_scores_3_12 now requires baselines for every ENABLED chat model instead of an exact match.
 - supabase/seed/catalog.sql lists 4 Azure models only and deletes stale routes only for the models it lists, so it can no longer remove routes of models made by migrations.
+
+## 2026-11-24: Z5b, credentials Azure only
+- provider_credentials.provider is a foreign key to providers plus a trigger that requires adapter = 'azure' for ACTIVE rows (a CHECK cannot read another table; revoked history rows may still name a removed provider, but the foreign key keeps them real).
+- The function create_provider_credential accepts ONLY 'azure-openai' (one customer key, BYOK by adapter, decision of A1); the trigger is the generic table guard. The region column and parameter are gone.

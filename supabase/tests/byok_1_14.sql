@@ -41,17 +41,17 @@ select id as proj_a from public.projects where org_id = :'org_a' \gset
 
 -- ================= creating credentials =================
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
-select id as c1, key_hint as hint1 from public.create_provider_credential(:'org_a', 'openai', 'prod key', 'sk-test-SECRETVALUE-cdef') \gset
+select id as c1, key_hint as hint1 from public.create_provider_credential(:'org_a', 'azure-openai', 'prod key', 'sk-test-SECRETVALUE-cdef', 'https://t.openai.azure.com') \gset
 select pg_temp.check(:'hint1' = '…cdef', 'owner creates a credential; only the last 4 characters come back as a hint');
-select pg_temp.check((select count(*) from public.provider_credentials where org_id = :'org_a' and provider = 'openai' and revoked_at is null) = 1, 'owner can read credential metadata');
+select pg_temp.check((select count(*) from public.provider_credentials where org_id = :'org_a' and provider = 'azure-openai' and revoked_at is null) = 1, 'owner can read credential metadata');
 select pg_temp.denied('select secret_id from public.provider_credentials', 'secret_id column is unreadable');
 select pg_temp.denied('select * from public.provider_credentials', 'select * is denied (secret_id column)');
 select pg_temp.denied('select * from vault.decrypted_secrets', 'tenants cannot read decrypted Vault secrets');
 select pg_temp.denied('select * from vault.secrets', 'tenants cannot read Vault secrets');
-select pg_temp.denied(format('insert into public.provider_credentials (org_id, provider, key_hint, secret_id) values (%L, ''openai'', ''x'', gen_random_uuid())', :'org_a'), 'direct INSERT denied (must use create_provider_credential)');
+select pg_temp.denied(format('insert into public.provider_credentials (org_id, provider, key_hint, secret_id) values (%L, ''azure-openai'', ''x'', gen_random_uuid())', :'org_a'), 'direct INSERT denied (must use create_provider_credential)');
 select pg_temp.denied('update public.provider_credentials set key_hint = ''x''', 'direct UPDATE denied');
 select pg_temp.denied('delete from public.provider_credentials', 'direct DELETE denied');
-select pg_temp.denied(format('select * from public.get_provider_credentials(%L, ''openai'')', :'org_a'), 'tenants cannot read decrypted credentials (service_role only)');
+select pg_temp.denied(format('select * from public.get_provider_credentials(%L, ''azure-openai'')', :'org_a'), 'tenants cannot read decrypted credentials (service_role only)');
 select pg_temp.reset();
 
 -- the secret is in Vault, decryptable, and nowhere else
@@ -63,16 +63,18 @@ select pg_temp.check((select count(*) from public.audit_log where action = 'prov
 -- ================= roles =================
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a3');  -- admin
 select pg_temp.check((select count(*) from public.provider_credentials where org_id = :'org_a') = 1, 'admin can read credential metadata');
-select pg_temp.check((select count(*) from public.create_provider_credential(:'org_a', 'anthropic', 'admin key', 'sk-ant-admin-key-1234')) = 1, 'admin can create a credential');
+-- the admin saves the key again (a customer has ONE Azure key: this replaces the owner's); the rest of the suite continues with it
+select id as c1, key_hint as hint_admin from public.create_provider_credential(:'org_a', 'azure-openai', 'admin key', 'sk-test-SECRETVALUE-cdef', 'https://t.openai.azure.com') \gset
+select pg_temp.check(:'hint_admin' = '…cdef', 'admin can create a credential');
 select pg_temp.reset();
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a2');  -- developer
 select pg_temp.check((select count(*) from public.provider_credentials) = 0, 'developer cannot see credentials');
-select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''google'', null, ''AIza-dev-key-123456'')', :'org_a'), 'developer cannot create credentials');
+select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''azure-openai'', null, ''AIza-dev-key-123456'', ''https://t.openai.azure.com'')', :'org_a'), 'developer cannot create credentials');
 select pg_temp.denied(format('select public.revoke_provider_credential(%L)', :'c1'), 'developer cannot revoke credentials');
 select pg_temp.check((select public.can_manage_provider_credentials(:'org_a')) = false, 'can_manage is false for a developer');
 select pg_temp.reset();
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a4');  -- billing
-select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''google'', null, ''AIza-bill-key-123456'')', :'org_a'), 'billing cannot create credentials');
+select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''azure-openai'', null, ''AIza-bill-key-123456'', ''https://t.openai.azure.com'')', :'org_a'), 'billing cannot create credentials');
 select pg_temp.reset();
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a5');  -- analyst
 select pg_temp.check((select count(*) from public.provider_credentials) = 0, 'analyst cannot see credentials');
@@ -81,20 +83,20 @@ select pg_temp.reset();
 -- ================= cross tenant =================
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
 select pg_temp.check((select count(*) from public.provider_credentials where org_id = :'org_a') = 0, 'B cannot see A credentials');
-select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''openai'', null, ''sk-evil-key-12345678'')', :'org_a'), 'B cannot create a credential in org A');
+select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''azure-openai'', null, ''sk-evil-key-12345678'', ''https://t.openai.azure.com'')', :'org_a'), 'B cannot create a credential in org A');
 select pg_temp.denied(format('select public.revoke_provider_credential(%L)', :'c1'), 'B cannot revoke A credentials');
 select pg_temp.check((select public.can_manage_provider_credentials(:'org_a')) = false, 'can_manage is false across tenants');
 select pg_temp.check((select public.can_manage_provider_credentials(:'org_b')) = true, 'can_manage is true for the owner of the org');
 select pg_temp.reset();
 set local role anon;
-select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''openai'', null, ''sk-anon-key-1234567'')', :'org_a'), 'anon cannot create credentials');
-select pg_temp.denied(format('select * from public.get_provider_credentials(%L, ''openai'')', :'org_a'), 'anon cannot read credentials');
+select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''azure-openai'', null, ''sk-anon-key-1234567'', ''https://t.openai.azure.com'')', :'org_a'), 'anon cannot create credentials');
+select pg_temp.denied(format('select * from public.get_provider_credentials(%L, ''azure-openai'')', :'org_a'), 'anon cannot read credentials');
 select pg_temp.reset();
 
 -- ================= service role (the gateway) =================
 select pg_temp.as_service();
-select pg_temp.check((select secret from public.get_provider_credentials(:'org_a', 'openai')) = 'sk-test-SECRETVALUE-cdef', 'service role reads the decrypted key for the right org and provider');
-select pg_temp.check((select count(*) from public.get_provider_credentials(:'org_b', 'openai')) = 0 and (select count(*) from public.get_provider_credentials(:'org_a', 'google')) = 0, 'no key for another org or an unconfigured provider');
+select pg_temp.check((select secret from public.get_provider_credentials(:'org_a', 'azure-openai')) = 'sk-test-SECRETVALUE-cdef', 'service role reads the decrypted key for the right org and provider');
+select pg_temp.check((select count(*) from public.get_provider_credentials(:'org_b', 'azure-openai')) = 0 and (select count(*) from public.get_provider_credentials(:'org_a', 'azure-eastus2')) = 0, 'no key for another org or an unconfigured provider');
 select public.mark_provider_credential_validated(:'c1');
 select pg_temp.reset();
 select pg_temp.check((select validated_at is not null from public.provider_credentials where id = :'c1'), 'service role can mark a credential validated');
@@ -104,10 +106,10 @@ select pg_temp.reset();
 
 -- ================= validation inside the database =================
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
-select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''mistral'', null, ''sk-abcdefgh12345'')', :'org_a'), 'unknown provider rejected', '22023');
-select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''openai'', null, ''short'')', :'org_a'), 'too-short key rejected', '22023');
-select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''openai'', null, ''sk-has space-in-it'')', :'org_a'), 'key with whitespace rejected', '22023');
-select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''openai'', null, ''sk-abcdefgh12345'', ''https://x.example.com'')', :'org_a'), 'base_url only for azure', '22023');
+select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''mistral'', null, ''sk-abcdefgh12345'', ''https://t.openai.azure.com'')', :'org_a'), 'unknown provider rejected', '22023');
+select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''azure-openai'', null, ''short'', ''https://t.openai.azure.com'')', :'org_a'), 'too-short key rejected', '22023');
+select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''azure-openai'', null, ''sk-has space-in-it'', ''https://t.openai.azure.com'')', :'org_a'), 'key with whitespace rejected', '22023');
+select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''openai'', null, ''sk-abcdefgh12345'', ''https://x.example.com'')', :'org_a'), 'a provider that is not an Azure resource is rejected (Z5b)', '22023');
 select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''azure-openai'', null, ''azurekey12345678'')', :'org_a'), 'azure needs an endpoint', '22023');
 select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''azure-openai'', null, ''azurekey12345678'', ''http://res.openai.azure.com'')', :'org_a'), 'azure endpoint must be https', '22023');
 select pg_temp.denied(format('select * from public.create_provider_credential(%L, ''azure-openai'', null, ''azurekey12345678'', ''https://evil.example.com'')', :'org_a'), 'azure endpoint must be an Azure host (SSRF guard)', '22023');
@@ -118,13 +120,13 @@ select pg_temp.reset();
 
 -- ================= rotation: one active key per provider =================
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
-select id as c2 from public.create_provider_credential(:'org_a', 'openai', 'rotated', 'sk-test-NEWSECRET-9999') \gset
+select id as c2 from public.create_provider_credential(:'org_a', 'azure-openai', 'rotated', 'sk-test-NEWSECRET-9999', 'https://t.openai.azure.com') \gset
 select pg_temp.reset();
 select pg_temp.check((select revoked_at is not null and secret_id is null from public.provider_credentials where id = :'c1'), 'creating a new key revokes the previous one');
 select pg_temp.check(not exists (select 1 from vault.decrypted_secrets where decrypted_secret = 'sk-test-SECRETVALUE-cdef'), 'the OLD secret is deleted from Vault');
-select pg_temp.check((select count(*) from public.provider_credentials where org_id = :'org_a' and provider = 'openai' and revoked_at is null) = 1, 'exactly one active credential per (org, provider)');
+select pg_temp.check((select count(*) from public.provider_credentials where org_id = :'org_a' and provider = 'azure-openai' and revoked_at is null) = 1, 'exactly one active credential per (org, provider)');
 select pg_temp.as_service();
-select pg_temp.check((select count(*) = 1 and bool_and(secret = 'sk-test-NEWSECRET-9999') from public.get_provider_credentials(:'org_a', 'openai')), 'the gateway only ever sees the active key');
+select pg_temp.check((select count(*) = 1 and bool_and(secret = 'sk-test-NEWSECRET-9999') from public.get_provider_credentials(:'org_a', 'azure-openai')), 'the gateway only ever sees the active key');
 select pg_temp.reset();
 
 -- ================= revoke =================
@@ -134,12 +136,12 @@ select pg_temp.reset();
 select pg_temp.check((select revoked_at is not null and secret_id is null from public.provider_credentials where id = :'c2'), 'revoke marks the row and drops the secret reference');
 select pg_temp.check(not exists (select 1 from vault.decrypted_secrets where decrypted_secret = 'sk-test-NEWSECRET-9999'), 'revoke deletes the secret from Vault immediately');
 select pg_temp.as_service();
-select pg_temp.check((select count(*) from public.get_provider_credentials(:'org_a', 'openai')) = 0, 'a revoked credential is gone for the gateway');
+select pg_temp.check((select count(*) from public.get_provider_credentials(:'org_a', 'azure-openai')) = 0, 'a revoked credential is gone for the gateway');
 select pg_temp.reset();
 
 -- ================= deleting an org purges its secrets =================
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
-select pg_temp.check((select count(*) from public.create_provider_credential(:'org_b', 'deepseek', null, 'sk-deepseek-ORGBSECRET')) = 1, 'B stores a key');
+select pg_temp.check((select count(*) from public.create_provider_credential(:'org_b', 'azure-openai', null, 'sk-deepseek-ORGBSECRET', 'https://t.openai.azure.com')) = 1, 'B stores a key');
 select pg_temp.reset();
 select pg_temp.check(exists (select 1 from vault.decrypted_secrets where decrypted_secret = 'sk-deepseek-ORGBSECRET'), 'it is in Vault');
 delete from public.orgs where id = :'org_b';
