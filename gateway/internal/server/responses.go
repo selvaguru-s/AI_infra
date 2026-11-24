@@ -103,7 +103,7 @@ func (d Deps) responses(w http.ResponseWriter, r *http.Request) {
 		if e != nil {
 			return e.asRequestError()
 		}
-		res, err := a.prov.Chat(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(servedModel(model, a)), PromptCache: promptCacheOn(r)})
+		res, err := a.prov.Chat(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(servedModel(model, a))})
 		if err != nil {
 			return err
 		}
@@ -135,7 +135,7 @@ func (d Deps) streamResponses(w http.ResponseWriter, r *http.Request, req *respo
 			if e != nil {
 				return nil, nil, e.asRequestError()
 			}
-			st, err := a.prov.ChatStream(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(servedModel(model, a)), PromptCache: promptCacheOn(r)})
+			st, err := a.prov.ChatStream(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(servedModel(model, a))})
 			return st, responsesTranslatedFront{tr: responses.NewChunksToEvents(req, servedModel(model, a).PublicName, d.Now())}, err
 		}})
 }

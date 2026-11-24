@@ -13,13 +13,9 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/providers"
 )
 
-// forwardedAnthropicHeaders are the caller's headers that matter to the Anthropic API.
-var forwardedAnthropicHeaders = []string{"anthropic-version", "anthropic-beta"}
-
-// POST /v1/messages (Anthropic Messages API). Any model in the catalog can answer:
-//   - a route whose provider speaks Anthropic natively gets the request untouched;
-//   - any other provider gets it translated to the canonical OpenAI format, and the reply is
-//     translated back to an Anthropic message.
+// POST /v1/messages (Anthropic Messages API, caller side only). Every provider speaks OpenAI chat
+// completions, so the request is translated to the canonical format and the reply is translated back
+// to an Anthropic message.
 func (d Deps) messages(w http.ResponseWriter, r *http.Request) {
 	if !d.configured() {
 		writeError(w, r, http.StatusServiceUnavailable, kindUnavailable, "Model routing is not configured.")
@@ -64,11 +60,9 @@ func (d Deps) messages(w http.ResponseWriter, r *http.Request) {
 		}
 		return creq, nil
 	}}
-	if _, native := cands[0].prov.(providers.AnthropicNative); !native { // first choice needs translation: refuse early
-		if _, e := tx.get(); e != nil {
-			writeErrorCode(w, r, e.status, kindBadRequest, e.code, e.msg)
-			return
-		}
+	if _, e := tx.get(); e != nil { // refuse early, before any provider is called
+		writeErrorCode(w, r, e.status, kindBadRequest, e.code, e.msg)
+		return
 	}
 
 	if d.cacheLookup(w, r, "messages", body, model, mreq.Stream) {
@@ -85,19 +79,11 @@ func (d Deps) messages(w http.ResponseWriter, r *http.Request) {
 	var usage chat.Usage
 	var provReq string
 	t, won, ok := d.exec(r, cands, func(ctx context.Context, a routeAttempt) error {
-		if native, isNative := a.prov.(providers.AnthropicNative); isNative {
-			res, err := native.Messages(ctx, providers.MessagesCall{Req: mreq, Route: a.route, Cred: a.cred, RequestID: rid, Headers: anthropicHeaders(r)})
-			if err != nil {
-				return err
-			}
-			out, usage, provReq = res.Body, res.Usage, res.ProviderRequestID
-			return nil
-		}
 		creq, e := tx.get()
 		if e != nil {
 			return e.asRequestError()
 		}
-		res, err := a.prov.Chat(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(servedModel(model, a)), PromptCache: promptCacheOn(r)})
+		res, err := a.prov.Chat(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(servedModel(model, a))})
 		if err != nil {
 			return err
 		}
@@ -115,32 +101,17 @@ func (d Deps) messages(w http.ResponseWriter, r *http.Request) {
 	d.respondOK(w, r, key, "anthropic", mreq.Model, model, won, t.tr, out, usage, provReq, start)
 }
 
-func anthropicHeaders(r *http.Request) http.Header {
-	hdr := http.Header{}
-	for _, h := range forwardedAnthropicHeaders {
-		if v := r.Header.Get(h); v != "" {
-			hdr.Set(h, v)
-		}
-	}
-	return hdr
-}
-
-// streamMessages serves stream:true on /v1/messages. A Claude route streams natively (events pass
-// through untouched); any other provider streams OpenAI chunks that are converted to Anthropic events.
+// streamMessages serves stream:true on /v1/messages: OpenAI chunks from the provider are converted to Anthropic events.
 func (d Deps) streamMessages(w http.ResponseWriter, r *http.Request, mreq *ant.MessagesRequest, model *catalog.Model,
 	cands []routeAttempt, tx *lazyTranslate, start time.Time) {
 	rid := gwctx.RequestID(r.Context())
 	d.runStream(w, r, streamPlan{requested: mreq.Model, model: model, cands: cands, start: start,
 		open: func(ctx context.Context, a routeAttempt) (providers.ChatStream, streamFront, error) {
-			if native, ok := a.prov.(providers.AnthropicNative); ok {
-				st, err := native.MessagesStream(ctx, providers.MessagesCall{Req: mreq, Route: a.route, Cred: a.cred, RequestID: rid, Headers: anthropicHeaders(r)})
-				return st, anthropicNativeFront{}, err
-			}
 			creq, e := tx.get()
 			if e != nil {
 				return nil, nil, e.asRequestError()
 			}
-			st, err := a.prov.ChatStream(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(servedModel(model, a)), PromptCache: promptCacheOn(r)})
+			st, err := a.prov.ChatStream(ctx, providers.ChatCall{Req: creq, Route: a.route, Cred: a.cred, RequestID: rid, MaxOutputTokens: maxOutput(servedModel(model, a))})
 			return st, anthropicTranslatedFront{tr: ant.NewChunksToEvents(mreq.Model)}, err
 		}})
 }

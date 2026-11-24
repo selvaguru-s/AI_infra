@@ -122,7 +122,7 @@ func (d Deps) tryCheap(r *http.Request, key *keystore.KeyInfo, c *cascadeRun, re
 	t, w, done := dd.exec(r, c.cands, func(ctx context.Context, a routeAttempt) error {
 		var err error
 		out, err = a.prov.Chat(ctx, providers.ChatCall{Req: req, Route: a.route, Cred: a.cred,
-			RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(servedModel(c.cheap, a)), PromptCache: promptCacheOn(r)})
+			RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(servedModel(c.cheap, a))})
 		return err
 	})
 	step := cascade.Step{Model: c.cheap.PublicName, Role: "cheap", Latency: d.Now().Sub(started).Milliseconds()}

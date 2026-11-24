@@ -1,6 +1,5 @@
 """Cross-format end-to-end checks with BOTH official SDKs against a running gateway (+ mockllm).
    Anthropic SDK -> Azure models (translated by the gateway); OpenAI SDK -> Azure models (passthrough).
-   Checks that only the Anthropic PROVIDER adapter can satisfy are behind LEGACY_ANTHROPIC_PROVIDER=1 (off): module Z3 deletes them.
    GATEWAY_URL (default http://localhost:8080)  GATEWAY_KEY (a gw_ key)
 """
 import os, sys
@@ -11,7 +10,6 @@ key = os.environ["GATEWAY_KEY"]
 A = anthropic.Anthropic(base_url=host, api_key=key, max_retries=0)          # SDK appends /v1/messages
 O = openai.OpenAI(base_url=host + "/v1", api_key=key, max_retries=0)
 fails = 0
-LEGACY = os.environ.get("LEGACY_ANTHROPIC_PROVIDER") == "1"   # the Anthropic provider adapter is being removed (plan 2026-11-22, Z3)
 
 def check(ok, msg):
     global fails
@@ -51,15 +49,6 @@ for model, route in [("gpt-4.1-mini", "azure (translated)"), ("gpt-5-mini", "azu
     m = A.messages.create(model=model, max_tokens=100, messages=[{"role": "user", "content": [{"type": "text", "text": "what is this?"}, IMG]}])
     check("[saw image]" in text_of(m), f"{tag}: base64 image block")
 
-if LEGACY:
-    # fidelity: features that only exist natively must survive the Anthropic -> Anthropic path
-    m = A.messages.create(model="claude-haiku-5-5", max_tokens=100,
-                          system=[{"type": "text", "text": "long cached prompt", "cache_control": {"type": "ephemeral"}}],
-                          messages=[{"role": "user", "content": "hi"}])
-    check(m.usage.cache_read_input_tokens == 5, "native path keeps cache_control (prompt caching works end to end)")
-    m = A.messages.create(model="claude-haiku-5-5", max_tokens=2000, extra_body={"thinking": {"type": "enabled", "budget_tokens": 1024}}, messages=[{"role": "user", "content": "hi"}])
-    check("[thinking]" in text_of(m), "native path keeps the thinking parameter")
-
 m = A.messages.create(model="gpt-4.1-latest", max_tokens=50, messages=[{"role": "user", "content": "hi"}])
 check(text_of(m).startswith("Mock reply"), "alias gpt-4.1-latest resolves to gpt-4.1")
 
@@ -78,17 +67,6 @@ check("21C cloudy" in r2.choices[0].message.content, f"{tag}: role=tool result r
 r = O.chat.completions.create(model="gpt-4.1-mini", messages=[{"role": "user", "content": [
     {"type": "text", "text": "see"}, {"type": "image_url", "image_url": {"url": "data:image/png;base64," + PNG}}]}])
 check("[saw image]" in r.choices[0].message.content, f"{tag}: image_url data URL reaches the model")
-if LEGACY:
-    r = O.chat.completions.create(model="claude-haiku-5-5", temperature=1.7, messages=[{"role": "user", "content": "[[mock:info]] x"}])
-    check("max_tokens=8192" in r.choices[0].message.content and "temp=1" in r.choices[0].message.content, f"{tag}: missing max_tokens defaults to 8192, temperature clamped to 1")
-    r = O.chat.completions.create(model="claude-haiku-5-5", max_tokens=77, messages=[{"role": "user", "content": "[[mock:info]] x"}])
-    check("max_tokens=77" in r.choices[0].message.content, f"{tag}: explicit max_tokens kept")
-    try:
-        O.chat.completions.create(model="claude-haiku-5-5", n=2, messages=[{"role": "user", "content": "x"}])
-        check(False, f"{tag}: n=2 should be rejected")
-    except openai.BadRequestError:
-        check(True, f"{tag}: n=2 -> 400 (cannot be expressed for Claude)")
-
 # errors in the caller's own format
 for label, fn, exc in [
     ("bad key", lambda: anthropic.Anthropic(base_url=host, api_key="gw_live_" + "f" * 48, max_retries=0).messages.create(model="gpt-4.1-mini", max_tokens=5, messages=[{"role": "user", "content": "x"}]), anthropic.AuthenticationError),
@@ -97,9 +75,7 @@ for label, fn, exc in [
     ("provider 429", lambda: A.messages.create(model="gpt-4.1-mini", max_tokens=5, messages=[{"role": "user", "content": "[[mock:429]]"}]), anthropic.RateLimitError),
     ("translated provider 429", lambda: A.messages.create(model="gpt-5-mini", max_tokens=5, messages=[{"role": "user", "content": "[[mock:429]]"}]), anthropic.RateLimitError),
     ("untranslatable block for gpt", lambda: A.messages.create(model="gpt-5-mini", max_tokens=5, messages=[{"role": "user", "content": [{"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": "AAAA"}}]}]), anthropic.BadRequestError),
-] + ([
-    ("provider 529 overloaded", lambda: A.messages.create(model="claude-haiku-5-5", max_tokens=5, messages=[{"role": "user", "content": "[[mock:529]]"}]), anthropic.InternalServerError),
-] if LEGACY else []):  # 529 "overloaded" is an Anthropic-only status (module Z3 deletes this)
+] :
     try:
         fn(); check(False, f"Anthropic SDK error mapping: {label}")
     except exc as e:

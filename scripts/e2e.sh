@@ -18,7 +18,7 @@ pkill -f otlp_collector.py 2>/dev/null || true
 $VENV/bin/python $E2E_DIR/otlp_collector.py 4318 /tmp/otlp-e2e.jsonl >/tmp/otlp-collector.log 2>&1 &
 trap 'pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null' EXIT
 MOCK_ADDR=:9001 /tmp/mockllm-bin >/tmp/mockllm.log 2>&1 &
-OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9001 \
+OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 \
   DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway.log 2>&1 &
 sleep 2.5
@@ -69,9 +69,9 @@ parked provider_pin_e2e.py A1
 # Platform-admin catalog check against the providers' model lists: its own mock (:9094, controlled lists) and two gateways:
 # :8099 with platform keys for OpenAI and Anthropic; :8100 where the Anthropic key is rejected.
 MOCK_ADDR=:9094 /tmp/mockllm-bin >/tmp/mockllm-lists.log 2>&1 &
-GATEWAY_ADDR=:8099 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9094 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9094 \
+GATEWAY_ADDR=:8099 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9094 \
   /tmp/gateway-bin >/tmp/gateway-catalogcheck.log 2>&1 &
-GATEWAY_ADDR=:8100 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9094 ANTHROPIC_API_KEY=mock-BADKEY ANTHROPIC_BASE_URL=http://127.0.0.1:9094 \
+GATEWAY_ADDR=:8100 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9094 \
   /tmp/gateway-bin >/tmp/gateway-catalogcheck2.log 2>&1 &
 sleep 2
 wait_up 8099 8100
@@ -85,14 +85,14 @@ parked catalog_admin_e2e.py A1
 
 # BYOK + access modes against the REAL Supabase (Auth, Vault, RLS) with 1s key/credential cache TTLs.
 SEMANTIC_CACHE_TIMEOUT_MS=3000 CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=e2e-dummy-secret DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 PROMPT_LABEL_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
-  ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway-byok.log 2>&1 &
+  AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway-byok.log 2>&1 &
 sleep 2
 wait_up 8086
 parked byok_e2e.py A1/Z5b
 
 # Key limits (1.15) against real Supabase + real Redis. A second gateway trusts loopback as a proxy (X-Forwarded-For).
 GATEWAY_ADDR=:8087 TRUSTED_PROXY_CIDRS=127.0.0.0/8,::1/128 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
-  ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-proxy.log 2>&1 &
+  AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-proxy.log 2>&1 &
 sleep 2
 wait_up 8087
 GATEWAY_URL=http://localhost:8086 PROXY_GATEWAY_URL=http://localhost:8087 $VENV/bin/python $E2E_DIR/limits_e2e.py
@@ -122,7 +122,6 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/selection_e2e.py
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/semantic_e2e.py
 
 # Provider prompt-caching assist (3.5b): cache_control added only when the project opts in and the system prompt is long.
-parked prompt_cache_e2e.py Z3
 
 # Tag budgets + hourly rollups (2.2): real Supabase + Redis (+ ClickHouse if running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/tagbudget_e2e.py
@@ -154,7 +153,7 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/usecase_e2e.py
 # No CLICKHOUSE_URL on purpose: that is the router's only source of recent p95 latency, and the traffic of the scripts that ran before (slow-path tests, hundreds of
 # fast requests) would change the ranking from run to run; the scripts below compute their expectations with the latency term at 0.
 GATEWAY_ADDR=:8094 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
-  ANTHROPIC_API_KEY=PLATFORM-anthropic-key-2222 ANTHROPIC_BASE_URL=http://127.0.0.1:9001 DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
+  DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-auto.log 2>&1 &
 sleep 2.5
 wait_up 8094

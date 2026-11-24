@@ -1,6 +1,6 @@
 package main
 
-// Fake OpenAI Responses API (POST /v1/responses, /openai/v1/responses), embeddings and Anthropic count_tokens.
+// Fake OpenAI Responses API (POST /v1/responses, /openai/v1/responses), embeddings.
 // Same [[mock:...]] directives; extras: [[mock:info]] appends "[store=<v>]" so tests can see what the gateway sent.
 
 import (
@@ -258,24 +258,4 @@ func embeddingsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"object": "list", "data": data, "model": req.Model, "usage": map[string]any{"prompt_tokens": tokens, "total_tokens": tokens}})
-}
-
-func countTokensHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("x-api-key") == "" {
-		antError(w, 401, "authentication_error", "x-api-key header is required")
-		return
-	}
-	var req map[string]any
-	if json.NewDecoder(r.Body).Decode(&req) != nil || req["messages"] == nil {
-		antError(w, 400, "invalid_request_error", "messages is required")
-		return
-	}
-	if _, bad := req["max_tokens"]; bad {
-		antError(w, 400, "invalid_request_error", "max_tokens: Extra inputs are not permitted") // like the real API
-		return
-	}
-	raw, _ := json.Marshal(req["messages"])
-	n := words(string(raw)) + 7
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]int{"input_tokens": n})
 }

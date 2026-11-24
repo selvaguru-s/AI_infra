@@ -13,7 +13,7 @@ if [ -x "$INFRA_DIR/jaeger/bin/jaeger" ]; then
   export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
 fi
 MOCK_ADDR=:9001 /tmp/gw-dev/mockllm >/tmp/gw-dev/mock.log 2>&1 & echo $! >/tmp/gw-dev/pids
-OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://127.0.0.1:9001 \
+OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 \
  DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
  AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 \
  SEMANTIC_CACHE_TIMEOUT_MS=${SEMANTIC_CACHE_TIMEOUT_MS:-2000} CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=${BILLING_DUMMY_SECRET:-dev-dummy-secret} DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 PROMPT_LABEL_TTL_SECONDS=${PROMPT_LABEL_TTL_SECONDS:-3} /tmp/gw-dev/gateway >/tmp/gw-dev/gateway.log 2>&1 & echo $! >>/tmp/gw-dev/pids

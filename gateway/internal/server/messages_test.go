@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -15,30 +14,6 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/chat"
 	"github.com/selva/ai-gateway/gateway/internal/providers"
 )
-
-// nativeProvider speaks Anthropic natively (implements providers.AnthropicNative as well).
-type nativeProvider struct {
-	fakeProvider
-	msgCalls  []providers.MessagesCall
-	msgRes    *providers.MessagesResult
-	msgErr    error
-	msgStream *fakeStream
-	msgStrErr error
-}
-
-func (n *nativeProvider) MessagesStream(ctx context.Context, c providers.MessagesCall) (providers.ChatStream, error) {
-	n.msgCalls = append(n.msgCalls, c)
-	if n.msgStrErr != nil {
-		return nil, n.msgStrErr
-	}
-	n.msgStream.ctx = ctx
-	return n.msgStream, nil
-}
-
-func (n *nativeProvider) Messages(ctx context.Context, c providers.MessagesCall) (*providers.MessagesResult, error) {
-	n.msgCalls = append(n.msgCalls, c)
-	return n.msgRes, n.msgErr
-}
 
 func slogJSON(w io.Writer) *slog.Logger { return slog.New(slog.NewJSONHandler(w, nil)) }
 
@@ -86,31 +61,6 @@ func antErrBody(t *testing.T, rec *httptest.ResponseRecorder) (typ, msg string) 
 }
 
 const antMsg = `{"model":"claude-haiku-5-5","max_tokens":50,"messages":[{"role":"user","content":"hi"}]}`
-
-func TestMessagesNativeRoutePassesThroughUntouched(t *testing.T) {
-	const native = `{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"text","text":"hi"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`
-	p := &nativeProvider{fakeProvider: fakeProvider{name: "anthropic"},
-		msgRes: &providers.MessagesResult{Body: []byte(native), Usage: chat.Usage{PromptTokens: 1000, CompletionTokens: 500, CachedTokens: 400}, ProviderRequestID: "p1"}}
-	rec := postMsg(msgEnv(p), `{"model":"claude-haiku-5-5","max_tokens":50,"thinking":{"type":"enabled","budget_tokens":1024},
-	  "system":[{"type":"text","text":"x","cache_control":{"type":"ephemeral"}}],"messages":[{"role":"user","content":[{"type":"document","source":{}}]}]}`,
-		map[string]string{"anthropic-version": "2023-06-01", "anthropic-beta": "prompt-caching-2024-07-31", "x-evil": "1", "Authorization": ""})
-	if rec.Code != 200 || rec.Body.String() != native {
-		t.Fatalf("native passthrough failed: %d %s", rec.Code, rec.Body)
-	}
-	if len(p.msgCalls) != 1 || len(p.calls) != 0 {
-		t.Fatalf("must use Messages, not Chat: %d/%d", len(p.msgCalls), len(p.calls))
-	}
-	c := p.msgCalls[0]
-	if c.Headers.Get("anthropic-beta") != "prompt-caching-2024-07-31" || c.Headers.Get("anthropic-version") != "2023-06-01" || c.Headers.Get("x-evil") != "" {
-		t.Errorf("only anthropic-version/beta are forwarded: %v", c.Headers)
-	}
-	if !strings.Contains(string(c.Req.Raw["system"]), "cache_control") || c.Route.ProviderModelID != "claude-haiku-5-5" {
-		t.Error("raw request (cache_control, thinking, even unsupported blocks) must reach Anthropic as sent")
-	}
-	if rec.Header().Get("x-model-used") != "claude-haiku-5-5" || rec.Header().Get("x-gateway-provider") != "anthropic" {
-		t.Errorf("route headers: %v", rec.Header())
-	}
-}
 
 func TestMessagesTranslatedForOpenAIProvider(t *testing.T) {
 	p := &fakeProvider{name: "openai", res: &providers.ChatResult{
@@ -197,7 +147,7 @@ func TestMessagesProviderErrorMapping(t *testing.T) {
 		{"timeout", &providers.Error{Provider: "anthropic", Kind: providers.KindTimeout, Message: "t"}, 504, "api_error"},
 	}
 	for _, c := range cases {
-		p := &nativeProvider{fakeProvider: fakeProvider{name: "anthropic"}, msgErr: c.err}
+		p := &fakeProvider{name: "anthropic", err: c.err}
 		rec := postMsg(msgEnv(p), antMsg, nil)
 		typ, _ := antErrBody(t, rec)
 		if rec.Code != c.status || typ != c.typ {
@@ -213,7 +163,7 @@ func TestMessagesProviderErrorMapping(t *testing.T) {
 }
 
 func TestMessagesNoUsableRoute(t *testing.T) {
-	p := &nativeProvider{fakeProvider: fakeProvider{name: "anthropic"}}
+	p := &fakeProvider{name: "anthropic"}
 	h := New(Deps{Keys: &fakeStore{}, Providers: providers.NewRegistry(p), Creds: fakeCreds{}, // no credentials at all
 		Models: fakeModels{"claude-haiku-5-5": {PublicName: "claude-haiku-5-5", Capabilities: catalog.Capabilities{Chat: true},
 			Routes: []catalog.Route{{Provider: "anthropic", ProviderModelID: "x", Priority: 1, Enabled: true}}}},
@@ -227,7 +177,7 @@ func TestMessagesNoUsableRoute(t *testing.T) {
 
 func TestStreamRequestsSkipRoutesThatCannotStream(t *testing.T) {
 	// anthropic adapter cannot stream yet (1.9): a model with only that route has no usable route for stream:true
-	ns := &noStreamProvider{nativeProvider: nativeProvider{fakeProvider: fakeProvider{name: "anthropic"}}}
+	ns := &noStreamProvider{fakeProvider{name: "anthropic"}}
 	h := msgEnv(ns)
 	rec := post(h, `{"model":"claude-haiku-5-5","stream":true,"messages":[{"role":"user","content":"x"}]}`, goodKey)
 	if rec.Code != 503 {
@@ -235,7 +185,7 @@ func TestStreamRequestsSkipRoutesThatCannotStream(t *testing.T) {
 	}
 }
 
-type noStreamProvider struct{ nativeProvider }
+type noStreamProvider struct{ fakeProvider }
 
 func (n *noStreamProvider) SupportsStreaming() bool { return false }
 

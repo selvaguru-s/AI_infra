@@ -406,8 +406,6 @@ func main() {
 	mux.HandleFunc("GET /models", modelsHandler)
 	mux.HandleFunc("GET /openai/v1/models", modelsHandler)
 	mux.HandleFunc("GET /v1beta/models", modelsHandler)
-	mux.HandleFunc("POST /v1/messages", messagesHandler)
-	mux.HandleFunc("POST /v1/messages/count_tokens", countTokensHandler)
 	mux.HandleFunc("POST /v1/responses", responsesHandler)
 	mux.HandleFunc("POST /openai/v1/responses", responsesHandler)
 	mux.HandleFunc("POST /v1/embeddings", embeddingsHandler)
@@ -450,22 +448,13 @@ func main() {
 // modelsHandler serves the "list models" calls the gateway uses to validate a tenant's key.
 // A key containing BADKEY is rejected in the provider's own style.
 func modelsHandler(w http.ResponseWriter, r *http.Request) {
-	switch {
-	case r.Header.Get("x-api-key") != "": // Anthropic
-		if strings.Contains(r.Header.Get("x-api-key"), "BADKEY") {
-			antError(w, 401, "authentication_error", "invalid x-api-key")
-			return
-		}
-		anthropicList(w, r)
-	default: // OpenAI / DeepSeek (Bearer) and Azure (api-key)
-		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if tok == "" {
-			tok = r.Header.Get("api-key")
-		}
-		if tok == "" || strings.Contains(tok, "BADKEY") {
-			apiError(w, 401, "invalid_request_error", "invalid_api_key", "Incorrect API key provided")
-			return
-		}
-		openaiList(w)
+	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if tok == "" {
+		tok = r.Header.Get("api-key")
 	}
+	if tok == "" || strings.Contains(tok, "BADKEY") {
+		apiError(w, 401, "invalid_request_error", "invalid_api_key", "Incorrect API key provided")
+		return
+	}
+	openaiList(w)
 }

@@ -335,7 +335,7 @@ func (d Deps) chatCompletions(w http.ResponseWriter, r *http.Request) {
 	t, won, ok := strongBudget.exec(r, cands, func(ctx context.Context, a routeAttempt) error {
 		var err error
 		res, err = a.prov.Chat(ctx, providers.ChatCall{Req: req, Route: a.route, Cred: a.cred,
-			RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(servedModel(model, a)), PromptCache: promptCacheOn(r)})
+			RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(servedModel(model, a))})
 		return err
 	})
 	if cs != nil {

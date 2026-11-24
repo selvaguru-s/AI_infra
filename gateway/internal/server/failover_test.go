@@ -432,9 +432,9 @@ func TestStreamCompletionAndDisconnectGiveTheRightBreakerVerdicts(t *testing.T) 
 	e.br.Success("a/m-a")
 }
 
-func TestMessagesStreamFailsOverFromNativeToTranslatedWithTheRightFront(t *testing.T) {
-	// claude route 1 is Anthropic-native and fails to open; route 2 is an OpenAI-style provider
-	native := &nativeProvider{fakeProvider: fakeProvider{name: "anthropic"}, msgStrErr: perr(providers.KindServer, 529, "Overloaded")}
+func TestMessagesStreamFailsOverToAnotherProviderWithTheRightFront(t *testing.T) {
+	// route 1 fails to open; route 2 is an OpenAI-style provider
+	native := &fakeProvider{name: "anthropic", streamErr: perr(providers.KindServer, 529, "Overloaded")}
 	oa := &fakeProvider{name: "openai", stream: newFakeStream(
 		ck(`{"id":"chatcmpl-X","choices":[{"delta":{"role":"assistant","content":""},"finish_reason":null}]}`),
 		ck(`{"id":"chatcmpl-X","choices":[{"delta":{"content":"Hello"},"finish_reason":null}]}`),
@@ -450,8 +450,8 @@ func TestMessagesStreamFailsOverFromNativeToTranslatedWithTheRightFront(t *testi
 	}
 }
 
-func TestMessagesFailsOverFromNativeClaudeToAnotherProvider(t *testing.T) {
-	native := &nativeProvider{fakeProvider: fakeProvider{name: "anthropic"}, msgErr: perr(providers.KindServer, 529, "Overloaded")}
+func TestMessagesFailsOverToAnotherProvider(t *testing.T) {
+	native := &fakeProvider{name: "anthropic", err: perr(providers.KindServer, 529, "Overloaded")}
 	oa := &fakeProvider{name: "openai", res: &providers.ChatResult{Body: []byte(`{"id":"chatcmpl-1","choices":[{"message":{"role":"assistant","content":"hi there"},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":2}}`),
 		Usage: chat.Usage{PromptTokens: 4, CompletionTokens: 2}}}
 	d := msgEnvDeps(native, oa)

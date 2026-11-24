@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"math"
@@ -10,14 +9,10 @@ import (
 	ant "github.com/selva/ai-gateway/gateway/internal/anthropic"
 	"github.com/selva/ai-gateway/gateway/internal/chat"
 	"github.com/selva/ai-gateway/gateway/internal/gwctx"
-	"github.com/selva/ai-gateway/gateway/internal/providers"
 )
 
-func canCount(p providers.Provider) bool { _, ok := p.(providers.TokenCounter); return ok }
-
-// POST /v1/messages/count_tokens (Anthropic). Claude routes use Anthropic's exact counter
-// (free, never billed). Other models have no public tokenizer we can run here, so the answer is an
-// ESTIMATE (about 4 characters per token) and is marked with the header x-gateway-token-count: estimated.
+// POST /v1/messages/count_tokens (Anthropic format). No provider offers a token counter here, so the
+// answer is an ESTIMATE (about 4 characters per token) marked with the header x-gateway-token-count: estimated.
 func (d Deps) countTokens(w http.ResponseWriter, r *http.Request) {
 	if !d.configured() {
 		writeError(w, r, http.StatusServiceUnavailable, kindUnavailable, "Model routing is not configured.")
@@ -44,25 +39,6 @@ func (d Deps) countTokens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("x-model-used", model.PublicName)
-
-	if cands := d.candidates(r.Context(), key, model, canCount); len(cands) > 0 {
-		var out []byte
-		t, won, ok := d.exec(r, cands, func(ctx context.Context, a routeAttempt) error {
-			var err error
-			out, err = a.prov.(providers.TokenCounter).CountTokens(ctx, providers.MessagesCall{Req: mreq, Route: a.route, Cred: a.cred,
-				RequestID: gwctx.RequestID(r.Context()), Headers: anthropicHeaders(r)})
-			return err
-		})
-		if !ok {
-			d.fail(w, r, model, t)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		setRouteHeaders(w.Header(), won, t.tr)
-		w.Header().Set("x-gateway-token-count", "exact")
-		_, _ = w.Write(out)
-		return
-	}
 
 	creq, err := ant.ToChatRequest(mreq)
 	if err != nil {

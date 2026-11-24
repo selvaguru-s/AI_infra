@@ -602,3 +602,7 @@
 - Gemini adapter, format package, fake, mock endpoint and env removed (see PROGRESS.md Z2). Google stays in the database as a switched-off provider with its models and routes until Z5a/Z5b.
 - Known intermittents of `make e2e` seen in this module, none caused by it: the hosted-Supabase network resets (DEVELOPMENT.md section 7), the router's silent 800 ms baseline-score fetch (above), and one suggestions_e2e check that fails only in full runs. Do not "fix" them unasked.
 
+## 2026-11-24: Z3, Anthropic provider adapter removed
+- `/v1/messages` and `/v1/messages/count_tokens` stay as caller-side Anthropic endpoints: every request is translated to chat completions, count_tokens is always an estimate (header x-gateway-token-count: estimated). The Anthropic SDK is still tested as the caller against Azure models.
+- The provider prompt-caching assist (3.5b) is gone with the adapter (Azure caches prompts automatically). The project setting stays in the database and dashboard until Z6 removes it.
+- `make e2e` needs ClickHouse running (`make ch-up`): without it feedback_e2e fails with 503 by design.

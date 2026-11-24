@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/selva/ai-gateway/gateway/internal/anthropic"
 	"github.com/selva/ai-gateway/gateway/internal/catalog"
 	"github.com/selva/ai-gateway/gateway/internal/chat"
 	"github.com/selva/ai-gateway/gateway/internal/responses"
@@ -41,32 +40,6 @@ type ChatCall struct {
 	Cred            Credential
 	RequestID       string
 	MaxOutputTokens int  // the model's output limit from the catalog (0 = unknown); used when a provider requires max_tokens
-	PromptCache     bool // project opted in (3.5b): Anthropic adapter marks a long stable system prompt with cache_control
-}
-
-// MessagesCall is a request that arrived in Anthropic format. Adapters that implement
-// AnthropicNative serve it directly, so nothing the Anthropic API supports (prompt caching, thinking,
-// beta features) is lost in translation.
-type MessagesCall struct {
-	Req       *anthropic.MessagesRequest
-	Route     catalog.Route
-	Cred      Credential
-	RequestID string
-	Headers   http.Header // caller's anthropic-version / anthropic-beta (already filtered)
-}
-
-type MessagesResult struct {
-	Body              []byte // Anthropic-shaped JSON, passed to the caller unchanged
-	Usage             chat.Usage
-	ProviderRequestID string
-}
-
-// AnthropicNative is implemented by providers that speak the Anthropic Messages API natively.
-type AnthropicNative interface {
-	Messages(ctx context.Context, call MessagesCall) (*MessagesResult, error)
-	// MessagesStream streams the native Anthropic events untouched (Event + Data per chunk).
-	// Each chunk's Usage, when set, is the CUMULATIVE usage so far (canonical meaning).
-	MessagesStream(ctx context.Context, call MessagesCall) (ChatStream, error)
 }
 
 type EmbeddingsCall struct {
@@ -109,12 +82,6 @@ type ResponsesNative interface {
 	// ResponsesStream yields the native events untouched (Event + Data); the chunk carrying the
 	// terminal response.completed / response.incomplete event has Usage set.
 	ResponsesStream(ctx context.Context, call ResponsesCall) (ChatStream, error)
-}
-
-// TokenCounter is implemented by providers with a native token-counting API (Anthropic).
-type TokenCounter interface {
-	// CountTokens returns the provider's response body ({"input_tokens": N}) unchanged.
-	CountTokens(ctx context.Context, call MessagesCall) ([]byte, error)
 }
 
 // StreamCapable lets an adapter say it cannot stream (yet); such routes are skipped for stream:true.

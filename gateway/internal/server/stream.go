@@ -72,18 +72,6 @@ func (openAIFront) fail(sse *sseWriter, pe *providers.Error) {
 	_ = sse.event("", b)
 }
 
-// anthropicNativeFront: Anthropic events pass through untouched (event name + data).
-type anthropicNativeFront struct{}
-
-func (anthropicNativeFront) api() string { return "anthropic" }
-func (anthropicNativeFront) chunk(sse *sseWriter, c *providers.StreamChunk) bool {
-	return sse.event(c.Event, c.Data) == nil
-}
-func (anthropicNativeFront) end(*sseWriter, *chat.Usage) {}
-func (anthropicNativeFront) fail(sse *sseWriter, pe *providers.Error) {
-	writeAnthropicStreamError(sse, pe)
-}
-
 // anthropicTranslatedFront: OpenAI chunks from any provider become Anthropic events.
 type anthropicTranslatedFront struct{ tr *ant.ChunksToEvents }
 
@@ -402,7 +390,7 @@ func (d Deps) streamChat(w http.ResponseWriter, r *http.Request, req *chat.ChatR
 	d.runStream(w, r, streamPlan{requested: req.Model, model: model, cands: cands, start: start,
 		open: func(ctx context.Context, a routeAttempt) (providers.ChatStream, streamFront, error) {
 			st, err := a.prov.ChatStream(ctx, providers.ChatCall{Req: req, Route: a.route, Cred: a.cred,
-				RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(servedModel(model, a)), PromptCache: promptCacheOn(r)})
+				RequestID: gwctx.RequestID(r.Context()), MaxOutputTokens: maxOutput(servedModel(model, a))})
 			return st, openAIFront{wantUsage: req.WantsStreamUsage()}, err
 		}})
 }

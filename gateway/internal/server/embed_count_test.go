@@ -17,7 +17,7 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/providers"
 )
 
-// embedProvider implements providers.Embedder (and TokenCounter when counter is set).
+// embedProvider implements providers.Embedder .
 type embedProvider struct {
 	fakeProvider
 	supports bool
@@ -30,18 +30,6 @@ func (e *embedProvider) SupportsEmbeddings() bool { return e.supports }
 func (e *embedProvider) Embeddings(ctx context.Context, c providers.EmbeddingsCall) (*providers.EmbeddingsResult, error) {
 	e.calls2 = append(e.calls2, c)
 	return e.res, e.err
-}
-
-type counterProvider struct {
-	nativeProvider
-	body  []byte
-	err   error
-	calls []providers.MessagesCall
-}
-
-func (c *counterProvider) CountTokens(ctx context.Context, call providers.MessagesCall) ([]byte, error) {
-	c.calls = append(c.calls, call)
-	return c.body, c.err
 }
 
 func embedEnv(logs io.Writer, provs ...providers.Provider) http.Handler {
@@ -127,26 +115,8 @@ func TestEmbeddingsClientErrors(t *testing.T) {
 
 const countBody = `{"model":"claude-haiku-5-5","system":"Be brief","messages":[{"role":"user","content":"hello world, how are you doing today?"}]}`
 
-func TestCountTokensNativeClaude(t *testing.T) {
-	cp := &counterProvider{nativeProvider: nativeProvider{fakeProvider: fakeProvider{name: "anthropic"}}, body: []byte(`{"input_tokens":42}`)}
-	rec := postTo(embedEnv(io.Discard, cp), "/v1/messages/count_tokens", countBody, map[string]string{"anthropic-beta": "token-counting-2024-11-01"})
-	if rec.Code != 200 || rec.Body.String() != `{"input_tokens":42}` || rec.Header().Get("x-gateway-token-count") != "exact" || rec.Header().Get("x-gateway-provider") != "anthropic" {
-		t.Fatalf("%d %s %v", rec.Code, rec.Body, rec.Header())
-	}
-	c := cp.calls[0]
-	if c.Req.Model != "claude-haiku-5-5" || c.Route.ProviderModelID != "claude-haiku-5-5" || c.Headers.Get("anthropic-beta") != "token-counting-2024-11-01" {
-		t.Fatalf("call: %+v", c)
-	}
-	// no max_tokens needed; provider error uses the Anthropic error shape on this path
-	cp.err = &providers.Error{Provider: "anthropic", Kind: providers.KindRateLimit, Status: 429, Message: "slow"}
-	rec = postTo(embedEnv(io.Discard, cp), "/v1/messages/count_tokens", countBody, nil)
-	if typ, _ := antErrBody(t, rec); rec.Code != 429 || typ != "rate_limit_error" {
-		t.Fatalf("%d %s", rec.Code, rec.Body)
-	}
-}
-
 func TestCountTokensEstimateForOtherModels(t *testing.T) {
-	// gpt-5-mini routes to a provider without a token counter: the answer is an estimate and says so
+	// no provider counts tokens: the answer is always an estimate and says so
 	rec := postTo(embedEnv(io.Discard, &fakeProvider{name: "openai"}), "/v1/messages/count_tokens",
 		`{"model":"gpt-5-mini","messages":[{"role":"user","content":"`+strings.Repeat("abcd", 100)+`"}]}`, nil)
 	var out struct {
