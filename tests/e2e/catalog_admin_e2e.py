@@ -1,6 +1,6 @@
 """Catalog admin end to end (session B): what a platform admin does through the admin functions reaches the REAL gateway.
-Real Supabase (Auth, platform_admins, the new functions and history) + a gateway with CATALOG_REFRESH_SECONDS=1 whose providers all point at the mock.
-GATEWAY_URL: that gateway. GATEWAY_KEY: a gateway API key."""
+Real Supabase (Auth, platform_admins, the new functions and history) + a gateway with CATALOG_REFRESH_SECONDS=1 whose Azure resources all point at the mock.
+GATEWAY_URL: that gateway (azure-openai and azure-e2eadmin both on the mock; the azure-e2eadmin provider ROW does not exist when the gateway starts). GATEWAY_KEY: a gateway API key."""
 import os, sys, time, json, urllib.request, urllib.error
 import supa
 
@@ -51,12 +51,12 @@ def cleanup():
     if m:
         svc("DELETE", f"/rest/v1/model_routes?model_id=eq.{m[0]['id']}")
         svc("DELETE", f"/rest/v1/models?id=eq.{m[0]['id']}")
-    svc("PATCH", "/rest/v1/providers?id=eq.bedrock", {"enabled": True})
+    svc("DELETE", "/rest/v1/providers?id=eq.azure-e2eadmin")   # the resource this test adds (its routes were deleted with the model above)
     # the history is permanent by design; this test's own entries are removed so a real admin never sees them
     svc("DELETE", f"/rest/v1/catalog_changes?label=like.{MODEL}*")
     svc("DELETE", f"/rest/v1/catalog_changes?label=like.{ALIAS}*")
-    # the Bedrock switch-off/on of step 5 (provider entries are labelled by display name, so only this run's entries are removed)
-    svc("DELETE", f"/rest/v1/catalog_changes?entity=eq.provider&row_id=eq.bedrock&at=gte.{STARTED}")
+    # the new resource and its switch-off/on of step 5 (provider entries are labelled by display name, so only this run's entries are removed)
+    svc("DELETE", f"/rest/v1/catalog_changes?entity=eq.provider&row_id=eq.azure-e2eadmin&at=gte.{STARTED}")
 
 
 admin_jwt, admin_id = supa.ensure_user("catalog-admin-e2e@gateway.local")
@@ -78,40 +78,44 @@ try:
     st, out = rpc("platform_list_catalog", {}, user_jwt)
     check(st in (401, 403), f"nor read the admin catalog [{st}]")
 
+    # ---- 1a. an operator adds a SECOND AZURE RESOURCE while the gateway runs (no restart: the gateway registers it on its next refresh)
+    st, p = rpc("platform_save_provider", {"p_id": "azure-e2eadmin", "p_data": {"display_name": "Azure e2e admin resource", "adapter": "azure"}})
+    check(st == 200 and p["adapter"] == "azure" and p["kind"] == "built-in", f"an operator creates an Azure resource as a provider [{st}]")
+
     # ---- 1. create a model and two offers through the admin functions
     st, m = rpc("platform_save_model", {"p_name": MODEL, "p_data": {"display_name": "E2E Gateway Model", "vendor": "E2E", "context_length": 8000, "capabilities": {"chat": True, "streaming": True}}})
     check(st == 200 and m["public_name"] == MODEL, f"a model is created [{st}]")
-    st, r1 = rpc("platform_save_route", {"p_route": None, "p_data": {"model": MODEL, "provider": "openai", "provider_model_id": "gpt-5-mini", "input_price": 0.25, "output_price": 2}})
-    st2, r2 = rpc("platform_save_route", {"p_route": None, "p_data": {"model": MODEL, "provider": "bedrock", "provider_model_id": "us.e2e-gw-v1:0", "input_price": 1, "output_price": 3, "region": "us"}})
-    check(st == 200 and st2 == 200 and r1["priority"] == 1 and r2["priority"] == 2, "two offers are added in failover order (OpenAI 1, Bedrock 2)")
+    st, r1 = rpc("platform_save_route", {"p_route": None, "p_data": {"model": MODEL, "provider": "azure-openai", "provider_model_id": "gpt-5-mini", "input_price": 0.25, "output_price": 2}})
+    st2, r2 = rpc("platform_save_route", {"p_route": None, "p_data": {"model": MODEL, "provider": "azure-e2eadmin", "provider_model_id": "e2e-gw-v1", "input_price": 1, "output_price": 3, "region": "us"}})
+    check(st == 200 and st2 == 200 and r1["priority"] == 1 and r2["priority"] == 2, "two offers are added in failover order (Azure resource A 1, resource B 2)")
 
     # ---- 2. the gateway picks the new model up on its own (1 s refresh) and serves it from the FIRST offer
     got = until(lambda: (lambda s, h: h.get("x-gateway-provider") if s == 200 else None)(*chat()), "the gateway to serve the new model")
-    check(got == "openai", f"the gateway serves the new model from the first offer (OpenAI) [{got}]")
+    check(got == "azure-openai", f"the gateway serves the new model from the first offer (Azure resource A) [{got}]")
 
-    # ---- 3. reorder: Bedrock first
+    # ---- 3. reorder: resource B first
     st, out = rpc("platform_reorder_routes", {"p_model": MODEL, "p_route_ids": [r2["id"], r1["id"]]})
-    check(st == 200 and out[0]["provider"] == "bedrock", f"the order is changed [{st}]")
-    got = until(lambda: (lambda s, h: h.get("x-gateway-provider") if s == 200 and h.get("x-gateway-provider") == "bedrock" else None)(*chat()), "the gateway to follow the new order")
-    check(got == "bedrock", f"the gateway now tries Bedrock first [{got}]")
+    check(st == 200 and out[0]["provider"] == "azure-e2eadmin", f"the order is changed [{st}]")
+    got = until(lambda: (lambda s, h: h.get("x-gateway-provider") if s == 200 and h.get("x-gateway-provider") == "azure-e2eadmin" else None)(*chat()), "the gateway to follow the new order")
+    check(got == "azure-e2eadmin", f"the gateway now tries resource B first [{got}]")
 
-    # ---- 4. switch the Bedrock offer off: back to OpenAI
+    # ---- 4. switch the resource B offer off: back to resource A
     st, _ = rpc("platform_save_route", {"p_route": r2["id"], "p_data": {"enabled": False}})
-    got = until(lambda: (lambda s, h: h.get("x-gateway-provider") if s == 200 and h.get("x-gateway-provider") == "openai" else None)(*chat()), "the gateway to stop using the switched-off offer")
-    check(st == 200 and got == "openai", f"a switched-off offer is no longer served [{got}]")
+    got = until(lambda: (lambda s, h: h.get("x-gateway-provider") if s == 200 and h.get("x-gateway-provider") == "azure-openai" else None)(*chat()), "the gateway to stop using the switched-off offer")
+    check(st == 200 and got == "azure-openai", f"a switched-off offer is no longer served [{got}]")
     rpc("platform_save_route", {"p_route": r2["id"], "p_data": {"enabled": True}})
 
-    # ---- 5. switch a PROVIDER off: Bedrock is first in the order, so its offers vanish for the gateway and OpenAI serves
-    got = until(lambda: (lambda s, h: h.get("x-gateway-provider") if s == 200 and h.get("x-gateway-provider") == "bedrock" else None)(*chat()), "Bedrock to serve again")
-    check(got == "bedrock", f"with the Bedrock offer back on it is first again [{got}]")
-    st, _ = rpc("platform_save_provider", {"p_id": "bedrock", "p_data": {"enabled": False}})
-    got = until(lambda: (lambda s, h: h.get("x-gateway-provider") if s == 200 and h.get("x-gateway-provider") == "openai" else None)(*chat()), "the gateway to drop the switched-off provider")
-    check(st == 200 and got == "openai", f"a switched-off provider is skipped by the gateway [{got}]")
+    # ---- 5. switch a PROVIDER off: resource B is first in the order, so its offers vanish for the gateway and resource A serves
+    got = until(lambda: (lambda s, h: h.get("x-gateway-provider") if s == 200 and h.get("x-gateway-provider") == "azure-e2eadmin" else None)(*chat()), "resource B to serve again")
+    check(got == "azure-e2eadmin", f"with the resource B offer back on it is first again [{got}]")
+    st, _ = rpc("platform_save_provider", {"p_id": "azure-e2eadmin", "p_data": {"enabled": False}})
+    got = until(lambda: (lambda s, h: h.get("x-gateway-provider") if s == 200 and h.get("x-gateway-provider") == "azure-openai" else None)(*chat()), "the gateway to drop the switched-off provider")
+    check(st == 200 and got == "azure-openai", f"a switched-off provider is skipped by the gateway [{got}]")
     st, cat = supa.service("POST", "/rest/v1/rpc/model_catalog", {})
-    check(st == 200 and not any(r["provider"] == "bedrock" for r in cat), "and hidden from the public catalog")
-    rpc("platform_save_provider", {"p_id": "bedrock", "p_data": {"enabled": True}})
-    got = until(lambda: (lambda s, h: h.get("x-gateway-provider") if s == 200 and h.get("x-gateway-provider") == "bedrock" else None)(*chat()), "Bedrock to come back")
-    check(got == "bedrock", f"switching the provider back on restores its offers [{got}]")
+    check(st == 200 and not any(r["provider"] == "azure-e2eadmin" for r in cat), "and hidden from the public catalog")
+    rpc("platform_save_provider", {"p_id": "azure-e2eadmin", "p_data": {"enabled": True}})
+    got = until(lambda: (lambda s, h: h.get("x-gateway-provider") if s == 200 and h.get("x-gateway-provider") == "azure-e2eadmin" else None)(*chat()), "resource B to come back")
+    check(got == "azure-e2eadmin", f"switching the provider back on restores its offers [{got}]")
 
     # ---- 6. aliases: a switched-off alias stops resolving
     st, a = rpc("platform_save_alias", {"p_alias": ALIAS, "p_model": MODEL, "p_enabled": True})

@@ -56,8 +56,12 @@ func NewDeepSeek() *Adapter {
 // apiVersion == "" uses the newer "v1" API (POST /openai/v1/chat/completions, deployment name in the
 // `model` field, no api-version needed). A non-empty apiVersion (e.g. "2024-10-21") uses the classic
 // API: POST /openai/deployments/<deployment>/chat/completions?api-version=<apiVersion>.
-func NewAzure(apiVersion string) *Adapter {
-	a := &Adapter{hc: providers.NewHTTPClient(), name: "azure-openai", renameMaxTokens: true, authHeader: "api-key"}
+func NewAzure(apiVersion string) *Adapter { return NewAzureNamed("azure-openai", apiVersion) }
+
+// NewAzureNamed is NewAzure under another provider id: every Azure resource or region (azure-swedencentral,
+// azure-eastus2 ...) is its own provider, so failover, circuit breakers and status see them separately.
+func NewAzureNamed(name, apiVersion string) *Adapter {
+	a := &Adapter{hc: providers.NewHTTPClient(), name: name, renameMaxTokens: true, authHeader: "api-key"}
 	a.urlFor = func(base, deployment, endpoint string) string {
 		if endpoint == "models" && apiVersion != "" { // listing is resource-level, not per deployment
 			return base + "/openai/models?api-version=" + url.QueryEscape(apiVersion)

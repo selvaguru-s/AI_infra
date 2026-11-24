@@ -290,3 +290,15 @@ func TestVaultBYOKBoundedMemory(t *testing.T) {
 		t.Fatalf("cache must stay bounded: %d entries", n)
 	}
 }
+
+func TestVaultBYOKNeverSendsATenantAzureKeyToOurOwnEndpoint(t *testing.T) {
+	// the platform override for azure-openai (our resource) must never become the endpoint of a tenant's key
+	s := &storeFake{rows: map[string]string{"org-1|azure-openai": `{"id":"cred-9","secret":"azk","base_url":null}`}}
+	srv := httptest.NewServer(s.handler())
+	t.Cleanup(srv.Close)
+	v := NewVaultBYOK(srv.URL, "sb_secret_service", 60*time.Second, func(p string) string { return "https://OUR-RESOURCE.openai.azure.com" })
+	c, _, st := v.Lookup(context.Background(), "org-1", "azure-openai")
+	if st != BYOKFound || c.APIKey != "azk" || c.BaseURL != "" {
+		t.Fatalf("a tenant Azure key without a stored endpoint must carry no endpoint (the call then fails, the key goes nowhere): %+v %v", c, st)
+	}
+}

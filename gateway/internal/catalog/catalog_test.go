@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -363,5 +364,27 @@ func TestSupabaseSourceDropsSwitchedOffProviders(t *testing.T) {
 	defer bad.Close()
 	if _, err := NewSupabaseSource(bad.URL, "k").FetchAll(context.Background()); err == nil {
 		t.Error("if the providers cannot be read the refresh must fail, never serve a switched-off provider by accident")
+	}
+}
+
+func TestAzureProvidersAsksForAdapterAzureAndReturnsTheIDs(t *testing.T) {
+	var gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.RawQuery
+		if r.URL.Path != "/rest/v1/providers" || r.Header.Get("apikey") != "sb_secret_x" {
+			w.WriteHeader(404)
+			return
+		}
+		w.Write([]byte(`[{"id":"azure-openai"},{"id":"azure-eastus2"}]`))
+	}))
+	defer srv.Close()
+	ids, err := NewSupabaseSource(srv.URL, "sb_secret_x").AzureProviders(context.Background())
+	if err != nil || len(ids) != 2 || ids[1] != "azure-eastus2" || !strings.Contains(gotQuery, "adapter=eq.azure") {
+		t.Fatalf("%v %v query=%q", ids, err, gotQuery)
+	}
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500) }))
+	defer bad.Close()
+	if _, err := NewSupabaseSource(bad.URL, "k").AzureProviders(context.Background()); err == nil {
+		t.Error("a failing provider list must be an error, so the caller keeps what it has")
 	}
 }

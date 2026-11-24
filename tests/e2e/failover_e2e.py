@@ -1,6 +1,6 @@
 """Failover + circuit breaker with the official SDKs. Needs, running:
    - a gateway (GATEWAY_URL) whose Azure OpenAI provider (tried FIRST for GPT since 2026-11-16) points at a DEAD mock
-     (always 500) and whose OpenAI provider points at a healthy mock: every GPT model must fail over from azure-openai to openai
+     (always 500) and whose OpenAI provider points at a healthy mock: every GPT model must fail over from azure-openai to azure-eastus2
    - DEAD_STATS (stats URL of the dead mock) to count how many requests reached it
    - ALLDOWN_URL: a gateway whose providers are all down (500);  RATELIMIT_URL: all providers answer 429
 """
@@ -28,36 +28,41 @@ def dead_requests():
 def trail(raw):
     return raw.headers["x-gateway-route-trail"]
 
-MSG = dict(model="gpt-5-mini", messages=[{"role": "user", "content": "hello"}])
+MSG = dict(model="a1-chat", messages=[{"role": "user", "content": "hello"}])
+
+# a model that exists on resource B only never touches the dead resource A
+d0 = dead_requests()
+raw = O.chat.completions.with_raw_response.create(model="a1-only-b", messages=[{"role": "user", "content": "hello"}])
+check(raw.headers["x-gateway-provider"] == "azure-eastus2" and trail(raw) == "azure-eastus2=ok" and dead_requests() == d0, "a model that only resource B serves is answered by B without touching the dead resource A")
 
 # the breaker starts closed: the first requests each hit the dead provider once, then fail over
 raw = O.chat.completions.with_raw_response.create(**MSG)
 r = raw.parse()
-check(r.choices[0].message.content.startswith("Mock reply to: hello") and raw.headers["x-gateway-provider"] == "openai"
-      and trail(raw) == "azure-openai=server_error,openai=ok" and raw.headers["x-gateway-route-attempts"] == "2",
-      f"OpenAI SDK chat: dead azure-openai -> served by openai, trail '{trail(raw)}', attempts 2")
+check(r.choices[0].message.content.startswith("Mock reply to: hello") and raw.headers["x-gateway-provider"] == "azure-eastus2"
+      and trail(raw) == "azure-openai=server_error,azure-eastus2=ok" and raw.headers["x-gateway-route-attempts"] == "2",
+      f"OpenAI SDK chat: dead azure-openai -> served by azure-eastus2, trail '{trail(raw)}', attempts 2")
 
 with O.chat.completions.with_streaming_response.create(**MSG, stream=True) as resp:
     text = "".join(c.choices[0].delta.content or "" for c in resp.parse() if c.choices)
     h = resp.headers
-check(text.startswith("Mock reply to: hello") and h["x-gateway-provider"] == "openai" and h["x-gateway-route-trail"] == "azure-openai=server_error,openai=ok",
-      "streaming fails over BEFORE the first token: the client just sees a normal stream from openai")
+check(text.startswith("Mock reply to: hello") and h["x-gateway-provider"] == "azure-eastus2" and h["x-gateway-route-trail"] == "azure-openai=server_error,azure-eastus2=ok",
+      "streaming fails over BEFORE the first token: the client just sees a normal stream from azure-eastus2")
 
-raw = A.messages.with_raw_response.create(model="gpt-5-mini", max_tokens=50, messages=[{"role": "user", "content": "hello"}])
-check(raw.parse().content[0].text.startswith("Mock reply") and trail(raw) == "azure-openai=server_error,openai=ok", "Anthropic SDK (translated) fails over the same way")
+raw = A.messages.with_raw_response.create(model="a1-chat", max_tokens=50, messages=[{"role": "user", "content": "hello"}])
+check(raw.parse().content[0].text.startswith("Mock reply") and trail(raw) == "azure-openai=server_error,azure-eastus2=ok", "Anthropic SDK (translated) fails over the same way")
 
-raw = O.responses.with_raw_response.create(model="gpt-5-mini", input="hello")
-check(raw.parse().output_text.startswith("Mock reply") and trail(raw) == "azure-openai=server_error,openai=ok", "Responses API (native) fails over from azure-openai to openai")
+raw = O.responses.with_raw_response.create(model="a1-chat", input="hello")
+check(raw.parse().output_text.startswith("Mock reply") and trail(raw) == "azure-openai=server_error,azure-eastus2=ok", "Responses API (native) fails over from azure-openai to azure-eastus2")
 
-raw = O.embeddings.with_raw_response.create(model="text-embedding-3-small", input="hello")
-check(len(raw.parse().data) == 1 and trail(raw) == "azure-openai=server_error,openai=ok", "embeddings fail over too")
+raw = O.embeddings.with_raw_response.create(model="a1-embed", input="hello")
+check(len(raw.parse().data) == 1 and trail(raw) == "azure-openai=server_error,azure-eastus2=ok", "embeddings fail over too")
 
 # The circuit is per ROUTE (provider + model): chat/stream/messages/responses above were 4 failures on azure-openai/gpt-5-mini
 # (embeddings is a different route). The 5th failure on that route opens its circuit.
 O.chat.completions.create(**MSG)
 n0 = dead_requests()
 raw = O.chat.completions.with_raw_response.create(**MSG)
-check(trail(raw) == "azure-openai=circuit_open,openai=ok" and raw.headers["x-gateway-route-attempts"] == "1" and dead_requests() == n0,
+check(trail(raw) == "azure-openai=circuit_open,azure-eastus2=ok" and raw.headers["x-gateway-route-attempts"] == "1" and dead_requests() == n0,
       f"circuit open: azure-openai is SKIPPED (trail '{trail(raw)}'); the dead provider received no request ({n0} -> {dead_requests()})")
 for _ in range(5):
     O.chat.completions.create(**MSG)
@@ -66,13 +71,13 @@ check(dead_requests() == n0, "5 more requests: still zero traffic to the dead pr
 # after the open period exactly ONE probe goes through, fails, and the circuit re-opens
 time.sleep(OPEN_SECONDS + 1)
 raw = O.chat.completions.with_raw_response.create(**MSG)
-check(dead_requests() == n0 + 1 and trail(raw) == "azure-openai=server_error,openai=ok", f"after {OPEN_SECONDS:.0f}s one probe reaches the dead provider ({dead_requests() - n0} request), fails, and the request still succeeds via openai")
+check(dead_requests() == n0 + 1 and trail(raw) == "azure-openai=server_error,azure-eastus2=ok", f"after {OPEN_SECONDS:.0f}s one probe reaches the dead provider ({dead_requests() - n0} request), fails, and the request still succeeds via azure-eastus2")
 raw = O.chat.completions.with_raw_response.create(**MSG)
 check(trail(raw).startswith("azure-openai=circuit_open") and dead_requests() == n0 + 1, "failed probe re-opens the circuit")
 
 # a caller error from the fallback is returned, not retried further
 try:
-    O.chat.completions.create(model="gpt-5-mini", messages=[{"role": "user", "content": "[[mock:400]]"}])
+    O.chat.completions.create(model="a1-chat", messages=[{"role": "user", "content": "[[mock:400]]"}])
     check(False, "caller error should surface")
 except openai.BadRequestError as e:
     check("rejected" in str(e), "a 400 caused by the prompt is returned to the caller (not retried, not hidden)")
@@ -82,10 +87,10 @@ OD, AD = mk(ALLDOWN)
 try:
     OD.chat.completions.create(**MSG); check(False, "all down should fail")
 except openai.APIStatusError as e:
-    check(e.status_code == 503 and e.code == "all_providers_failed" and e.response.headers.get("retry-after") and "azure-openai=server_error,openai=server_error" == e.response.headers["x-gateway-route-trail"],
+    check(e.status_code == 503 and e.code == "all_providers_failed" and e.response.headers.get("retry-after") and "azure-openai=server_error,azure-eastus2=server_error" == e.response.headers["x-gateway-route-trail"],
           "all providers down: 503 all_providers_failed + Retry-After + full trail (OpenAI SDK)")
 try:
-    AD.messages.create(model="gpt-5-mini", max_tokens=5, messages=[{"role": "user", "content": "x"}]); check(False, "all down should fail")
+    AD.messages.create(model="a1-chat", max_tokens=5, messages=[{"role": "user", "content": "x"}]); check(False, "all down should fail")
 except anthropic.APIStatusError as e:
     check(e.status_code == 503 and e.body["error"]["type"] == "overloaded_error", "all providers down: Anthropic-shaped overloaded_error (Anthropic SDK)")
 

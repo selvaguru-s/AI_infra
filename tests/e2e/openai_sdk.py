@@ -46,7 +46,7 @@ except openai.AuthenticationError:
 
 # 5. provider failures through the gateway (mockllm directives). gpt-5-mini has ONE route now (azure-openai), so there is nothing to fail over to:
 #    a provider 500 or a rejected provider key keeps the single-route mapping (502, never the caller's 401); caller-side errors (400) and 429 keep their own.
-#    With two Azure resources (module A1) a 500 fails over, fails again and ends as 503 all_providers_failed: A1 restores that check.
+#    With two Azure resources a 500 fails over, fails again and ends as 503 all_providers_failed: failover_e2e.py checks that (module A1, gateway :8084).
 for directive, exc, label, status in [("[[mock:400]]", openai.BadRequestError, "400 -> BadRequestError (message passed through)", 400),
                               ("[[mock:429]]", openai.RateLimitError, "429 on every route -> RateLimitError", 429),
                               ("[[mock:500]]", openai.APIStatusError, "500 on the only route -> 502 provider error", 502),

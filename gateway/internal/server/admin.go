@@ -37,7 +37,7 @@ type AdminConfig struct {
 
 var (
 	uuidRE      = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	azureHostRE = regexp.MustCompile(`^[a-z0-9-]+\.(openai|cognitiveservices)\.azure\.com$`)
+	azureHostRE = regexp.MustCompile(`^[a-z0-9-]+\.(openai|cognitiveservices|services\.ai)\.azure\.com$`)
 )
 
 const adminAttemptsPerMinute = 10
@@ -89,12 +89,12 @@ func validBaseURL(provider, raw string) (string, error) {
 		return "", nil
 	}
 	if raw == "" {
-		return "", errors.New("azure-openai needs base_url like https://<resource>.openai.azure.com")
+		return "", errors.New("azure-openai needs base_url like https://<resource>.openai.azure.com or https://<resource>.services.ai.azure.com")
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") ||
 		(u.Port() != "" && u.Port() != "443") || !azureHostRE.MatchString(strings.ToLower(u.Hostname())) {
-		return "", errors.New("base_url must be https://<resource>.openai.azure.com (or .cognitiveservices.azure.com)")
+		return "", errors.New("base_url must be https://<resource>.openai.azure.com (or .cognitiveservices.azure.com or .services.ai.azure.com)")
 	}
 	return "https://" + strings.ToLower(u.Hostname()), nil
 }

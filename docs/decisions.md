@@ -606,3 +606,15 @@
 - `/v1/messages` and `/v1/messages/count_tokens` stay as caller-side Anthropic endpoints: every request is translated to chat completions, count_tokens is always an estimate (header x-gateway-token-count: estimated). The Anthropic SDK is still tested as the caller against Azure models.
 - The provider prompt-caching assist (3.5b) is gone with the adapter (Azure caches prompts automatically). The project setting stays in the database and dashboard until Z6 removes it.
 - `make e2e` needs ClickHouse running (`make ch-up`): without it feedback_e2e fails with 503 by design.
+
+## 2026-11-24: A1, several Azure resources as providers
+- Deviation from the plan's wording: the marker is a NEW column `providers.adapter` ('azure' or null), not a new value of `providers.kind`. `kind` already means "the gateway has code for this provider" (built-in / other) and the operator app and dashboard types depend on it; an adapter row is always `built-in` (a check enforces it). Migration 20261124000001.
+- Each Azure resource or region is its own provider row (azure-openai stays the primary; azure-swedencentral, azure-eastus2 ...). The gateway registers one Azure adapter per row with adapter = 'azure', at start and on every catalog refresh, so a resource an operator adds needs no restart. A registered adapter is never removed (switching a provider off drops its routes instead).
+- An operator can create a resource with `platform_save_provider` (`adapter: "azure"`, on creation only; it can't be changed later).
+- Platform keys are per provider id: `AZURE_<ID>_API_KEY` and `AZURE_<ID>_BASE_URL` (id upper-cased, "-" as "_").
+- BYOK goes by adapter: a customer stores ONE Azure credential (provider azure-openai) and it serves every azure-adapter route. Our own keys stay per resource, and the opt-in fallback after a failing tenant key uses OUR key of that very resource.
+- A tenant's Azure key is only ever sent to the endpoint the tenant stored. If the stored endpoint is empty the gateway does not fall back to our own AZURE_OPENAI_BASE_URL (the call fails instead of leaking the key to our resource). Tested in Go.
+- Tenant endpoints may also be Azure AI Foundry hosts `https://<resource>.services.ai.azure.com` (SQL rule in create_provider_credential and the same regex in server/admin.go; look-alike suffixes, the bare domain, http and ports are refused).
+- e2e: the second resource and the models a1-chat, a1-embed (a route on each resource) and a1-only-b (resource B only) are TEMPORARY catalog rows made by tests/e2e/a1_fixture.py (never in the seed or a migration: seed-catalog.sh deletes routes it does not list) and removed again with their catalog_changes rows.
+- byok_e2e stays parked, now under Z5b: a customer's Azure key can only be stored with a real Azure host, so the mock cannot receive BYOK traffic. BYOK by adapter is covered by Go tests (Resolver, VaultBYOK endpoint guard) and by the SQL test for the endpoint rule.
+

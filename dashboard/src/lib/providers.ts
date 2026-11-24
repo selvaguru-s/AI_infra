@@ -2,7 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 
 export type Provider = {
-  id: string; display_name: string; badge: string; website: string | null; kind: "built-in" | "other"; enabled: boolean; sort: number; notes: string | null;
+  id: string; display_name: string; badge: string; website: string | null; kind: "built-in" | "other"; adapter?: "azure" | null; enabled: boolean; sort: number; notes: string | null;
 };
 
 /**

@@ -16,7 +16,7 @@ pkill -x gateway-bin 2>/dev/null || true; pkill -x mockllm-bin 2>/dev/null || tr
 rm -f /tmp/otlp-e2e.jsonl
 pkill -f otlp_collector.py 2>/dev/null || true
 $VENV/bin/python $E2E_DIR/otlp_collector.py 4318 /tmp/otlp-e2e.jsonl >/tmp/otlp-collector.log 2>&1 &
-trap 'pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null' EXIT
+trap 'pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null; $VENV/bin/python $E2E_DIR/a1_fixture.py delete >/dev/null 2>&1' EXIT
 MOCK_ADDR=:9001 /tmp/mockllm-bin >/tmp/mockllm.log 2>&1 &
 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 \
   DEEPSEEK_API_KEY=mock DEEPSEEK_BASE_URL=http://127.0.0.1:9001 \
@@ -41,30 +41,39 @@ wait_up 8081 8082
 GATEWAY_URL=http://localhost:8081 AZURE_MODE=v1 $VENV/bin/python $E2E_DIR/azure_e2e.py
 GATEWAY_URL=http://localhost:8082 AZURE_MODE=classic $VENV/bin/python $E2E_DIR/azure_e2e.py
 
-# Failover / circuit breaker: azure-openai (tried first for GPT) points at a DEAD mock (always 500), openai at the healthy one.
+# Failover / circuit breaker across two Azure resources (module A1). The catalog fixture adds a second resource (azure-eastus2) and models with a route on each
+# (deleted again below and on exit). Resource A (azure-openai) points at a DEAD mock (always 500), resource B (azure-eastus2) at the healthy one.
+$VENV/bin/python $E2E_DIR/a1_fixture.py create
 MOCK_ADDR=:9002 MOCK_FAIL=500 /tmp/mockllm-bin >/tmp/mockllm-dead.log 2>&1 &
 MOCK_ADDR=:9003 MOCK_FAIL=429 /tmp/mockllm-bin >/tmp/mockllm-429.log 2>&1 &
-GATEWAY_ADDR=:8083 BREAKER_OPEN_SECONDS=3 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 \
+GATEWAY_ADDR=:8083 BREAKER_OPEN_SECONDS=3 AZURE_EASTUS2_API_KEY=mock AZURE_EASTUS2_BASE_URL=http://127.0.0.1:9001 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9002 /tmp/gateway-bin >/tmp/gateway-failover.log 2>&1 &
-GATEWAY_ADDR=:8084 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9002 \
+GATEWAY_ADDR=:8084 AZURE_EASTUS2_API_KEY=mock AZURE_EASTUS2_BASE_URL=http://127.0.0.1:9002 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9002 /tmp/gateway-bin >/tmp/gateway-alldown.log 2>&1 &
-GATEWAY_ADDR=:8085 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9003 \
+GATEWAY_ADDR=:8085 AZURE_EASTUS2_API_KEY=mock AZURE_EASTUS2_BASE_URL=http://127.0.0.1:9003 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9003 /tmp/gateway-bin >/tmp/gateway-429.log 2>&1 &
 sleep 2
 wait_up 8083 8084 8085
 GATEWAY_URL=http://localhost:8083 DEAD_STATS=http://127.0.0.1:9002 ALLDOWN_URL=http://localhost:8084 RATELIMIT_URL=http://localhost:8085 BREAKER_OPEN_SECONDS=3 \
-parked failover_e2e.py A1
+  $VENV/bin/python $E2E_DIR/failover_e2e.py
 
-# Azure as the main provider: a gateway whose Azure endpoint is the DEAD mock (OpenAI healthy) proves the fallback.
-GATEWAY_ADDR=:8088 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 \
+# Azure as the main provider: a gateway whose first Azure resource is the DEAD mock (the second one healthy) proves the fallback.
+GATEWAY_ADDR=:8088 AZURE_EASTUS2_API_KEY=mock AZURE_EASTUS2_BASE_URL=http://127.0.0.1:9001 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9002 /tmp/gateway-bin >/tmp/gateway-azure-down.log 2>&1 &
 sleep 2
 wait_up 8088
 GATEWAY_URL=http://localhost:8080 AZURE_DOWN_URL=http://localhost:8088 $VENV/bin/python $E2E_DIR/azure_catalog_e2e.py
 
 
-# Provider pin (catalog admin, session D): "provider/model" or X-Gateway-Provider picks which provider serves a model; failover stays inside it.
-parked provider_pin_e2e.py A1
+# Provider pin (catalog admin, session D): "provider/model" or X-Gateway-Provider picks which Azure resource serves a model; failover stays inside it.
+# :8098 both resources healthy; :8096 resource A dead (the failover mock :9002), resource B healthy. Uses the a1 catalog fixture created above.
+GATEWAY_ADDR=:8098 AZURE_EASTUS2_API_KEY=mock AZURE_EASTUS2_BASE_URL=http://127.0.0.1:9001 \
+  AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-pin.log 2>&1 &
+GATEWAY_ADDR=:8096 AZURE_EASTUS2_API_KEY=mock AZURE_EASTUS2_BASE_URL=http://127.0.0.1:9001 \
+  AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9002 /tmp/gateway-bin >/tmp/gateway-pin-failover.log 2>&1 &
+sleep 2
+wait_up 8098 8096
+GATEWAY_URL=http://localhost:8098 PIN_FAILOVER_URL=http://localhost:8096 $VENV/bin/python $E2E_DIR/provider_pin_e2e.py
 
 # Platform-admin catalog check against the providers' model lists: its own mock (:9094, controlled lists) and two gateways:
 # :8099 with platform keys for OpenAI and Anthropic; :8100 where the Anthropic key is rejected.
@@ -78,17 +87,19 @@ wait_up 8099 8100
 parked catalog_check_e2e.py Z4
 
 # Catalog admin (session B): what a platform admin does through the admin functions reaches a real gateway (1 s catalog refresh).
-GATEWAY_ADDR=:8101 CATALOG_REFRESH_SECONDS=1 OPENAI_API_KEY=mock OPENAI_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-catalogadmin.log 2>&1 &
+# The test adds the Azure resource azure-e2eadmin at run time (a provider row with adapter azure): this gateway has its key and endpoint in the environment, but the row
+# does not exist when it starts, so serving from it proves a new resource is registered without a restart.
+GATEWAY_ADDR=:8101 CATALOG_REFRESH_SECONDS=1 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 AZURE_E2EADMIN_API_KEY=mock AZURE_E2EADMIN_BASE_URL=http://127.0.0.1:9001 /tmp/gateway-bin >/tmp/gateway-catalogadmin.log 2>&1 &
 sleep 2
 wait_up 8101
-parked catalog_admin_e2e.py A1
+GATEWAY_URL=http://localhost:8101 $VENV/bin/python $E2E_DIR/catalog_admin_e2e.py
 
 # BYOK + access modes against the REAL Supabase (Auth, Vault, RLS) with 1s key/credential cache TTLs.
 SEMANTIC_CACHE_TIMEOUT_MS=3000 CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=e2e-dummy-secret DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 PROMPT_LABEL_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway-byok.log 2>&1 &
 sleep 2
 wait_up 8086
-parked byok_e2e.py A1/Z5b
+parked byok_e2e.py Z5b
 
 # Key limits (1.15) against real Supabase + real Redis. A second gateway trusts loopback as a proxy (X-Forwarded-For).
 GATEWAY_ADDR=:8087 TRUSTED_PROXY_CIDRS=127.0.0.0/8,::1/128 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 OPENAI_API_KEY=PLATFORM-openai-key-1111 OPENAI_BASE_URL=http://127.0.0.1:9001 \
@@ -181,5 +192,6 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/alerts_e2e.py
 # Tracing (2.6): spans in ClickHouse + OTLP export validated by a strict collector (skipped without ClickHouse).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/trace_e2e.py
 
-# Status page (2.7): failing a fake provider turns it red within a minute (gateway :8083 has a dead Azure OpenAI mock, OpenAI healthy; skipped without ClickHouse).
+# Status page (2.7): failing a fake provider turns it red within a minute (gateway :8083: azure-openai is a dead mock, azure-eastus2 healthy; skipped without ClickHouse).
 GATEWAY_URL=http://localhost:8086 FAILING_URL=http://localhost:8083 $VENV/bin/python $E2E_DIR/status_e2e.py
+$VENV/bin/python $E2E_DIR/a1_fixture.py delete   # the two-resource catalog rows are not needed any more (also removed on exit)

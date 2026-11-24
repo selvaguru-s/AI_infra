@@ -1,7 +1,7 @@
 """Module 2.7 end to end: failing a fake provider turns it RED on the public status within a minute, the circuit breaker is
 visible, the public JSON is clean, the outage alert fires once through a real webhook and everything recovers.
 Real gateways, Redis, log worker, ClickHouse, status worker, alert worker, Supabase. Skipped without ClickHouse.
-Env: GATEWAY_URL (healthy gateway, public status read here), FAILING_URL (gateway whose OpenAI provider is a dead mock), GATEWAY_KEY."""
+Env: GATEWAY_URL (healthy gateway, public status read here), FAILING_URL (gateway whose azure-openai resource is a dead mock and azure-eastus2 a healthy one), GATEWAY_KEY."""
 import os, sys, time, json, re, subprocess, threading, urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import openai
@@ -35,8 +35,8 @@ env = {**os.environ, "REDIS_URL": "redis://localhost:6379", "CLICKHOUSE_URL": CH
 logw = subprocess.Popen(["/tmp/logworker-bin"], env={**env, "WORKER_ID": "status-e2e"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 statusw = subprocess.Popen(["/tmp/statusworker-bin"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-# gateway :8083 has a DEAD Azure OpenAI (tried first for GPT since 2026-11-16) and a healthy OpenAI fallback
-DEAD, FALLBACK = "azure-openai", "openai"
+# gateway :8083 has a DEAD Azure resource A (azure-openai) and a healthy resource B (azure-eastus2); the model a1-chat has a route on each (a1_fixture.py)
+DEAD, FALLBACK = "azure-openai", "azure-eastus2"
 
 # ---- a local webhook receiver + an outage rule scoped to the dead provider, in the real owner's org ----
 received = []
@@ -66,6 +66,7 @@ def alertworker():
 F = openai.OpenAI(base_url=FAILING + "/v1", api_key=KEY, max_retries=0)
 H_ = openai.OpenAI(base_url=HEALTHY + "/v1", api_key=KEY, max_retries=0)
 M = dict(model="gpt-5-mini", messages=[{"role": "user", "content": "[[mock:words=3]] status"}])
+MF = {**M, "model": "a1-chat"}   # the failing gateway: resource A dead, resource B answers
 
 try:
     # ---------- 1. healthy baseline ----------
@@ -89,7 +90,7 @@ try:
     n = 0
     while time.time() - t0 < 90:
         try:
-            F.chat.completions.create(**M)      # the first route is dead: fails over to the fallback, the caller still gets 200
+            F.chat.completions.create(**MF)     # the first route is dead: fails over to the fallback, the caller still gets 200
         except Exception:
             pass
         n += 1
@@ -107,7 +108,7 @@ try:
     def traffic():
         while not keep.is_set():
             try:
-                F.chat.completions.create(**M)
+                F.chat.completions.create(**MF)
             except Exception:
                 pass
             time.sleep(0.3)
@@ -117,11 +118,9 @@ try:
     _, s = status()
     p, az = prov(s, DEAD), prov(s, FALLBACK)
     check(p["status"] == "outage" and p["failures"] >= 1 and p["reason"], f"{DEAD}: outage, {p['failures']} of {p['attempts']} attempts failed ({p['reason']})")
-    # PARKED (Azure-only plan, Z0): these two need a healthy fallback provider (OpenAI is off). Module A1 adds a second Azure resource; set LEGACY_OPENAI_FAILOVER=1 to run them as they were.
-    if os.environ.get("LEGACY_OPENAI_FAILOVER") == "1":
-        check(az is not None and az["status"] == "operational", f"{FALLBACK} (the fallback that answered) is still operational")
-        gpt = next((m for m in s["models"] if m["name"] == "gpt-5-mini"), None)
-        check(gpt is not None and gpt["status"] == "operational", "gpt-5-mini is operational for users: failover absorbed the outage")
+    check(az is not None and az["status"] == "operational", f"{FALLBACK} (the fallback that answered) is still operational")
+    gpt = next((m for m in s["models"] if m["name"] == "a1-chat"), None)
+    check(gpt is not None and gpt["status"] == "operational", "a1-chat is operational for users: failover to the second resource absorbed the outage")
     check(s["overall"] == "degraded", f"overall is 'degraded' (a provider is down but users are still served): {s['overall']}")
 
     # ---------- 3. the public JSON carries no tenant data ----------

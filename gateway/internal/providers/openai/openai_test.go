@@ -155,3 +155,13 @@ func TestUnreadableSuccessBodyIsServerError(t *testing.T) {
 		t.Fatalf("a 200 without usage cannot be billed; want KindServer, got %v", err)
 	}
 }
+
+func TestNewAzureNamedUsesItsOwnProviderIDAndTheSameWireFormat(t *testing.T) {
+	a, b := NewAzure("2024-10-21"), NewAzureNamed("azure-eastus2", "2024-10-21")
+	if a.Name() != "azure-openai" || b.Name() != "azure-eastus2" {
+		t.Fatalf("names: %s %s", a.Name(), b.Name())
+	}
+	if a.urlFor("https://x", "gpt-5", "chat/completions") != b.urlFor("https://x", "gpt-5", "chat/completions") || b.authHeader != "api-key" {
+		t.Error("a named Azure resource must speak exactly the Azure wire format")
+	}
+}

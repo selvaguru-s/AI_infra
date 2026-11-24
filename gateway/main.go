@@ -57,7 +57,9 @@ func main() {
 	// Credentials: platform keys come from the environment; tenants' own (BYOK) keys from Supabase Vault.
 	// A provider's endpoint override (<PROVIDER>_BASE_URL, e.g. a mock server) applies to both.
 	platformCreds := providers.NewEnvCredentials()
+	azureSet := providers.NewAzureSet() // provider ids served by the Azure adapter; filled from the catalog below
 	creds := &providers.Resolver{
+		Azure:    azureSet,
 		Platform: platformCreds,
 		BYOK: providers.NewVaultBYOK(cfg.SupabaseURL, cfg.SupabaseSecretKey, cfg.CredCacheTTL, func(provider string) string {
 			if c, ok := platformCreds.EndpointOverride(provider); ok {
@@ -119,7 +121,8 @@ func main() {
 
 	// Model catalog: loaded once at startup, refreshed in the background. A failed first load is not
 	// fatal (the gateway still serves auth/health); routes will 503 until the catalog arrives.
-	models := catalog.NewManager(rdb, catalog.NewSupabaseSource(cfg.SupabaseURL, cfg.SupabaseSecretKey), cfg.CatalogRefresh)
+	catalogSource := catalog.NewSupabaseSource(cfg.SupabaseURL, cfg.SupabaseSecretKey)
+	models := catalog.NewManager(rdb, catalogSource, cfg.CatalogRefresh)
 	if err := models.Load(context.Background()); err != nil {
 		logger.Error("model catalog not loaded; will keep retrying", "err", err)
 	} else {
@@ -130,6 +133,36 @@ func main() {
 	go models.Run(bg)
 
 	registry := providers.NewRegistry(openaiprov.New(), openaiprov.NewDeepSeek(), openaiprov.NewAzure(os.Getenv("AZURE_OPENAI_API_VERSION")))
+	// Every provider row with adapter = 'azure' (azure-openai, azure-swedencentral, ...) gets its own Azure adapter, so failover,
+	// breakers and status see each resource separately. New rows are picked up every refresh, without a restart.
+	// Platform keys per resource: AZURE_<ID>_API_KEY and AZURE_<ID>_BASE_URL (id upper-cased, "-" as "_").
+	azureAPIVersion := os.Getenv("AZURE_OPENAI_API_VERSION")
+	syncAzure := func(ctx context.Context) {
+		ids, err := catalogSource.AzureProviders(ctx)
+		if err != nil {
+			logger.Warn("azure provider list not refreshed", "err", err)
+			return
+		}
+		added := providers.SyncAzure(registry, azureSet, ids, func(name string) providers.Provider { return openaiprov.NewAzureNamed(name, azureAPIVersion) })
+		if len(added) > 0 {
+			logger.Info("azure providers registered", "providers", added)
+		}
+	}
+	syncAzure(context.Background())
+	go func() {
+		t := time.NewTicker(cfg.CatalogRefresh)
+		defer t.Stop()
+		for {
+			select {
+			case <-bg.Done():
+				return
+			case <-t.C:
+				c, cancel := context.WithTimeout(bg, 20*time.Second)
+				syncAzure(c)
+				cancel()
+			}
+		}
+	}()
 	// platform-paid embeddings for the intelligence features (3.1b); used by the semantic cache, classifier and router
 	embedder := &embed.Embedder{Models: models, Providers: registry, Creds: creds, RDB: rdb, Log: logger}
 

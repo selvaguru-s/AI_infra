@@ -59,7 +59,7 @@ test.describe.serial("models catalog", () => {
     await expect(page.getByRole("link", { name: /GPT-5 mini/ })).toBeVisible();
   });
 
-  // PARKED (Azure-only plan, Z0): checks the provider failover order, which needs a model with two providers (OpenAI direct is off). Module A1 adds a second Azure resource; rewrite it then.
+  // PARKED (Azure-only plan, Z0): checks the provider failover order, which needs a model with two providers (OpenAI direct is off). A1 added the second Azure resource (see tests/e2e/a1_fixture.py); the Playwright version waits for the models page rewrite in module C4.
   test.fixme("the detail page: stats, providers with failover order, code examples, related models", async ({ page }) => {
     await page.goto("/models");
     await page.getByRole("link", { name: "GPT-5", exact: true }).first().click();
@@ -111,7 +111,7 @@ test.describe.serial("models catalog", () => {
     await expect(page.getByRole("link", { name: "GPT-5", exact: true })).toHaveCount(0);
   });
 
-  // PARKED (Azure-only plan, Z0): needs offers from OpenAI, Anthropic and Bedrock (all switched off). Rewrite for several Azure resources in module A1/C4.
+  // PARKED (Azure-only plan, Z0): needs offers from OpenAI, Anthropic and Bedrock (all switched off). Rewrite for several Azure resources in module C4.
   test.fixme("by provider offer: one row per provider with its own price, filters, sorting, paging, copy", async ({ page, context }) => {
     test.setTimeout(120_000);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);

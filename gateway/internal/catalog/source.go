@@ -75,9 +75,28 @@ func (s *SupabaseSource) FetchAll(ctx context.Context) ([]Model, error) {
 
 // disabledProviders lists the providers an admin switched off (providers table, catalog admin). Their routes are not served.
 func (s *SupabaseSource) disabledProviders(ctx context.Context) (map[string]bool, error) {
+	ids, err := s.providerIDs(ctx, "enabled", "eq.false")
+	if err != nil {
+		return nil, err
+	}
+	off := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		off[id] = true
+	}
+	return off, nil
+}
+
+// AzureProviders lists the ids of providers served by the Azure adapter (providers.adapter = 'azure'), enabled or not:
+// a switched-off resource stays registered (its routes are dropped by DropDisabledProviders) so switching it on needs no restart.
+func (s *SupabaseSource) AzureProviders(ctx context.Context) ([]string, error) {
+	return s.providerIDs(ctx, "adapter", "eq.azure")
+}
+
+// providerIDs returns the ids of providers whose column `col` matches the PostgREST filter.
+func (s *SupabaseSource) providerIDs(ctx context.Context, col, filter string) ([]string, error) {
 	q := url.Values{}
 	q.Set("select", "id")
-	q.Set("enabled", "eq.false")
+	q.Set(col, filter)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL+"/rest/v1/providers?"+q.Encode(), nil)
 	if err != nil {
 		return nil, err
@@ -99,11 +118,11 @@ func (s *SupabaseSource) disabledProviders(ctx context.Context) (map[string]bool
 	if err := json.Unmarshal(body, &rows); err != nil {
 		return nil, fmt.Errorf("decode providers: %w", err)
 	}
-	off := make(map[string]bool, len(rows))
-	for _, r := range rows {
-		off[r.ID] = true
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
 	}
-	return off, nil
+	return ids, nil
 }
 
 // DropDisabledProviders removes the routes of switched-off providers from every model (a model with no route left simply cannot be served).

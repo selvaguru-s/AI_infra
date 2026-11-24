@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/selva/ai-gateway/gateway/internal/catalog"
@@ -39,7 +40,7 @@ type ChatCall struct {
 	Route           catalog.Route
 	Cred            Credential
 	RequestID       string
-	MaxOutputTokens int  // the model's output limit from the catalog (0 = unknown); used when a provider requires max_tokens
+	MaxOutputTokens int // the model's output limit from the catalog (0 = unknown); used when a provider requires max_tokens
 }
 
 type EmbeddingsCall struct {
@@ -181,7 +182,12 @@ func (e *Error) Retryable() bool {
 	return false
 }
 
-type Registry struct{ byName map[string]Provider }
+// Registry maps provider ids to adapters. It can grow while the gateway runs (an operator adds an
+// Azure resource): Register is safe to call concurrently with Get.
+type Registry struct {
+	mu     sync.RWMutex
+	byName map[string]Provider
+}
 
 func NewRegistry(ps ...Provider) *Registry {
 	r := &Registry{byName: map[string]Provider{}}
@@ -195,7 +201,20 @@ func (r *Registry) Get(name string) Provider {
 	if r == nil {
 		return nil
 	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	return r.byName[name]
+}
+
+// Register adds an adapter under its name unless that name is already taken; it reports whether it was added.
+func (r *Registry) Register(p Provider) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, taken := r.byName[p.Name()]; taken {
+		return false
+	}
+	r.byName[p.Name()] = p
+	return true
 }
 
 // Cost returns USD for one call from the provider-reported usage (token counts differ between

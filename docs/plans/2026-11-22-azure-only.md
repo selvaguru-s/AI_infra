@@ -90,7 +90,7 @@ Today there is one `azure-openai` credential. For failover across regions and re
 - Allow provider rows of kind `azure`, e.g. `azure-openai` (kept as primary), `azure-swedencentral`, `azure-eastus2`.
 - In `main.go`, register `NewAzure` under every enabled azure-kind provider id.
 - Env names follow the existing `providers/env.go` rule: `AZURE_SWEDENCENTRAL_API_KEY` and `_BASE_URL`.
-- Migration: add `kind` to `providers` (`20261114000041_catalog_admin.sql` defines the table).
+- Migration: add the marker to `providers` (`20261114000041_catalog_admin.sql` defines the table). **Built as a new column `adapter` (see decisions.md 2026-11-24): `kind` already exists with another meaning.**
 - Routes for the same model can then be priority 1 = resource A, priority 2 = resource B. Failover, the breaker and the 3-attempt limit in `server/failover.go` work unchanged.
 - Allow Foundry endpoints `https://*.services.ai.azure.com` next to `*.openai.azure.com` and `*.cognitiveservices.azure.com`. The check is in three places: `server/admin.go:41,83-99`, and the SQL regex in a new migration (replacing the `000004:165` and `000038:42` versions).
 - BYOK: `provider_credentials` is unique per (org, provider id), and `Resolver.Resolve` (`providers/credentials.go:47-100`) looks a credential up by the route's provider id. Change the lookup to go **by kind**: a customer stores one Azure credential, and it serves any azure-kind route.

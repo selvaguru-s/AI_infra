@@ -113,6 +113,11 @@ func (v *VaultBYOK) fetch(orgID, provider string) (*byokEntry, error) {
 	e := &byokEntry{status: BYOKNone, fetched: v.now()}
 	if len(rows) > 0 && rows[0].Secret != "" {
 		c := Credential{APIKey: rows[0].Secret, BaseURL: v.endpointFor(provider)}
+		if provider == AzureProviderID {
+			// a tenant's Azure key goes ONLY to the endpoint the tenant stored, never to our own resource URL (the
+			// platform's AZURE_*_BASE_URL): with no stored endpoint the call fails here instead of leaking the key to us
+			c.BaseURL = ""
+		}
 		if rows[0].BaseURL != nil && *rows[0].BaseURL != "" { // a tenant's own Azure endpoint
 			c.BaseURL = strings.TrimRight(*rows[0].BaseURL, "/")
 		}

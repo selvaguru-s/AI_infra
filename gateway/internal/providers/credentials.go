@@ -52,6 +52,7 @@ type BYOKSource interface {
 type Resolver struct {
 	Platform Credentials // platform keys (environment)
 	BYOK     BYOKSource  // may be nil: BYOK modes then find nothing
+	Azure    *AzureSet   // may be nil: which provider ids share a tenant's single Azure key
 }
 
 func (r *Resolver) platform(ctx context.Context, t Tenant, provider string) []CredChoice {
@@ -73,7 +74,8 @@ func (r *Resolver) Resolve(ctx context.Context, t Tenant, provider string) []Cre
 		var cred Credential
 		var id string
 		if r.BYOK != nil {
-			cred, id, st = r.BYOK.Lookup(ctx, t.OrgID, provider)
+			// a tenant's one Azure key serves every Azure resource; platform keys below stay per provider id
+			cred, id, st = r.BYOK.Lookup(ctx, t.OrgID, r.Azure.BYOKProvider(provider))
 		}
 		switch st {
 		case BYOKFound:

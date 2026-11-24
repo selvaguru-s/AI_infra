@@ -122,7 +122,7 @@ test.describe.serial("platform admin: providers and offers", () => {
     await expect(table.getByRole("switch", { name: "E2E Provider is on" })).toBeVisible();
   });
 
-  // PARKED (Azure-only plan, Z0): orders offers between OpenAI and Bedrock, which are switched off. Rewrite with two Azure resources in module A1.
+  // PARKED (Azure-only plan, Z0): orders offers between OpenAI and Bedrock, which are switched off. A1 added the second Azure resource; the Playwright version is rewritten with the operator app in module Z6.
   test.fixme("offers: add two for one model, order them, mark a price checked, switch one off; the public page follows", async ({ page }) => {
     test.setTimeout(240_000);
     await signIn(page);

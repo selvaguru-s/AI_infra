@@ -2,7 +2,7 @@
 // (migration 41) re-check everything, this file only gives people a clear message before a round trip.
 
 export type Provider = {
-  id: string; display_name: string; badge: string; website: string | null; kind: "built-in" | "other"; enabled: boolean; sort: number; notes: string | null; updated_at?: string;
+  id: string; display_name: string; badge: string; website: string | null; kind: "built-in" | "other"; adapter?: "azure" | null; enabled: boolean; sort: number; notes: string | null; updated_at?: string;
 };
 /** One provider offer: a model served by one provider under that provider's own model id. `priority` 1 is tried first. */
 export type AdminRoute = {

@@ -242,7 +242,8 @@ func TestAdminRequestValidation(t *testing.T) {
 func TestAdminSSRFGuardOnAzureEndpoints(t *testing.T) {
 	for _, u := range []string{"http://res.openai.azure.com", "https://169.254.169.254", "https://127.0.0.1", "https://localhost", "https://evil.example.com",
 		"https://res.openai.azure.com.evil.com", "https://user:pw@res.openai.azure.com", "https://res.openai.azure.com:8443", "https://res.openai.azure.com/path",
-		"https://res.openai.azure.com?x=1", "https://[::1]", "https://10.0.0.5", "ftp://res.openai.azure.com", "https://openai.azure.com.attacker.io", ""} {
+		"https://res.openai.azure.com?x=1", "https://[::1]", "https://10.0.0.5", "ftp://res.openai.azure.com", "https://openai.azure.com.attacker.io", "https://x.services.ai.azure.com.evil.com", "https://services.ai.azure.com", "https://ai.azure.com",
+		"https://x.evil.azure.com", "http://x.services.ai.azure.com", "https://x.services.ai.azure.com:8443", ""} {
 		e := newAdminEnv(t)
 		body := `{"org_id":"` + adminOrg + `","provider":"azure-openai","api_key":"azurekey1234567","base_url":"` + u + `"}`
 		if rec := e.post(body, userJWT); rec.Code != 400 || len(e.val.calls) != 0 {
@@ -250,7 +251,8 @@ func TestAdminSSRFGuardOnAzureEndpoints(t *testing.T) {
 		}
 	}
 	for in, want := range map[string]string{"https://my-res.openai.azure.com": "https://my-res.openai.azure.com", "https://My-Res.OpenAI.Azure.com/": "https://my-res.openai.azure.com",
-		"https://x1.cognitiveservices.azure.com:443": "https://x1.cognitiveservices.azure.com"} {
+		"https://x1.cognitiveservices.azure.com:443": "https://x1.cognitiveservices.azure.com", "https://my-hub.services.ai.azure.com": "https://my-hub.services.ai.azure.com",
+		"https://My-Hub.Services.AI.Azure.com/": "https://my-hub.services.ai.azure.com"} {
 		e := newAdminEnv(t)
 		body := `{"org_id":"` + adminOrg + `","provider":"azure-openai","api_key":"azurekey1234567","base_url":"` + in + `"}`
 		rec := e.post(body, userJWT)
