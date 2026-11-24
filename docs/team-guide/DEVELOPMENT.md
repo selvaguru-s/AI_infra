@@ -4,7 +4,7 @@ Read `docs/team-guide/SETUP.md` first (installation). This guide explains how th
 
 ## 1. What this product is
 
-A multi-tenant AI gateway: customers get one API key that reaches many models (OpenAI, Anthropic, Google, DeepSeek, Azure OpenAI, Amazon Bedrock) through an OpenAI- and Anthropic-compatible endpoint. Around it: budgets and limits, caching, logs and analytics, evals, an advisor and auto-router that picks cheaper models, billing with prepaid credit, and a dashboard. The full product spec is `product_plan.md`; the build plan is `ROADMAP.md`; the live checklist is `PROGRESS.md`; every decision with its reason is in `docs/decisions.md`.
+A multi-tenant AI gateway: customers get one API key that reaches many models (the models on Azure AI Foundry; Azure is the only provider) through an OpenAI- and Anthropic-compatible endpoint (an Anthropic-format caller is translated, nothing is sent to Anthropic). Around it: budgets and limits, caching, logs and analytics, evals, an advisor and auto-router that picks cheaper models, billing with prepaid credit, and a dashboard. The full product spec is `product_plan.md`; the build plan is `ROADMAP.md`; the live checklist is `PROGRESS.md`; every decision with its reason is in `docs/decisions.md`.
 
 ## 2. Repository map
 
@@ -14,14 +14,14 @@ gateway/                 Go module (github.com/selva/ai-gateway/gateway)
   cmd/                   workers + mock: logworker, billingworker, alertworker, statusworker, evalworker,
                          monitorworker, scoreworker, suggestionworker, mockllm
   internal/server/       HTTP handlers: chat.go (model lookup, selection), failover.go, provider_pin.go, admin.go, ...
-  internal/providers/    one adapter per provider (openai, anthropic, google, deepseek, azure, bedrock) + shared contract tests
+  internal/providers/    the Azure adapter (internal/providers/openai is the Azure wire format; one instance per Azure resource) + shared contract tests
   internal/catalog/      the model catalog snapshot (reloaded every 60 s from Supabase)
   internal/{selection,router,cascade,advisor,routing,...}  model selection, auto-router, cascade, suggestions
   internal/{keystore,budget,ratelimit,cache,semcache,billing,reqlog,...}  keys, limits, budgets, caches, billing, request log
 dashboard/               customer Next.js 15 app (shadcn/ui, black and white): src/app, src/components, src/lib, e2e/ (Playwright)
 admin/                   operator Next.js app (separate, port 3100): catalog admin + platform pricing. Own README
 supabase/migrations/     41 SQL migrations (applied with make db-migrate) ; supabase/tests/ = SQL tests (+ generic RLS suite)
-tests/e2e/               Python scripts that drive the REAL stack with the official OpenAI/Anthropic SDKs against the mock provider
+tests/e2e/               Python scripts that drive the REAL stack with the official OpenAI/Anthropic SDKs against the mock Azure
 infra/                   clickhouse schema (binary + data git-ignored), jaeger (binary git-ignored)
 scripts/                 dev-up/down, migrate, test-rls, e2e, operator, seed-demo, ClickHouse helpers
 docs/                    SETUP.md, this file, decisions.md, PROMPTS.md, plans/ (one plan per larger piece of work)
@@ -46,7 +46,7 @@ The catalog (`models`, `model_routes` = one provider offer per model with its ow
 2. **Plan before big work**: write a plan in `docs/plans/<date>-<topic>.md`, agree it, then build in small sessions.
 3. **A change is done only when tests pass**: Go `-race`, SQL tests, Python e2e on the real stack, vitest, Playwright (including axe accessibility in light and dark and a 390 px phone width for every new page). Say honestly what is untested.
 4. **Commit after the suites pass**, one commit per session, with a message that says what and how it was verified. Commit identity if git has none: `git -c user.name=<you> -c user.email=<you> commit ...`.
-5. **Mock first**: everything is verified against the mock LLM; real keys have never been used. The first real-key run must start with Check models in the operator app.
+5. **Mock first**: everything is verified against the mock LLM; real keys have never been used. The first real-key run (R1) must start by checking the Azure deployments against the catalog (Check models was removed in Z4 and returns in R1 with an Azure deployments lister).
 
 ## 6. Conventions
 
@@ -68,13 +68,13 @@ The catalog (`models`, `model_routes` = one provider offer per model with its ow
 
 ## 8. Where things stand (checklist summary; details in PROGRESS.md)
 
-Done: Phase 0-1 (tenancy, gateway, all providers incl. Azure and Bedrock, failover, BYOK, limits, budgets, caches, logs, dashboard), Phase 2 (ClickHouse, usage, alerts, tracing, status page, prepaid billing with a dummy payment provider), Phase 3 Intelligence (feedback, agents and model rules, semantic cache, savings, prompts, datasets, evals, quality monitors, use-case classifier, task scores, advisor, auto-router, cascade, exploration/suggestions/canary), public docs and demo seed, the catalog admin with provider offers and provider pinning, and the separate operator app (sessions E1 and E2: the operator tools live only in `admin/`).
+Done: Phase 0-1 (tenancy, gateway, Azure only after the 2026-11-22 pivot (the former OpenAI, Anthropic, Google, DeepSeek and Bedrock adapters were removed in Z1-Z4), failover between Azure resources, BYOK, limits, budgets, caches, logs, dashboard), Phase 2 (ClickHouse, usage, alerts, tracing, status page, prepaid billing with a dummy payment provider), Phase 3 Intelligence (feedback, agents and model rules, semantic cache, savings, prompts, datasets, evals, quality monitors, use-case classifier, task scores, advisor, auto-router, cascade, exploration/suggestions/canary), public docs and demo seed, the catalog admin with provider offers and provider pinning, and the separate operator app (sessions E1 and E2: the operator tools live only in `admin/`).
 
 Open, in the order we suggest:
-1. First **real keys** (Azure, Bedrock, OpenAI...), then Check models and verify prices.
+1. First **real Azure key** (R1), then verify the catalog against the real deployments and the prices.
 2. **Restructure for maintenance and deployment** (requested, not started; plan first): clearer separation of frontend, backend, database and infra, per-service build and deploy, shared UI between the two Next apps.
-3. Product fixes: billing worker retrying deleted orgs; Azure deployments check; scheduled catalog check; Phase 3 gaps (cascade on `/v1/messages`, quick judge).
-4. Phase 4 Security (platform security 4.7, security policies 4.5, guardrails 4.1-4.4, review queue 4.6), Phase 5 Own-model pipeline, 1.22 Vertex AI adapter, 2.9 Razorpay (on hold).
+3. Product fixes: billing worker retrying deleted orgs; Azure deployments check; Phase 3 gaps (cascade on `/v1/messages`, quick judge).
+4. Phase 4 Security (platform security 4.7, security policies 4.5, guardrails 4.1-4.4, review queue 4.6), Phase 5 Own-model pipeline, 2.9 Razorpay (on hold).
 
 ## 9. Starting a new AI-assisted session
 

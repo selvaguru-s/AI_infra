@@ -2,9 +2,11 @@
 
 Nov 14, 2026 · @Mr\_wick
 
+> **Direction change (2026-11-22): Azure AI Foundry is the only provider.** Where this spec names other providers (OpenAI, Anthropic, Google, DeepSeek, Bedrock and aggregators), read "the models on Azure AI Foundry, from one or several Azure resources". OpenAI- and Anthropic-compatible CALLER formats stay. The current plan is `docs/plans/2026-11-22-azure-only.md`; decisions are in `docs/decisions.md`.
+
 ## Overview
 
-We are building a multi-tenant AI platform: an OpenRouter-style marketplace where one API key from us reaches every model. Our endpoint replaces the OpenAI and Anthropic (Claude) API endpoints with no code change, only a new base URL and key. Tenants either bring their own provider keys or use our plan. Around the gateway sit caching, a model advisor, AI security, analytics, monitoring, and a pipeline that turns each company's traffic into its own fine-tuned model.
+We are building a multi-tenant AI platform: an OpenRouter-style marketplace where one API key from us reaches every model on Azure AI Foundry. Our endpoint replaces the OpenAI and Anthropic (Claude) API endpoints with no code change, only a new base URL and key. Tenants either bring their own provider keys or use our plan. Around the gateway sit caching, a model advisor, AI security, analytics, monitoring, and a pipeline that turns each company's traffic into its own fine-tuned model.
 
 The gateway gets customers in the door; the moat is the data loop. Every request a tenant sends (with consent) becomes training and eval data, so the platform gets more useful and harder to leave over time. We build all of it under our own name, design, and copy.
 
@@ -85,7 +87,7 @@ One API key from us reaches every model in our marketplace. Our endpoint is a dr
 
 Both official SDKs read these environment variables, so apps that use them need no code change. Apps that hard-code the base URL need a one-line change; the docs should say so honestly.
 
-**Both formats reach all models.** A request in OpenAI format can call a Claude, Gemini, or open model, and a request in Anthropic format can call a GPT or open model. The gateway translates the request and the response (including streaming events, tool calls, images, and usage) to whatever format the caller used. Native model names work unchanged (`gpt-5`, `claude-sonnet-5-5`), so existing code keeps its model strings.
+**Both formats reach all models.** A request in OpenAI format can call any Azure-hosted model (GPT, Llama, Mistral, DeepSeek, Grok and others), and a request in Anthropic format can call the same models. The gateway translates the request and the response (including streaming events, tool calls, images, and usage) to whatever format the caller used. Native model names work unchanged (`gpt-5`, `gpt-4.1`), so existing code keeps its model strings.
 
 **Endpoints (v1):**
 
@@ -95,15 +97,15 @@ Both official SDKs read these environment variables, so apps that use them need 
 | `POST /v1/responses` | OpenAI | Newer OpenAI Responses API |
 | `POST /v1/embeddings` | OpenAI | Embeddings |
 | `GET /v1/models` | OpenAI and Anthropic | Models this key may use |
-| `POST /v1/messages` | Anthropic | Claude Messages API, streaming, tools, vision, prompt caching |
+| `POST /v1/messages` | Anthropic | Messages format for callers that use the Anthropic SDK, streaming, tools, vision (translated, any model answers) |
 | `POST /v1/messages/count_tokens` | Anthropic | Token counting |
-| Later: `/v1/images`, `/v1/audio`, Gemini-native endpoints | OpenAI, Google | Multimodal |
+| Later: `/v1/images`, `/v1/audio` (the Gemini-native endpoint is dropped with the Azure-only pivot) | OpenAI, Google | Multimodal |
 
 Auth accepts both header styles: `Authorization: Bearer <key>` (OpenAI) and `x-api-key: <key>` (Anthropic), and ignores or passes through `anthropic-version` and `OpenAI-Organization` headers.
 
 **Model catalog:** each public model name (e.g. `claude-sonnet-5.5`) maps to an ordered list of provider routes. Each route holds the provider, the provider's model id, input and output price per million tokens, context length, and supported features (tools, vision, JSON).
 
-**Provider adapters:** one adapter per provider API (OpenAI, Anthropic, Google, OpenRouter-style aggregators, Together, Fireworks, Groq, DeepSeek). Each adapter maps OpenAI request fields to the provider format and maps responses, errors, usage, and stream chunks back.
+**Provider adapters:** one adapter: Azure (OpenAI wire format), instantiated once per Azure resource or region. Each adapter maps OpenAI request fields to the provider format and maps responses, errors, usage, and stream chunks back.
 
 **Failover rules:**
 
@@ -121,7 +123,7 @@ Auth accepts both header styles: `Authorization: Bearer <key>` (OpenAI) and `x-a
 | Mode | Who pays the provider | How it works |
 | --- | --- | --- |
 | Platform | We do; tenant pays us | Requests use our provider accounts; tenant gets every model in the marketplace |
-| BYOK | Tenant pays the provider directly | Tenant saves their OpenAI, Anthropic, Google, etc. keys in our dashboard (encrypted in Supabase Vault); requests to that provider use their key |
+| BYOK | Tenant pays the provider directly | Tenant saves their Azure key and endpoint in our dashboard (encrypted in Supabase Vault); requests to Azure models use their key |
 | Hybrid | Both | BYOK where the tenant has a key, platform for every other model, optionally platform as fallback when their key is rate-limited |
 
 In every mode the tenant keeps one API key from us and gets the same logs, caching, security, analytics, and routing. BYOK keys are validated on save, never shown again, and usable only by that tenant. Pricing for each mode is decided later.
@@ -204,7 +206,7 @@ Caching cuts cost and latency for repeated or similar prompts, and the dashboard
 | --- | --- | --- |
 | Exact cache | Hash of model + messages + parameters; hit returns the stored answer in \~5 ms | FAQ bots, retries, test suites |
 | Semantic cache | Embed the last user message; if a past prompt in the same project is above a similarity threshold (default 0.95), return its answer | Support and search assistants with rephrased questions |
-| Provider prompt caching | Pass cache-control hints to providers that support it (Anthropic, OpenAI, Google, DeepSeek) and keep long system prompts stable | Long system prompts and RAG context |
+| Provider prompt caching | Azure's own prompt caching applies on its own; keep long system prompts stable | Long system prompts and RAG context |
 
 **Controls (per project, overridable per request with a header):** on/off per layer, TTL (default 1 hour), similarity threshold, skip when `temperature > 0` unless forced, and never cache requests with tools or flagged PII.
 
@@ -381,7 +383,7 @@ These fit the same platform and reuse the same data, ranked by value against eff
 | Batch API | Cheap async jobs on provider batch endpoints (often \~50% cheaper) | Medium |
 | Playground | Compare 2–4 models side by side on one prompt with cost and latency | Low |
 | Usage-based rebilling | Export per-customer cost so SaaS tenants can invoice their own customers, with markup | Low |
-| Gemini-native endpoint | Drop-in for apps written with Google's Gemini SDK | Medium |
+| (Dropped, Azure-only) Gemini-native endpoint | Drop-in for apps written with Google's Gemini SDK | Medium |
 | RAG as a service | Upload documents, auto-chunk and embed into `pgvector`, query through the gateway | High |
 | Agent and tool tracing | Visual timeline of multi-step agent runs with tool calls | Medium |
 | Multimodal endpoints | Images, speech-to-text, text-to-speech, and video routed the same way | Medium |

@@ -1,5 +1,7 @@
 # Plan: move the operator (platform admin) tools out of the customer dashboard into their own admin app
 
+> Provider parts are superseded by 2026-11-22-azure-only (Azure AI Foundry is the only provider); kept as history.
+
 ## Context
 The catalog admin (Providers, Offers, Models, Aliases, History), Platform pricing (markup, credit, quality scores) and "Check models" were built as hidden pages inside the customer-facing Next.js dashboard (`dashboard/src/app/(app)/admin/**`, reached from two buttons on the customer Billing page). The owner uses them only for themself, so they must not ship with, or be linkable from, the customer side.
 

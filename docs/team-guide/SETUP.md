@@ -10,7 +10,7 @@ The system has these running parts:
 | Operator admin app | `admin/` | 3100 | Separate Next.js app for the platform owner only (catalog, pricing). See `admin/README.md` |
 | Gateway | `gateway/` | 8086 (dev) | Go service: the OpenAI/Anthropic-compatible API, routing, limits, budgets, caches |
 | Workers | `gateway/cmd/*` | none | Go processes: log, billing, alert, status, eval, monitor, score, suggestion workers |
-| Mock LLM | `gateway/cmd/mockllm` | 9001 | Fake provider used in dev and tests (stands in for OpenAI, Anthropic, Google, DeepSeek, Azure, Bedrock) |
+| Mock LLM | `gateway/cmd/mockllm` | 9001 | Fake provider used in dev and tests (stands in for Azure; it only speaks Azure OpenAI style) |
 | Postgres, Auth, Vault | **hosted Supabase** | cloud | Tenancy, keys, catalog, billing, RLS. There is no local database |
 | Redis | local | 6379 | Rate limits, budgets, caches, log streams |
 | ClickHouse | local binary | 8123 | Request logs and analytics (binary is not in git) |
@@ -103,7 +103,7 @@ Operators are ordinary sign-in users listed in `public.platform_admins`; they ne
 
 For the platform owner only; customers never see it and the customer dashboard has no link to it.
 - **Catalog:** providers, offers (one row per model and provider with its own price and failover order), models, aliases, and the change history with Undo. A save is live for the gateways within about a minute. Removing something means switching it off; nothing is deleted.
-- **Pricing:** platform markup and fees, per-organization overrides, credit adjustments, model quality scores, and **Check models** (compares our catalog with what each provider really lists; report only).
+- **Pricing:** platform markup and fees, per-organization overrides, credit adjustments, model quality scores.
 - It needs `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `GATEWAY_URL` (`admin/.env.example`; `dev-up.sh` sets them). It uses the publishable key as the signed-in operator and never the service key.
 - A customer account that signs in there sees only "This account is not an operator". Details: `admin/README.md`.
 
@@ -123,7 +123,7 @@ curl http://localhost:8086/v1/chat/completions \
   -d '{"model":"gpt-5","messages":[{"role":"user","content":"Hello"}]}'
 ```
 
-The answer comes from the mock LLM. Use `provider/model` (for example `bedrock/claude-sonnet-5-5`) or the header `X-Gateway-Provider` to choose a provider.
+The answer comes from the mock LLM. Use `provider/model` (for example `azure-eastus2/gpt-5`, where the provider is an Azure resource) or the header `X-Gateway-Provider` to choose one resource.
 
 ## 6. Run the tests
 
@@ -151,4 +151,4 @@ Playwright needs `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABL
 
 ## 8. Going to production (not done yet)
 
-This repository is built and tested for development against a mock provider. Before real traffic: real provider keys (OpenAI, Anthropic, Google, DeepSeek, Azure, Bedrock) and a first run of **Check models** in the operator app to verify model ids and prices; Redis with persistence (AOF); a real payment provider (the billing uses a dummy one; Razorpay is on hold); the operator app on its own host name behind a VPN or IP allow-list; a CI secret `SUPABASE_DB_URL_TEST` for the RLS job; rotating any key that was ever pasted into chat.
+This repository is built and tested for development against a mock provider. Before real traffic: a real Azure key and endpoint (module R1) to verify deployment names and prices; Redis with persistence (AOF); a real payment provider (the billing uses a dummy one; Razorpay is on hold); the operator app on its own host name behind a VPN or IP allow-list; a CI secret `SUPABASE_DB_URL_TEST` for the RLS job; rotating any key that was ever pasted into chat.

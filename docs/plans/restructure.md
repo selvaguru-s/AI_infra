@@ -1,5 +1,7 @@
 # Plan: split the AI Gateway repo into easy-to-manage repos
 
+> Provider parts are superseded by 2026-11-22-azure-only (Azure AI Foundry is the only provider); kept as history.
+
 ## Context
 The project is one repo today (`gateway/`, `dashboard/`, `admin/`, `supabase/`, `infra/`, `ml/`, `scripts/`, `tests/`, `docs/`, big root docs). The user wants it organised so it is easy to manage, with Docker added LATER (not in this work). Decisions made with the user:
 - **Several repos (3 + a workspace repo)**, history kept (git filter-repo), hosted on GitHub.

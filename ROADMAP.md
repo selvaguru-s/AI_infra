@@ -33,7 +33,7 @@ Within Phase 1, 1.19-1.20 (dashboard) can be done any time after 1.3.
 ### 0.1 Monorepo scaffold
 - Spec: Tech stack
 - Goal: empty but runnable skeleton for every service.
-- Tasks: dirs `gateway/` (Go module, `/healthz`), `ml/` (FastAPI, `/healthz`), `dashboard/` (Next.js + Tailwind + shadcn), `supabase/` (CLI init, migrations dir), `infra/`; `docker-compose.yml` (Postgres via Supabase CLI or plain, Redis); `Makefile` (`make up`, `make test`); GitHub Actions running tests; `.env.example`; `docs/decisions.md`.
+- Tasks: dirs `gateway/` (Go module, `/healthz`), `ml/` (FastAPI stub, deleted in Z7), `dashboard/` (Next.js + Tailwind + shadcn), `supabase/` (CLI init, migrations dir), `infra/`; `docker-compose.yml` (Postgres via Supabase CLI or plain, Redis); `Makefile` (`make up`, `make test`); GitHub Actions running tests; `.env.example`; `docs/decisions.md`.
 - Accept: `make up` starts everything; `curl localhost:8080/healthz` and `:8000/healthz` return ok; CI file lints.
 
 ### 0.2 Early decisions
@@ -80,7 +80,7 @@ Within Phase 1, 1.19-1.20 (dashboard) can be done any time after 1.3.
 - Tasks: SSE passthrough with flush, client-disconnect cancel, stream usage capture, error event mid-stream.
 - Accept: SDK `stream=True` prints tokens incrementally; cancel closes upstream; test for mid-stream upstream error.
 
-### 1.8 Anthropic adapter + /v1/messages + translation (non-stream)
+### 1.8 Anthropic adapter + /v1/messages + translation (non-stream) [the provider adapter was removed in Z3; /v1/messages and the translation stay]
 - Tasks: Anthropic adapter; native `POST /v1/messages`; translate both ways (OpenAI request -> Claude model, Anthropic request -> GPT model); system prompt, roles, stop reasons, usage mapping.
 - Accept: Anthropic SDK calls a GPT model; OpenAI SDK calls a Claude model; golden-file translation tests pass.
 
@@ -88,7 +88,7 @@ Within Phase 1, 1.19-1.20 (dashboard) can be done any time after 1.3.
 - Tasks: translate stream events both ways; tool calls/results; image content blocks.
 - Accept: cross-format streaming + tool-call round trip tests pass for OpenAI<->Anthropic.
 
-### 1.10 Adapters batch A: Google, DeepSeek
+### 1.10 Adapters batch A: Google, DeepSeek [SUPERSEDED: removed in the Azure-only pivot, see docs/plans/2026-11-22-azure-only.md; history]
 - Tasks: adapters via the same interface (DeepSeek is OpenAI-compatible, Gemini needs mapping); seed models.
 - Accept: contract test suite (shared across adapters) passes for both against mocks.
 
@@ -140,12 +140,12 @@ Within Phase 1, 1.19-1.20 (dashboard) can be done any time after 1.3.
 - Accept: end-to-end: create key in UI, call gateway with it, see the call succeed.
 - **Milestone: sellable gateway for design partners.**
 
-### 1.21 Adapter: AWS Bedrock (DEFERRED until after Phase 2, decided 2026-11-14)
+### 1.21 Adapter: AWS Bedrock (DEFERRED until after Phase 2, decided 2026-11-14) [SUPERSEDED: removed in the Azure-only pivot, see docs/plans/2026-11-22-azure-only.md; history]
 - Spec: Feature 1 (provider adapters), Access modes (BYOK with the tenant's own AWS account is a strong enterprise feature).
 - Tasks: Bedrock Converse/ConverseStream adapter (Claude, Llama, Mistral, Nova ...); AWS SigV4 signing; region + model/inference-profile ids in model_routes; tenant BYOK with their own AWS credentials; contract suite coverage.
 - Accept: contract suite passes; Anthropic- and OpenAI-format callers can use a Bedrock-served Claude, streaming included.
 
-### 1.22 Adapter: Google Vertex AI (DEFERRED until after Phase 2, decided 2026-11-14)
+### 1.22 Adapter: Google Vertex AI (DEFERRED until after Phase 2, decided 2026-11-14) [SUPERSEDED: removed in the Azure-only pivot, see docs/plans/2026-11-22-azure-only.md; history]
 - Tasks: Vertex AI adapter for Gemini (and Claude on Vertex): service-account OAuth2, project/region URLs, `streamGenerateContent`; reuse internal/gemini translation; contract suite coverage; data-residency by region.
 - Accept: contract suite passes; per-org region respected.
 
@@ -281,7 +281,7 @@ Order inside this phase (user decision 2026-11-16, guardrails last): 4.7 platfor
 ---
 
 ## Phase 6: Backlog (pick by demand)
-Batch API, Usage-based rebilling, Gemini-native endpoint, RAG as a service, Agent tracing, Multimodal endpoints, Self-hosted edition, Tenant model marketplace, SDKs and integrations, INR extras. Break each into modules when chosen. (Prompt management moved to 3.7; Playground was built in 2026-11-15, side-by-side compare is 3.6.)
+Batch API, Usage-based rebilling, (dropped: Gemini-native endpoint), RAG as a service, Agent tracing, Multimodal endpoints, Self-hosted edition, Tenant model marketplace, SDKs and integrations, INR extras. Break each into modules when chosen. (Prompt management moved to 3.7; Playground was built in 2026-11-15, side-by-side compare is 3.6.)
 
 ---
 

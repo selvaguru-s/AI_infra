@@ -1,5 +1,7 @@
 # Plan (2026-11-16): Phase 3 Intelligence
 
+> Provider parts are superseded by 2026-11-22-azure-only (Azure AI Foundry is the only provider); kept as history.
+
 > Status: ACTIVE. Phases were reordered on 2026-11-16: Phase 3 = Intelligence (this plan), Phase 4 = Security (guardrails last), Phase 5 = Own-model pipeline. Tracker: PROGRESS.md. Roadmap: ROADMAP.md.
 
 ## Context

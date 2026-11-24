@@ -1,6 +1,6 @@
 # AI Gateway
 
-One API key for every model. A multi-tenant gateway with an OpenAI- and Anthropic-compatible endpoint that routes to OpenAI, Anthropic, Google, DeepSeek, Azure OpenAI and Amazon Bedrock, with failover, budgets and limits, caching, logs and analytics, evals, an advisor and auto-router that finds cheaper models, prepaid billing, and a dashboard. A separate operator app manages the model catalog and platform pricing.
+One API key for every model. A multi-tenant gateway with an OpenAI- and Anthropic-compatible endpoint that routes to the models on Azure AI Foundry (one or several Azure resources, with failover between them), with budgets and limits, caching, logs and analytics, evals, an advisor and auto-router that finds cheaper models, prepaid billing, and a dashboard. A separate operator app manages the model catalog and platform pricing.
 
 | Part | Folder | Stack |
 |---|---|---|
@@ -20,6 +20,6 @@ One API key for every model. A multi-tenant gateway with an OpenAI- and Anthropi
 ```bash
 scripts/dev-up.sh                         # dashboard :3000, operator app :3100, gateway :8086, mock LLM
 scripts/operator.sh add you@example.com   # your operator login for :3100
-make e2e                                  # (stack stopped) ~870 checks against the real stack with a mock provider
+make e2e                                  # (stack stopped) ~690 checks against the real stack with a mock Azure
 ```
-Everything is verified against a mock provider; no real provider key has been used yet.
+Azure AI Foundry is the only provider. Everything is verified against a mock Azure; no real Azure key has been used yet.

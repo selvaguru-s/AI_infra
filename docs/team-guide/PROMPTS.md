@@ -25,7 +25,7 @@ I want <feature>. Do not write code yet. Read the relevant code, then write a pl
 
 ## 5. Add a provider or model
 ```
-Add the model <name> offered by <provider> (provider model id <id>, prices <in/out per 1M tokens>, context <n>). Do it through the operator app flow or a migration as appropriate, not by hard-coding. Check gateway/internal/providers for the adapter, make sure the catalog check (Check models) would catch a wrong id, and add or extend the tests. Prices from me are "not verified" until the provider's price list is checked.
+Add the model <name> offered by <provider> (provider model id <id>, prices <in/out per 1M tokens>, context <n>). Do it through the operator app flow or a migration as appropriate, not by hard-coding. The provider is an Azure resource (provider_model_id is the deployment name); add or extend the tests. Prices from me are "not verified" until the provider's price list is checked.
 ```
 
 ## 6. Fix a bug

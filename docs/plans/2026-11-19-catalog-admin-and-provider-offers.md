@@ -1,5 +1,7 @@
 # Plan: provider-offer model list + platform admin for the catalog
 
+> Provider parts are superseded by 2026-11-22-azure-only (Azure AI Foundry is the only provider); kept as history.
+
 ## Context
 The user wants the Models page to look like llmgateway.io/models: one row per **provider offer** (the same model, e.g. gpt-6.2-astra, listed once for Azure, once for OpenAI, once for Bedrock, each with its own price), and an **admin page** to configure all of it. Today the database can already hold this (a model has several `model_routes`, each a provider + provider model id + prices + region + priority) and `public.model_catalog` already returns one row per enabled route, but `loadCatalog` (dashboard/src/lib/catalog.ts:35-73) merges them into one row per model. The admin side is the gap: only route prices (`platform_set_route_price`, which updates every route of a provider at once) and quality scores are editable; adding a model, adding/editing/switching off a route, priority, region, aliases and model details have only ever been changed by migrations. There is no providers table (names are hard-coded in 5 places: lib/catalog.ts:84, platform-billing-view.tsx:16, credentials-view.tsx:17, catalog-check-card.tsx:10, actions.ts:230) and no logos.
 

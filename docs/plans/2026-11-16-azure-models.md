@@ -1,5 +1,7 @@
 # Plan (2026-11-16): Azure as the main provider + Azure catalog models with official details
 
+> Provider parts are superseded by 2026-11-22-azure-only (Azure AI Foundry is the only provider); kept as history.
+
 > Status: FINISHED (2026-11-16), kept as history. Current plan: docs/plans/2026-11-16-phase3-intelligence.md.
 
 ## Context

@@ -1,6 +1,6 @@
 # AI Gateway: instructions for AI assistants and new developers
 
-Multi-tenant AI gateway: Go gateway + workers (`gateway/`), hosted Supabase (Postgres, RLS, Auth, Vault; no Docker), Redis, local ClickHouse binary, Next.js 15 customer dashboard (`dashboard/`, port 3000) and a separate operator admin app (`admin/`, port 3100). Everything is verified against a mock LLM; real provider keys have never been used.
+Multi-tenant AI gateway for Azure AI Foundry models (Azure is the only provider since 2026-11-22; plan `docs/plans/2026-11-22-azure-only.md`): Go gateway + workers (`gateway/`), hosted Supabase (Postgres, RLS, Auth, Vault; no Docker), Redis, local ClickHouse binary, Next.js 15 customer dashboard (`dashboard/`, port 3000) and a separate operator admin app (`admin/`, port 3100). Everything is verified against a mock LLM; real provider keys have never been used.
 
 **Start here:** `docs/team-guide/SETUP.md` (install and run), `docs/team-guide/DEVELOPMENT.md` (map, conventions, gotchas, what is open), `PROGRESS.md` (live checklist and notes log), `ROADMAP.md` (modules), `docs/decisions.md` (every decision and why), `docs/team-guide/PROMPTS.md` (session prompts), `product_plan.md` (spec).
 
@@ -24,4 +24,4 @@ Multi-tenant AI gateway: Go gateway + workers (`gateway/`), hosted Supabase (Pos
 - Server-action files may only export async functions. Tests that touch the catalog must delete their own `catalog_changes` rows. Browsers share cookies between ports, so the operator app uses cookie `sb-admin`.
 
 ## Current state and next steps
-See "Where things stand" in `docs/team-guide/DEVELOPMENT.md` and the top of `PROGRESS.md`. In short: Phases 0-3 are complete, plus the catalog admin with provider offers and provider pinning, and the separate operator app (E1 and E2 done: the operator tools live only in `admin/`). Next candidates: first real-key run with Check models, billing-worker fix for deleted orgs, then Phase 4 Security.
+See "Where things stand" in `docs/team-guide/DEVELOPMENT.md` and the top of `PROGRESS.md`. In short: Phases 0-3 are complete, plus the catalog admin with Azure resources as providers (multi-region failover, provider pinning), and the separate operator app (the operator tools live only in `admin/`). The Azure-only cut (Z0-Z8) is done. Next: the catalog-from-Foundry modules (C1-C4), then the first real Azure key run (R1, ask first), the billing-worker fix for deleted orgs (B1), then Phase 4 Security (see `PROGRESS.md`).
