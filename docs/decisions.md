@@ -677,4 +677,4 @@
 ## 2026-11-25: R1 findings, reasoning models on Azure
 - max_tokens is renamed to max_completion_tokens by model family (gpt-N with 5 <= N < 30, o-series), not by a fixed list of names.
 - Azure refuses function tools on chat completions for some reasoning models (gpt-6-sol) unless reasoning_effort is "none". The adapter retries once with "none" only on that exact refusal and only when the caller chose no effort, so Anthropic /v1/messages tool use works. The cost is that the call runs without reasoning; a caller who wants reasoning with tools should use /v1/responses, which Azure allows.
-- Not decided: retrying a first connection that closes with EOF before any response (risk: a double generation).
+- Connections: about 1 in 5 new connections to the Azure resource were closed with EOF during setup. The shared HTTP client retries those (up to 5 attempts when nothing was sent; one retry when the connection was obtained and closed without an answer, which could in rare cases run a call twice).

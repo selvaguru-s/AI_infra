@@ -6,10 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/selva/ai-gateway/gateway/internal/catalog"
@@ -237,11 +240,61 @@ func Cost(route catalog.Route, u chat.Usage) float64 {
 // NewHTTPClient returns the client adapters use for upstream calls. There is deliberately no
 // client-level timeout: the caller's context carries the deadline and cancels streams.
 func NewHTTPClient() *http.Client {
-	return &http.Client{Transport: &http.Transport{
+	return &http.Client{Transport: &freshConnRetry{base: &http.Transport{
 		MaxIdleConns: 200, MaxIdleConnsPerHost: 100, IdleConnTimeout: 90 * time.Second,
 		TLSHandshakeTimeout: 10 * time.Second, ForceAttemptHTTP2: true,
 		DialContext: (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
-	}}
+	}}}
+}
+
+// freshConnRetry retries a request ONCE when a brand-new connection to the provider dies with a bare EOF or reset before any
+// response byte arrives. Found in R1: Azure closes about one in five new connections during setup (TLS handshake, ~20 ms, no request
+// byte sent) and sometimes right after connecting. Go's own transport only retries connections it had reused, and with a single
+// provider there is nothing to fail over to.
+// Deliberately narrow: never for a reused connection (Go handles those), timeouts or HTTP errors, and only when the body can be
+// replayed. A failure before the connection was obtained sent nothing, so that retry is always safe; if the connection was obtained
+// and then closed without an answer, the provider may have received the request, so (rarely) the call could run twice.
+type freshConnRetry struct{ base http.RoundTripper }
+
+func (t *freshConnRetry) RoundTrip(req *http.Request) (*http.Response, error) {
+	const maxSetupAttempts = 5 // each new connection failed about 1 time in 5 in R1 (3 tries still left ~1% failures); a failed setup costs ~20 ms
+	for attempt := 1; ; attempt++ {
+		var got, reused bool
+		trace := &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) { got, reused = true, i.Reused }}
+		resp, err := t.base.RoundTrip(req.WithContext(httptrace.WithClientTrace(req.Context(), trace)))
+		if err == nil || reused || !closedBeforeResponse(err) || req.Context().Err() != nil {
+			return resp, err
+		}
+		// no connection was obtained: nothing was sent, so trying again is always safe; a connection that was obtained and then
+		// closed without an answer gets a single retry (the request may have arrived)
+		if (got && attempt >= 2) || attempt >= maxSetupAttempts {
+			return resp, err
+		}
+		retry := req.Clone(req.Context())
+		if req.Body != nil && req.Body != http.NoBody {
+			if req.GetBody == nil {
+				return resp, err
+			}
+			b, gerr := req.GetBody()
+			if gerr != nil {
+				return resp, err
+			}
+			retry.Body = b
+		}
+		req = retry
+	}
+}
+
+// CloseIdleConnections lets http.Client.CloseIdleConnections reach the wrapped transport.
+func (t *freshConnRetry) CloseIdleConnections() {
+	if c, ok := t.base.(interface{ CloseIdleConnections() }); ok {
+		c.CloseIdleConnections()
+	}
+}
+
+// closedBeforeResponse: the connection ended with a bare EOF or a reset, i.e. no response at all (not a timeout, not a TLS error).
+func closedBeforeResponse(err error) bool {
+	return errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
 }
 
 // TransportError classifies a failure to talk to the provider at all (no HTTP status).
