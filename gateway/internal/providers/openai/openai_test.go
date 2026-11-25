@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,5 +177,75 @@ func TestUsesCompletionTokensByFamily(t *testing.T) {
 		if got := usesCompletionTokens(model); got != want {
 			t.Errorf("usesCompletionTokens(%q) = %v, want %v", model, got, want)
 		}
+	}
+}
+
+// R1: gpt-6-sol on Azure refuses function tools on chat completions while reasoning is on. When the caller chose no effort the
+// adapter retries once with reasoning_effort "none"; a caller's own choice and any other 400 are left alone.
+const toolsRefusal = `{"error":{"code":"invalid_request","message":"Function tools with reasoning_effort are not supported for gpt-6-sol in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."}}`
+
+func effortServer(t *testing.T, refuse string) (*httptest.Server, *[]map[string]json.RawMessage) {
+	t.Helper()
+	var seen []map[string]json.RawMessage
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		var m map[string]json.RawMessage
+		json.Unmarshal(b, &m)
+		seen = append(seen, m)
+		if _, has := m["reasoning_effort"]; !has {
+			w.WriteHeader(http.StatusBadRequest)
+			w.Write([]byte(refuse))
+			return
+		}
+		if m["stream"] != nil {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Write([]byte("data: {\"id\":\"x\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":2}}\n\ndata: [DONE]\n\n"))
+			return
+		}
+		w.Write([]byte(okBody))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &seen
+}
+
+func TestToolsRefusalRetriesWithEffortNone(t *testing.T) {
+	srv, seen := effortServer(t, toolsRefusal)
+	body := `{"model":"m","messages":[{"role":"user","content":"x"}],"tools":[{"type":"function","function":{"name":"f","parameters":{"type":"object"}}}]}`
+	if _, err := New().Chat(context.Background(), call(t, srv.URL, "gpt-6-sol", body)); err != nil {
+		t.Fatalf("the retry should succeed: %v", err)
+	}
+	if len(*seen) != 2 || string((*seen)[1]["reasoning_effort"]) != `"none"` || (*seen)[0]["reasoning_effort"] != nil {
+		t.Fatalf("want a refused call and then a retry with reasoning_effort none, got %v", *seen)
+	}
+	*seen = nil
+	st, err := New().ChatStream(context.Background(), call(t, srv.URL, "gpt-6-sol", strings.Replace(body, `"model":"m"`, `"model":"m","stream":true`, 1)))
+	if err != nil {
+		t.Fatalf("stream retry should succeed: %v", err)
+	}
+	st.Close()
+	if len(*seen) != 2 || string((*seen)[1]["reasoning_effort"]) != `"none"` {
+		t.Fatalf("stream: want a retry with reasoning_effort none, got %v", *seen)
+	}
+}
+
+func TestToolsRefusalNotRetriedWhenCallerChoseOrOtherError(t *testing.T) {
+	var n int
+	refusing := func(msg string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			n++
+			w.WriteHeader(http.StatusBadRequest)
+			w.Write([]byte(msg))
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	own := `{"model":"m","reasoning_effort":"high","messages":[{"role":"user","content":"x"}]}`
+	if _, err := New().Chat(context.Background(), call(t, refusing(toolsRefusal).URL, "gpt-6-sol", own)); err == nil || n != 1 {
+		t.Fatalf("a caller's own reasoning_effort must not be retried: err=%v calls=%d", err, n)
+	}
+	n = 0
+	plain := `{"model":"m","messages":[{"role":"user","content":"x"}]}`
+	if _, err := New().Chat(context.Background(), call(t, refusing(`{"error":{"code":"invalid_request","message":"Unsupported parameter: 'x'."}}`).URL, "gpt-6-sol", plain)); err == nil || n != 1 {
+		t.Fatalf("another 400 must not be retried: err=%v calls=%d", err, n)
 	}
 }

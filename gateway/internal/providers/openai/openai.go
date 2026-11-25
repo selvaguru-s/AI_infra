@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -94,10 +95,18 @@ func leadingInt(s string) int {
 // newRequest builds the upstream HTTP request. For streams it also forces
 // stream_options.include_usage=true so the final chunk carries token usage (we bill from it).
 func (a *Adapter) newRequest(ctx context.Context, call providers.ChatCall, stream bool) (*http.Request, error) {
+	return a.newRequestWith(ctx, call, stream, nil)
+}
+
+// newRequestWith is newRequest plus extra body fields to set (used by the reasoning_effort retry).
+func (a *Adapter) newRequestWith(ctx context.Context, call providers.ChatCall, stream bool, extra map[string]json.RawMessage) (*http.Request, error) {
 	model := call.Route.ProviderModelID
-	var edits map[string]json.RawMessage
+	edits := map[string]json.RawMessage{}
+	for k, v := range extra {
+		edits[k] = v
+	}
 	if a.renameMaxTokens && usesCompletionTokens(model) && call.Req.Has("max_tokens") && !call.Req.Has("max_completion_tokens") {
-		edits = map[string]json.RawMessage{"max_completion_tokens": call.Req.Raw["max_tokens"], "max_tokens": nil}
+		edits["max_completion_tokens"], edits["max_tokens"] = call.Req.Raw["max_tokens"], nil
 	}
 	if stream {
 		so := map[string]json.RawMessage{}
@@ -107,9 +116,6 @@ func (a *Adapter) newRequest(ctx context.Context, call providers.ChatCall, strea
 		}
 		so["include_usage"] = json.RawMessage("true")
 		b, _ := json.Marshal(so)
-		if edits == nil {
-			edits = map[string]json.RawMessage{}
-		}
 		edits["stream_options"] = b
 	}
 	return a.buildRequest(ctx, "chat/completions", model, call.Req.BodyWith(model, edits), call.Cred, call.RequestID, stream)
@@ -167,8 +173,29 @@ func (a *Adapter) postJSON(ctx context.Context, endpoint, model string, body []b
 	return resp, nil
 }
 
+// effortNone is the body edit for the retry below.
+var effortNone = map[string]json.RawMessage{"reasoning_effort": json.RawMessage(`"none"`)}
+
+// needsEffortNone: some Azure reasoning models (gpt-6-sol) refuse function tools on chat completions while reasoning is on
+// ("Function tools with reasoning_effort are not supported ... set reasoning_effort to 'none'"). When the caller did not choose
+// an effort (Anthropic /v1/messages clients cannot), the call is retried once with reasoning off, instead of failing for sure.
+// Only that exact refusal triggers it, so models that accept tools with reasoning (gpt-5) are never touched.
+func needsEffortNone(err error, call providers.ChatCall) bool {
+	var pe *providers.Error
+	return errors.As(err, &pe) && pe.Status == http.StatusBadRequest && !call.Req.Has("reasoning_effort") && !call.Req.Has("reasoning") &&
+		strings.Contains(pe.Message, "Function tools with reasoning_effort are not supported")
+}
+
 func (a *Adapter) Chat(ctx context.Context, call providers.ChatCall) (*providers.ChatResult, error) {
-	req, err := a.newRequest(ctx, call, false)
+	res, err := a.chatOnce(ctx, call, nil)
+	if err != nil && needsEffortNone(err, call) {
+		return a.chatOnce(ctx, call, effortNone)
+	}
+	return res, err
+}
+
+func (a *Adapter) chatOnce(ctx context.Context, call providers.ChatCall, extra map[string]json.RawMessage) (*providers.ChatResult, error) {
+	req, err := a.newRequestWith(ctx, call, false, extra)
 	if err != nil {
 		return nil, err
 	}

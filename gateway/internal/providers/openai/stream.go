@@ -16,7 +16,15 @@ import (
 // ChatStream opens a streaming completion. Non-200 answers become errors here, before any bytes
 // reach the caller, so the handler can still send a normal HTTP error (or fail over).
 func (a *Adapter) ChatStream(ctx context.Context, call providers.ChatCall) (providers.ChatStream, error) {
-	req, err := a.newRequest(ctx, call, true)
+	st, err := a.chatStreamOnce(ctx, call, nil)
+	if err != nil && needsEffortNone(err, call) { // see needsEffortNone in openai.go: the refusal comes before any bytes are sent
+		return a.chatStreamOnce(ctx, call, effortNone)
+	}
+	return st, err
+}
+
+func (a *Adapter) chatStreamOnce(ctx context.Context, call providers.ChatCall, extra map[string]json.RawMessage) (providers.ChatStream, error) {
+	req, err := a.newRequestWith(ctx, call, true, extra)
 	if err != nil {
 		return nil, err
 	}

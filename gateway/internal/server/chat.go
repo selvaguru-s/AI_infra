@@ -410,8 +410,11 @@ func (d Deps) writeProviderError(w http.ResponseWriter, r *http.Request, route c
 		writeError(w, r, http.StatusBadGateway, kindUpstream, "Upstream provider error.")
 		return
 	}
-	slog.Warn("provider error", "request_id", gwctx.RequestID(r.Context()), "provider", pe.Provider,
-		"kind", pe.Kind, "upstream_status", pe.Status, "msg", pe.Message)
+	attrs := []any{"request_id", gwctx.RequestID(r.Context()), "provider", pe.Provider, "kind", pe.Kind, "upstream_status", pe.Status, "msg", pe.Message}
+	if pe.Cause != nil { // the transport error behind "could not reach provider" (found in R1: an intermittent first-request failure)
+		attrs = append(attrs, "cause", pe.Cause.Error())
+	}
+	slog.Warn("provider error", attrs...)
 	w.Header().Set("x-gateway-provider", route.Provider)
 	switch pe.Kind {
 	case providers.KindBadRequest:
