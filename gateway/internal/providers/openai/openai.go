@@ -64,11 +64,31 @@ func NewAzureNamed(name, apiVersion string) *Adapter {
 
 func (a *Adapter) Name() string { return a.name }
 
-// usesCompletionTokens: newer OpenAI models (gpt-5 family, o-series) reject `max_tokens` and want
-// `max_completion_tokens`. Callers (and SDKs) still send max_tokens, so we translate.
+// usesCompletionTokens: newer OpenAI models (gpt-5 and later, o-series) reject `max_tokens` and want
+// `max_completion_tokens`. Callers (and SDKs) still send max_tokens, so we translate. The rule is by family number, not a
+// fixed list, so a new model such as gpt-6-sol needs no code change. gpt-4.x, gpt-4o and partner models keep max_tokens.
 func usesCompletionTokens(model string) bool {
-	return strings.HasPrefix(model, "gpt-5") || strings.HasPrefix(model, "o1") ||
-		strings.HasPrefix(model, "o3") || strings.HasPrefix(model, "o4")
+	switch {
+	case strings.HasPrefix(model, "gpt-"):
+		n := leadingInt(model[len("gpt-"):])
+		return n >= 5 && n < 30 // gpt-35-turbo is Azure's spelling of GPT-3.5
+	case strings.HasPrefix(model, "o"):
+		return leadingInt(model[1:]) >= 1 // o1, o3, o4-mini, ... ("o" alone or "omni..." has no digit)
+	}
+	return false
+}
+
+// leadingInt returns the number the string starts with, or -1 when it does not start with a digit.
+func leadingInt(s string) int {
+	n, i := 0, 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' && i < 6 {
+		n = n*10 + int(s[i]-'0')
+		i++
+	}
+	if i == 0 {
+		return -1
+	}
+	return n
 }
 
 // newRequest builds the upstream HTTP request. For streams it also forces

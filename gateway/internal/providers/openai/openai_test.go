@@ -165,3 +165,16 @@ func TestNewAzureNamedUsesItsOwnProviderIDAndTheSameWireFormat(t *testing.T) {
 		t.Error("a named Azure resource must speak exactly the Azure wire format")
 	}
 }
+
+// R1: the real Azure resource rejected max_tokens for gpt-6-sol, which the old prefix list did not know.
+func TestUsesCompletionTokensByFamily(t *testing.T) {
+	for model, want := range map[string]bool{
+		"gpt-5": true, "gpt-5-mini": true, "gpt-5.2-chat": true, "gpt-6-sol": true, "gpt-10-x": true, "o1": true, "o3-mini": true, "o4-mini": true,
+		"gpt-4o": false, "gpt-4.1": false, "gpt-4.1-mini": false, "gpt-4": false, "gpt-35-turbo": false, "gpt-oss-120b": false,
+		"DeepSeek-V3.2": false, "Kimi-K2.6": false, "llama-4-maverick": false, "omni-moderation-latest": false, "text-embedding-3-small": false, "": false,
+	} {
+		if got := usesCompletionTokens(model); got != want {
+			t.Errorf("usesCompletionTokens(%q) = %v, want %v", model, got, want)
+		}
+	}
+}
