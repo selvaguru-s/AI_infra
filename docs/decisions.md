@@ -695,3 +695,6 @@
 - Drain order on SIGTERM: not ready first, a short delay so the load balancer notices, then stop accepting and wait for requests in flight. /healthz keeps answering 200 while draining so an orchestrator does not kill an instance that is finishing work.
 - A front door must not replay a POST that was already sent (a generation could run and be charged twice); the e2e front door models that.
 - The multi-region note is a plan only. Its open decisions: where Redis lives (per region makes rate limits and budgets per region), whether a customer is pinned to a region, and how Supabase becomes regionally redundant.
+
+## 2026-11-25: warn when a reasoning model returns an empty answer
+- A reasoning model's hidden thinking counts in the output limit and is billed, so a small max_tokens can give an empty 200 with finish_reason "length". The gateway does not change such an answer (it is what the provider said) but adds the response header x-gateway-warning that explains it. Streams cannot carry it. A normal length stop that has text is not warned about, and neither is a tool call.

@@ -384,6 +384,10 @@ func (d Deps) respondOK(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 	h.Set("x-model-used", model.PublicName)
 	h.Set("x-gateway-cost-usd", strconv.FormatFloat(providers.Cost(route, usage)+carryCost(r), 'f', 8, 64)) // equals the logged cost_usd (module 3.9b: the eval worker records it)
 	setRouteHeaders(h, won, tr)
+	if warn := outputLimitWarning(api, body); warn != "" { // a 200 with no text and a bill: say why (reasoning models count thinking in the limit)
+		h.Set("x-gateway-warning", warn)
+		d.Log.Warn("empty reply: output limit reached", "request_id", gwctx.RequestID(r.Context()), "api", api, "model", model.PublicName, "completion_tokens", usage.CompletionTokens)
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
 

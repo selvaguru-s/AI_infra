@@ -125,6 +125,12 @@ export default function Sdks() {
         To use tools <em>and</em> reasoning together, call <code>POST /v1/responses</code>.
       </Callout>
 
+      <Callout kind="note" title="An empty answer from a reasoning model">
+        Reasoning models think before they answer, and that hidden thinking counts against <code>max_tokens</code> (and is billed). With a small limit, such as 50, the model can use every token on thinking and return an
+        <strong> empty reply with HTTP 200</strong> and <code>finish_reason: &quot;length&quot;</code>. Use a limit of 400 or more, or send <code>reasoning_effort: &quot;none&quot;</code> for short answers.
+        When the reply is empty for this reason, non-streaming answers carry an <code>x-gateway-warning</code> header that says so. See <Link href="/docs/developers/headers">Headers and errors</Link>.
+      </Callout>
+
       <h2>Vercel AI SDK</h2>
       <p>
         <code>@gateway/ai-sdk-provider</code> is a thin provider for the <a href="https://ai-sdk.dev">Vercel AI SDK</a>. It only points the SDK at the gateway and sends your key as <code>Authorization: Bearer &lt;key&gt;</code>.
