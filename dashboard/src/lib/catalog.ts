@@ -39,11 +39,11 @@ export const CAPABILITY_LABEL: Record<string, string> = {
 };
 
 /** `planned: true` also lists the routes nobody can call yet (imported Foundry models without a deployment); only the Models pages ask for that. */
-export async function loadCatalog(opts: { planned?: boolean } = {}): Promise<Catalog> {
+export async function loadCatalog(opts: { planned?: boolean; orgId?: string } = {}): Promise<Catalog> {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getClaims();
   const signedIn = !!auth?.claims?.sub;
-  let orgId = signedIn ? (await cookies()).get(ORG_COOKIE)?.value ?? null : null;
+  let orgId = signedIn ? opts.orgId ?? (await cookies()).get(ORG_COOKIE)?.value ?? null : null; // opts.orgId: the page already knows its org (model_catalog still checks membership)
   if (signedIn && !orgId) {
     // no org chosen yet: the app falls back to the first membership, so the catalog does too
     const { data: first } = await supabase.from("org_members").select("org_id").eq("user_id", auth!.claims.sub).order("created_at").limit(1).maybeSingle();

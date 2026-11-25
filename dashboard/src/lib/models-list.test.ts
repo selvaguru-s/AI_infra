@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogModel, ModelRoute } from "./catalog";
-import { availabilityBadges, callableKind, retirementText, retiresInDays, unitText, filterOffers, offersOf, offerStats, orderText, paginate, pageNumbers, pinName, sortOffers, type OfferFilter } from "./models-list";
+import { availabilityBadges, callableChatModels, callableKind, retirementText, retiresInDays, unitText, filterOffers, offersOf, offerStats, orderText, paginate, pageNumbers, pinName, sortOffers, type OfferFilter } from "./models-list";
 
 const route = (o: Partial<ModelRoute> & { provider: string }): ModelRoute => ({
   routeId: `r-${o.provider}-${o.priority ?? 1}`, providerName: o.provider.toUpperCase(), providerBadge: "XX", priority: 1, input: 1, output: 2, cached: null, region: "global", trainsOnData: false, priceVerified: true, priceUnit: "token", unitPrice: null, callable: true, ...o,
@@ -119,5 +119,27 @@ describe("kinds, availability, units and retirement (C4)", () => {
     expect(retirementText("2026-11-19", now)).toBe("Retired");
     expect(retirementText("2026-11-25", now)).toBe("Retires 25 Nov 2026");
     expect(retiresInDays("2026-11-26", now)).toBe(1);
+  });
+});
+
+describe("callableChatModels (the Playground model list)", () => {
+  const served = model("served", [route({ provider: "azure-a" })], { family: "gpt" });
+  const undeployed = model("undeployed", [route({ provider: "azure-a", callable: false })], { family: "gpt" });
+  const image = model("image-x", [route({ provider: "azure-a" })], { kind: "image", capabilities: { chat: false } });
+  const embed = model("embed-x", [route({ provider: "azure-a" })], { kind: "embeddings", capabilities: { embeddings: true } });
+  const partial = model("partial", [route({ provider: "azure-a", callable: false }), route({ provider: "azure-b", priority: 2 })], { family: "alpha" });
+  it("offers only chat models that have a deployed route", () => {
+    expect(callableChatModels([served, undeployed, image, embed]).map((m) => m.id)).toEqual(["served"]);
+  });
+  it("keeps a model when at least one of its routes is deployed", () => {
+    expect(callableChatModels([undeployed, partial]).map((m) => m.id)).toEqual(["partial"]);
+  });
+  it("sorts by family, then id", () => {
+    const a = model("b-model", [route({ provider: "p" })], { family: "zeta" });
+    const b = model("a-model", [route({ provider: "p" })], { family: "zeta" });
+    expect(callableChatModels([a, served, b, partial]).map((m) => m.id)).toEqual(["partial", "served", "a-model", "b-model"]);
+  });
+  it("is empty when nothing can be called", () => {
+    expect(callableChatModels([undeployed, image])).toEqual([]);
   });
 });

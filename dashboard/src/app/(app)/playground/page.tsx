@@ -1,12 +1,16 @@
 import { PlaygroundView, type ModelOption } from "@/components/playground-view";
+import { loadCatalog } from "@/lib/catalog";
 import { requireCap } from "@/lib/data";
+import { callableChatModels } from "@/lib/models-list";
 import { variablesOf, type PromptMessage } from "@/lib/prompts";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function PlaygroundPage({ searchParams }: { searchParams: Promise<{ model?: string; prompt?: string; label?: string; version?: string }> }) {
   const ctx = await requireCap("keys.manage");
   const supabase = await createClient();
-  const { data } = await supabase.from("models").select("public_name, display_name, family").eq("capabilities->>chat", "true").order("family").order("public_name");
+  // only models that can be called today (deployed and switched on), not every model in the catalog: a request for an undeployed one fails
+  const catalog = await loadCatalog({ orgId: ctx.org.id });
+  const data = callableChatModels(catalog.models).map((m) => ({ public_name: m.id, display_name: m.name, family: m.family ?? "" }));
   const sp = await searchParams;
   const wanted = sp.model; // e.g. from a model page: "Try in Playground"
   // module 3.7c: "Test in Playground" from a stored prompt (?prompt=slug&label=production or &version=2)

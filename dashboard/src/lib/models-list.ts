@@ -111,3 +111,13 @@ export function offerStats(models: CatalogModel[], offers: Offer[]): [string, nu
     ["Tool calling", models.filter((m) => m.capabilities.tools).length],
   ];
 }
+
+/**
+ * The models a chat picker (Playground and the like) may offer: a chat model of a kind the gateway serves, with at least one route that is
+ * deployed and switched on. Imported catalog models without a deployment are NOT offered, because a request for them fails. Sorted by family, then id.
+ */
+export function callableChatModels(models: CatalogModel[]): CatalogModel[] {
+  return models
+    .filter((m) => m.capabilities.chat && callableKind(m.kind) && m.routes.some((r) => r.callable))
+    .sort((a, b) => (a.family ?? "").localeCompare(b.family ?? "") || a.id.localeCompare(b.id));
+}

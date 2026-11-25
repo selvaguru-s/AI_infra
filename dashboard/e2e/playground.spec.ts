@@ -38,6 +38,18 @@ test.describe.serial("playground", () => {
     if (have.length === 0) await fetch(`${SB}/rest/v1/projects`, { method: "POST", headers: { apikey: SEC, Authorization: `Bearer ${SEC}`, "Content-Type": "application/json" }, body: JSON.stringify({ org_id: orgId, name: "play-app" }) });
   });
 
+  test("the model list offers only models that can be called (not imported, undeployed ones)", async ({ page }) => {
+    await signInToOrg(page);
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Playground" }).click();
+    await expect(page.getByRole("heading", { name: "Playground" })).toBeVisible();
+    await page.getByRole("combobox", { name: /Model/ }).click();
+    await expect(page.getByRole("option", { name: /GPT-5 mini/ }).first()).toBeVisible(); // a model with a deployed route
+    // imported Foundry models have a disabled route and no deployment (module C3b): they must not be offered, and neither must non-chat models
+    await expect(page.getByRole("option", { name: /Kimi-K2\.5|Kimi-K2\.6/ })).toHaveCount(0); // imported, not deployed (kimi-k2.7-code and kimi-k3.1-pro are served, so they may appear)
+    await expect(page.getByRole("option", { name: /FLUX|Whisper|Rerank/i })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  });
+
   test("send a prompt, see the answer, and the request shows up in Logs and ticks the setup step", async ({ page }) => {
     await signInToOrg(page);
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Playground" }).click();
