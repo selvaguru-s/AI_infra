@@ -64,6 +64,8 @@ python3 -m venv tests/e2e/.venv && tests/e2e/.venv/bin/pip install -r tests/e2e/
 
 Leave all provider keys in `.env` empty. `make dev-up` points every provider at the mock LLM.
 
+**Testing against real Azure, cheaply (optional).** Put your Foundry endpoint and key in `.env` as `R1_AZURE_BASE_URL` (for example `https://<resource>.services.ai.azure.com`) and `R1_AZURE_KEY`, start the stack with `scripts/dev-up.sh`, then run `scripts/dev-real.sh`. It replaces only the gateway on :8086 with one that talks to your resource, and stops `monitorworker` and `evalworker`, which would call models on their own and cost money. Only the models you deployed on that resource work (use their deployment names); keep prompts and `max_tokens` small, give the test key a daily budget on the Keys page, and set a budget alert in Azure. `scripts/dev-up.sh` brings the mock back. Never commit `.env`.
+
 ## 4. ClickHouse (analytics) and Jaeger (optional)
 
 The logs, usage, quality and status pages read from ClickHouse. The single binary is not in git (about 890 MB with data):
