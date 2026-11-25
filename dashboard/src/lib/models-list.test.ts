@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogModel, ModelRoute } from "./catalog";
-import { filterOffers, offersOf, offerStats, orderText, paginate, pageNumbers, pinName, sortOffers, type OfferFilter } from "./models-list";
+import { availabilityBadges, callableKind, retirementText, retiresInDays, unitText, filterOffers, offersOf, offerStats, orderText, paginate, pageNumbers, pinName, sortOffers, type OfferFilter } from "./models-list";
 
 const route = (o: Partial<ModelRoute> & { provider: string }): ModelRoute => ({
-  routeId: `r-${o.provider}-${o.priority ?? 1}`, providerName: o.provider.toUpperCase(), providerBadge: "XX", priority: 1, input: 1, output: 2, cached: null, region: "global", trainsOnData: false, priceVerified: true, ...o,
+  routeId: `r-${o.provider}-${o.priority ?? 1}`, providerName: o.provider.toUpperCase(), providerBadge: "XX", priority: 1, input: 1, output: 2, cached: null, region: "global", trainsOnData: false, priceVerified: true, priceUnit: "token", unitPrice: null, callable: true, ...o,
 });
 const model = (id: string, routes: ModelRoute[], o: Partial<CatalogModel> = {}): CatalogModel => ({
   id, name: id.toUpperCase(), vendor: "Acme", family: "f", description: null, released: null, status: "active", capabilities: { chat: true }, context: 1000, maxOutput: null, ownedByOrg: false,
-  routes, fromInput: 1, fromOutput: 2, fromCached: null, lifecycle: "ga", version: null, inputs: ["text"], outputs: ["text"], maxInput: null, trainingCutoff: null, pricesVerified: true, ...o,
+  routes, fromInput: 1, fromOutput: 2, fromCached: null, lifecycle: "ga", version: null, inputs: ["text"], outputs: ["text"], maxInput: null, trainingCutoff: null, pricesVerified: true, kind: "chat", retiresAt: null, ...o,
 });
 const all: OfferFilter = { q: "", vendor: "all", stage: "all", caps: [], provider: "all" };
 
@@ -75,5 +75,49 @@ describe("paging", () => {
     expect(pageNumbers(10, 20)).toEqual([1, 2, "…", 9, 10, 11, "…", 19, 20]);
     expect(pageNumbers(20, 20)).toEqual([1, 2, "…", 19, 20]);
     expect(pageNumbers(4, 9)).toEqual([1, 2, 3, 4, 5, "…", 8, 9]);
+  });
+});
+
+describe("kinds, availability, units and retirement (C4)", () => {
+  const img = model("img-a", [route({ provider: "azure-a", priceUnit: "image", unitPrice: 0.04, input: 0, output: 0, callable: false })], { kind: "image" });
+  const undeployed = model("chat-b", [route({ provider: "azure-a", callable: false })]);
+  const mixed = model("chat-c", [route({ provider: "azure-a", priority: 1, callable: false }), route({ provider: "azure-b", priority: 2 })]);
+  const o = offersOf([gpt, img, undeployed, mixed]);
+  it("filters by type, and 'all' or no type keeps everything", () => {
+    const f = (kind?: string) => filterOffers(o, { ...all, kind }).map((x) => x.model.id);
+    expect(f("image")).toEqual(["img-a"]);
+    expect(f("all")).toHaveLength(o.length);
+    expect(f(undefined)).toHaveLength(o.length);
+    expect(f("tts")).toEqual([]);
+  });
+  it("says which kinds are served and shows text badges, not colour", () => {
+    expect(callableKind("chat")).toBe(true);
+    expect(callableKind("embeddings")).toBe(true);
+    expect(callableKind("image")).toBe(false);
+    expect(availabilityBadges(img, img.routes[0])).toEqual(["Not available yet"]);
+    expect(availabilityBadges(undeployed, undeployed.routes[0])).toEqual(["Not deployed yet"]);
+    expect(availabilityBadges(gpt, gpt.routes[0])).toEqual([]);
+  });
+  it("only deployed routes take part in the failover order", () => {
+    const m = o.filter((x) => x.model.id === "chat-c").map((x) => `${x.route.provider}:${x.order}`);
+    expect(m).toEqual(["azure-b:tried first", "azure-a:not tried yet"]);
+  });
+  it("names the unit of a non-token price", () => {
+    expect(unitText(img.routes[0])).toBe("per image");
+    expect(unitText({ priceUnit: "1k_chars" })).toBe("per 1K characters");
+    expect(unitText({ priceUnit: "token" })).toBe("");
+  });
+  it("sorts non-token prices after token prices", () => {
+    const names = (s: "input" | "output") => sortOffers(offersOf([img, nova]), s).map((x) => x.model.id);
+    expect(names("input")).toEqual(["nova-z", "img-a"]);
+    expect(names("output")).toEqual(["nova-z", "img-a"]);
+  });
+  it("words the retirement date", () => {
+    const now = new Date("2026-11-25T10:00:00Z");
+    expect(retirementText(null, now)).toBeNull();
+    expect(retirementText("2027-02-15", now)).toBe("Retires 15 Feb 2027");
+    expect(retirementText("2026-11-19", now)).toBe("Retired");
+    expect(retirementText("2026-11-25", now)).toBe("Retires 25 Nov 2026");
+    expect(retiresInDays("2026-11-26", now)).toBe(1);
   });
 });

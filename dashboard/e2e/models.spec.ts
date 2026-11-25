@@ -49,7 +49,7 @@ test.describe.serial("models catalog", () => {
     await expect(page.getByText(/^2 models/)).toBeVisible();
     await page.getByLabel("Search models").fill("");
     await page.getByRole("radio", { name: "Embeddings" }).or(page.getByRole("button", { name: "Embeddings" })).first().click();
-    await expect(page.getByText(/^1 model ·/)).toBeVisible();
+    await expect(page.getByText(/^\d+ models? ·/)).toBeVisible(); // the imported Foundry catalog has more embedding models than the one served today
     await expect(page.getByRole("link", { name: "Text Embedding 3 Small" })).toBeVisible();
     await page.getByRole("radio", { name: "Embeddings" }).or(page.getByRole("button", { name: "Embeddings" })).first().click();
     await page.getByRole("combobox", { name: "Sort by" }).click();
@@ -59,16 +59,17 @@ test.describe.serial("models catalog", () => {
     await expect(page.getByRole("link", { name: /GPT-5 mini/ })).toBeVisible();
   });
 
-  // PARKED (Azure-only plan, Z0): checks the provider failover order, which needs a model with two providers (OpenAI direct is off). A1 added the second Azure resource (see tests/e2e/a1_fixture.py); the Playwright version waits for the models page rewrite in module C4.
-  test.fixme("the detail page: stats, providers with failover order, code examples, related models", async ({ page }) => {
+  // C4: rewritten for Azure only. The dev database has one Azure resource, so the model has one provider; the failover order of two resources is covered by tests/e2e/failover_e2e.py.
+  test("the detail page: stats, provider with its pin name, code examples, related models", async ({ page }) => {
     await page.goto("/models");
+    await page.getByLabel("Search models").fill("gpt-5");
     await page.getByRole("link", { name: "GPT-5", exact: true }).first().click();
     await expect(page).toHaveURL(/\/models\/gpt-5$/);
     await expect(page.getByRole("heading", { level: 1, name: "GPT-5" })).toBeVisible();
     await expect(page.getByTestId("model-id")).toHaveText("gpt-5");
     const providers = page.getByRole("region", { name: "Providers" });
-    await expect(providers.getByRole("row", { name: /^Azure OpenAI tried first/ })).toBeVisible(); // Azure is the main provider
-    await expect(providers.getByRole("row", { name: /^OpenAI fallback #1/ })).toBeVisible();
+    await expect(providers.getByRole("row", { name: /^Azure OpenAI tried first/ })).toContainText("azure-openai/gpt-5");
+    await expect(page.getByRole("note")).toHaveCount(0); // served today: no "not deployed yet" notice
     const code = page.getByRole("region", { name: "Use it in your code" });
     await expect(code.getByText(/"model": "gpt-5"/)).toBeVisible();
     await code.getByRole("tab", { name: "Python" }).click();
@@ -111,14 +112,13 @@ test.describe.serial("models catalog", () => {
     await expect(page.getByRole("link", { name: "GPT-5", exact: true })).toHaveCount(0);
   });
 
-  // PARKED (Azure-only plan, Z0): needs offers from OpenAI, Anthropic and Bedrock (all switched off). Rewrite for several Azure resources in module C4.
-  test.fixme("by provider offer: one row per provider with its own price, filters, sorting, paging, copy", async ({ page, context }) => {
+  // C4: rewritten for Azure only (the imported Foundry catalog is listed too, mostly "Not deployed yet").
+  test("by provider offer: one row per provider with its own price, filters, sorting, paging, copy", async ({ page, context }) => {
     test.setTimeout(120_000);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto("/models");
     await expect(page.getByRole("radio", { name: "By provider offer" })).toBeChecked();
-    // the same model appears once per provider, each with that provider's name and the name that picks it
-    for (const [id, name] of [["azure-openai/gpt-5", "Azure OpenAI"], ["openai/gpt-5", "OpenAI"], ["anthropic/claude-sonnet-5-5", "Anthropic"], ["bedrock/claude-sonnet-5-5", "Amazon Bedrock"], ["bedrock/amazon-nova-pro", "Amazon Bedrock"]] as const) {
+    for (const [id, name] of [["azure-openai/gpt-5", "Azure OpenAI"], ["azure-openai/gpt-5-mini", "Azure OpenAI"], ["azure-openai/text-embedding-3-small", "Azure OpenAI"]] as const) {
       await page.getByLabel("Search models").fill(id.split("/")[1]);
       const row = page.locator(`[data-offer="${id}"]`);
       await expect(row).toBeVisible();
@@ -127,58 +127,48 @@ test.describe.serial("models catalog", () => {
     }
     await page.getByLabel("Search models").fill("gpt-5");
     await expect(page.locator('[data-offer="azure-openai/gpt-5"]')).toContainText("tried first");
-    await expect(page.locator('[data-offer="openai/gpt-5"]')).toContainText("fallback #1");
-    // a model offered by only one provider has only one row
-    await page.getByLabel("Search models").fill("amazon-nova-pro");
-    await expect(page.locator("[data-offer]")).toHaveCount(1);
 
     // stats and the provider filter
     await page.getByLabel("Search models").fill("");
-    const stats = page.getByRole("group", { name: "Catalog totals" }).or(page.locator('dl[aria-label="Catalog totals"]'));
-    await expect(stats).toContainText("Offers");
+    await expect(page.locator('dl[aria-label="Catalog totals"]')).toContainText("Offers");
     await page.getByRole("combobox", { name: "Provider" }).click();
-    await page.getByRole("option", { name: "Amazon Bedrock" }).click();
-    const bedrockRows = await page.locator("[data-offer]").evaluateAll((els) => els.map((e) => e.getAttribute("data-offer")!));
-    expect(bedrockRows.length).toBeGreaterThanOrEqual(10);
-    expect(bedrockRows.every((r) => r.startsWith("bedrock/"))).toBe(true);
+    await page.getByRole("option", { name: "Azure OpenAI" }).click();
+    const azureRows = await page.locator("[data-offer]").evaluateAll((els) => els.map((e) => e.getAttribute("data-offer")!));
+    expect(azureRows.length).toBeGreaterThanOrEqual(10);
+    expect(azureRows.every((r) => r.startsWith("azure-openai/"))).toBe(true);
     await page.getByRole("combobox", { name: "Provider" }).click();
     await page.getByRole("option", { name: "All providers" }).click();
 
-    // sorting by input price: the cheapest offer first
+    // sorting by input price: per-token prices ascending, then the models priced per image, second, hour...
+    await page.getByRole("combobox", { name: "Type" }).click();
+    await page.getByRole("option", { name: "Chat", exact: true }).click();
     await page.getByRole("combobox", { name: "Sort by" }).click();
     await page.getByRole("option", { name: "Input price" }).click();
     const prices = await page.locator("[data-offer]").evaluateAll((els) => els.map((e) => Number((e.querySelectorAll("td")[2].textContent ?? "").replace(/[^0-9.]/g, ""))));
     expect(prices).toEqual([...prices].sort((a, b) => a - b));
     await page.getByRole("combobox", { name: "Sort by" }).click();
     await page.getByRole("option", { name: "Model" }).click();
+    await page.getByRole("combobox", { name: "Type" }).click();
+    await page.getByRole("option", { name: "All types" }).click();
 
-    // paging: 50 offers a page
-    const total = ((await rows("model_routes?enabled=eq.true&select=id,models!inner(owner_org_id,enabled)&models.owner_org_id=is.null&models.enabled=eq.true&limit=2000")) as unknown[]).length;
-    const pages = Math.max(1, Math.ceil(total / 50));
-    if (pages > 1) {
-      await expect(page.getByText(new RegExp(`Page 1 of ${pages}`))).toBeVisible();
-      await expect(page.locator("[data-offer]")).toHaveCount(50);
-      const first = await page.locator("[data-offer]").first().getAttribute("data-offer");
-      await page.getByRole("button", { name: "Next page" }).click();
-      await expect(page.getByText(new RegExp(`Page 2 of ${pages}`))).toBeVisible();
-      expect(await page.locator("[data-offer]").first().getAttribute("data-offer")).not.toBe(first);
-      await expect(page.getByRole("button", { name: "Page 2" })).toHaveAttribute("aria-current", "page");
-      await page.getByRole("button", { name: "Previous page" }).click();
-      await expect(page.getByText(new RegExp(`Page 1 of ${pages}`))).toBeVisible();
-    }
+    // paging: 50 offers a page (the imported catalog makes more than one page)
+    await expect(page.getByText(/Page 1 of \d+/)).toBeVisible();
+    const pages = Number(((await page.getByText(/Page 1 of \d+/).textContent()) ?? "").match(/of (\d+)/)![1]);
+    expect(pages).toBeGreaterThan(1);
+    await expect(page.locator("[data-offer]")).toHaveCount(50);
+    const first = await page.locator("[data-offer]").first().getAttribute("data-offer");
+    await page.getByRole("button", { name: "Next page" }).click();
+    await expect(page.getByText(new RegExp(`Page 2 of ${pages}`))).toBeVisible();
+    expect(await page.locator("[data-offer]").first().getAttribute("data-offer")).not.toBe(first);
+    await expect(page.getByRole("button", { name: "Page 2" })).toHaveAttribute("aria-current", "page");
+    await page.getByRole("button", { name: "Previous page" }).click();
+    await expect(page.getByText(new RegExp(`Page 1 of ${pages}`))).toBeVisible();
 
     // copy: the name that picks this provider ends up on the clipboard
-    await page.getByLabel("Search models").fill("claude-sonnet-5-5");
-    await page.getByRole("button", { name: /^Copy bedrock\/claude-sonnet-5-5/ }).click();
+    await page.getByLabel("Search models").fill("gpt-5-mini");
+    await page.getByRole("button", { name: /^Copy azure-openai\/gpt-5-mini/ }).click();
     await expect(page.getByRole("status").filter({ hasText: "Copied" })).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("bedrock/claude-sonnet-5-5");
-
-    // the model's own page lists the same names
-    await page.goto("/models/claude-sonnet-5-5");
-    const providers = page.getByRole("region", { name: "Providers" });
-    await expect(providers.getByRole("row", { name: /^Anthropic tried first/ })).toContainText("anthropic/claude-sonnet-5-5");
-    await expect(providers.getByRole("row", { name: /^Amazon Bedrock fallback #1/ })).toContainText("bedrock/claude-sonnet-5-5");
-    await expect(providers.getByRole("button", { name: /^Copy bedrock\/claude-sonnet-5-5/ })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("azure-openai/gpt-5-mini");
   });
 
   test("the offers list is accessible in light and dark and fits a phone", async ({ page }) => {

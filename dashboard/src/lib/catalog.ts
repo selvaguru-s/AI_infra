@@ -8,13 +8,17 @@ import { createClient } from "@/lib/supabase/server";
  * current org's own markup and its private models). The org id comes from the org cookie, which is only a PREFERENCE:
  * `model_catalog` itself checks membership, so a forged cookie just yields the default prices.
  */
-export type ModelRoute = { routeId: string; provider: string; providerName: string; providerBadge: string; priority: number; input: number; output: number; cached: number | null; region: string; trainsOnData: boolean; priceVerified: boolean };
+export type ModelRoute = { routeId: string; provider: string; providerName: string; providerBadge: string; priority: number; input: number; output: number; cached: number | null; region: string; trainsOnData: boolean; priceVerified: boolean;
+  priceUnit: string; unitPrice: number | null; // priceUnit "token" = input/output per 1M tokens; else unitPrice is per image, second, 1K characters or hour
+  callable: boolean; // false = listed in the catalog but no deployment serves it yet ("Not deployed yet")
+};
 export type CatalogModel = {
   id: string; name: string; vendor: string | null; family: string | null; description: string | null; released: string | null; status: string;
   capabilities: Record<string, boolean>; context: number; maxOutput: number | null; ownedByOrg: boolean;
   routes: ModelRoute[]; fromInput: number; fromOutput: number; fromCached: number | null;
   lifecycle: "ga" | "preview"; version: string | null; inputs: string[]; outputs: string[]; maxInput: number | null; trainingCutoff: string | null;
   pricesVerified: boolean; // every route has a checked price
+  kind: string; retiresAt: string | null;
 };
 export type Viewer = { signedIn: boolean; orgId: string | null };
 export type Catalog = { viewer: Viewer; markupPct: number; models: CatalogModel[] };
@@ -27,13 +31,15 @@ type Row = {
   lifecycle: "ga" | "preview"; version: string | null; input_modalities: string[] | null; output_modalities: string[] | null;
   max_input_tokens: number | null; training_cutoff: string | null; price_verified: boolean;
   route_id: string; provider_name: string | null; provider_badge: string | null;
+  kind: string | null; retires_at: string | null; price_unit: string | null; unit_price: number | string | null; deployed: boolean | null;
 };
 
 export const CAPABILITY_LABEL: Record<string, string> = {
   chat: "Chat", streaming: "Streaming", tools: "Tools", vision: "Vision", json: "JSON", reasoning: "Reasoning", embeddings: "Embeddings",
 };
 
-export async function loadCatalog(): Promise<Catalog> {
+/** `planned: true` also lists the routes nobody can call yet (imported Foundry models without a deployment); only the Models pages ask for that. */
+export async function loadCatalog(opts: { planned?: boolean } = {}): Promise<Catalog> {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getClaims();
   const signedIn = !!auth?.claims?.sub;
@@ -43,11 +49,17 @@ export async function loadCatalog(): Promise<Catalog> {
     const { data: first } = await supabase.from("org_members").select("org_id").eq("user_id", auth!.claims.sub).order("created_at").limit(1).maybeSingle();
     orgId = (first?.org_id as string | undefined) ?? null;
   }
-  const { data, error } = await supabase.rpc("model_catalog", orgId ? { p_org: orgId } : {});
-  if (error) throw new Error(`model catalog: ${error.message}`);
-  const rows = (data ?? []) as Row[];
+  const args = orgId ? { p_org: orgId } : {};
+  const [callableRes, plannedRes] = await Promise.all([
+    supabase.rpc("model_catalog", args),
+    opts.planned ? supabase.rpc("model_catalog_planned", args) : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (callableRes.error) throw new Error(`model catalog: ${callableRes.error.message}`);
+  if (plannedRes.error) throw new Error(`model catalog (planned): ${plannedRes.error.message}`);
+  const rows = (callableRes.data ?? []) as Row[];
+  const plannedRows = (plannedRes.data ?? []) as Row[];
   const byId = new Map<string, CatalogModel>();
-  for (const r of rows) {
+  const add = (r: Row, callable: boolean) => {
     let m = byId.get(r.public_name);
     if (!m) {
       m = {
@@ -56,6 +68,7 @@ export async function loadCatalog(): Promise<Catalog> {
         routes: [], fromInput: Infinity, fromOutput: Infinity, fromCached: null,
         lifecycle: r.lifecycle ?? "ga", version: r.version, inputs: r.input_modalities ?? ["text"], outputs: r.output_modalities ?? ["text"],
         maxInput: r.max_input_tokens, trainingCutoff: r.training_cutoff, pricesVerified: true,
+        kind: r.kind ?? "chat", retiresAt: r.retires_at,
       };
       byId.set(r.public_name, m);
     }
@@ -63,14 +76,24 @@ export async function loadCatalog(): Promise<Catalog> {
       routeId: r.route_id, provider: r.provider, providerName: r.provider_name ?? r.provider, providerBadge: r.provider_badge ?? r.provider.slice(0, 2).toUpperCase(), priority: r.priority, input: Number(r.input_price), output: Number(r.output_price),
       cached: r.cached_input_price === null ? null : Number(r.cached_input_price), region: r.region, trainsOnData: r.trains_on_data,
       priceVerified: !!r.price_verified,
+      priceUnit: r.price_unit ?? "token", unitPrice: r.unit_price === null || r.unit_price === undefined ? null : Number(r.unit_price),
+      callable: callable && r.deployed !== false,
     };
     if (!route.priceVerified) m.pricesVerified = false;
     m.routes.push(route);
-    m.fromInput = Math.min(m.fromInput, route.input);
-    m.fromOutput = Math.min(m.fromOutput, route.output);
-    if (route.cached !== null) m.fromCached = m.fromCached === null ? route.cached : Math.min(m.fromCached, route.cached);
+  };
+  for (const r of rows) add(r, true);
+  for (const r of plannedRows) add(r, false);
+  for (const m of byId.values()) {
+    m.routes.sort((a, b) => Number(b.callable) - Number(a.callable) || a.priority - b.priority); // callable routes first, in failover order
+    const from = m.routes.some((r) => r.callable) ? m.routes.filter((r) => r.callable) : m.routes;
+    for (const r of from) {
+      m.fromInput = Math.min(m.fromInput, r.input);
+      m.fromOutput = Math.min(m.fromOutput, r.output);
+      if (r.cached !== null) m.fromCached = m.fromCached === null ? r.cached : Math.min(m.fromCached, r.cached);
+    }
   }
-  return { viewer: { signedIn, orgId }, markupPct: rows.length ? Number(rows[0].markup_pct) : 0, models: [...byId.values()] };
+  return { viewer: { signedIn, orgId }, markupPct: rows.length || plannedRows.length ? Number((rows[0] ?? plannedRows[0]).markup_pct) : 0, models: [...byId.values()] };
 }
 
 /** Joins the catch-all route segments back into a model id (ids may contain "/"). */

@@ -17,6 +17,7 @@ export type AdminModel = {
   status: "active" | "deprecated"; lifecycle: "ga" | "preview"; version: string | null; capabilities: Record<string, boolean>;
   context_length: number; max_output_tokens: number | null; max_input_tokens: number | null; input_modalities: string[]; output_modalities: string[];
   training_cutoff: string | null; enabled: boolean;
+  kind?: string; // chat, embeddings, image, ... (platform_list_catalog returns it; the form cannot change it yet)
 };
 /** One entry of the change history (platform_list_changes). */
 export type Change = {

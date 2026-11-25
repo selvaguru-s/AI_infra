@@ -668,3 +668,8 @@
 - model_catalog() stays callable-only; model_catalog_planned() lists the routes that are not callable yet, so the Models page can show them marked (C4) without the advisor, evals and pricing code seeing models nobody can call.
 - Prices from the Retail Prices API are a starting value, never "verified": verified_at stays null and an operator verifies. A model without a price has 0: its route must not be switched on before the price is entered.
 - Placeholder baseline scores for imported chat models use the tier formula of migrations 32 and 40, guessed from the model name, all marked not verified.
+
+## 2026-11-25: C4, the Models page shows the whole catalog
+- The public Models pages list not-yet-callable routes too (from model_catalog_planned), marked in words: "Not available yet" for a kind the gateway does not serve, "Not deployed yet" for a served kind whose route has no deployment. Everything else (command palette, advisor, evals) keeps using callable routes only.
+- Only deployed routes count as providers and take part in the failover order shown; the rest say "not tried yet". Non-token prices (per image, second, 1K characters, hour) show in the Input column with the unit and "-" for output, and sort after token prices because the units cannot be compared.
+- The dashboard copy of callableKind must match gateway/internal/server/kinds.go; the operator form still cannot set kind or deployed_at (later ops module).

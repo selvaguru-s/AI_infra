@@ -12,7 +12,7 @@ import { EmptyState } from "@/components/empty-state";
 import { OffersTable } from "@/components/models/offers-table";
 import { TableFrame } from "@gateway/ui/components/form";
 import type { CatalogModel } from "@/lib/catalog";
-import { OFFER_SORTS, PAGE_SIZE, filterOffers, offerStats, offersOf, paginate, sortOffers, type OfferSort } from "@/lib/models-list";
+import { OFFER_SORTS, PAGE_SIZE, availabilityBadges, callableKind, filterOffers, kindLabel, retirementText, unitText, offerStats, offersOf, paginate, sortOffers, type OfferSort } from "@/lib/models-list";
 
 // (kept in sync with lib/catalog.ts; duplicated because that module is server-only)
 const CAP: Record<string, string> = { streaming: "Streaming", tools: "Tools", vision: "Vision", json: "JSON", reasoning: "Reasoning", embeddings: "Embeddings" };
@@ -30,6 +30,40 @@ function Unverified({ m }: { m: CatalogModel }) {
   return <span title="Price not verified yet" className="text-[color:var(--warning-text)]">*<span className="sr-only"> (price not verified)</span></span>;
 }
 
+/** Text badges for a whole model: retirement, and whether anything can be called yet. */
+function modelBadges(m: CatalogModel, now: Date): string[] {
+  const out: string[] = [];
+  const retire = retirementText(m.retiresAt, now);
+  if (retire) out.push(retire);
+  const first = m.routes.find((r) => r.callable) ?? m.routes[0];
+  if (first) out.push(...availabilityBadges(m, first));
+  return out;
+}
+
+/** Input and output cells of the by-model table: the cheapest per-token price, or the cheapest unit price. */
+function ModelPriceCells({ m }: { m: CatalogModel }) {
+  const r = m.routes.find((x) => x.callable) ?? m.routes[0];
+  const unit = r ? unitText(r) : "";
+  if (r && unit) {
+    return (
+      <>
+        <TableCell className="text-right font-mono">{price(r.unitPrice)}<Unverified m={m} /><div className="font-sans text-xs text-muted-foreground">{unit}</div></TableCell>
+        <TableCell className="text-right font-mono"><span aria-label="not priced separately">—</span></TableCell>
+      </>
+    );
+  }
+  return (
+    <>
+      <TableCell className="text-right font-mono">{price(m.fromInput)}<Unverified m={m} /></TableCell>
+      <TableCell className="text-right font-mono">{price(m.fromOutput)}<Unverified m={m} /></TableCell>
+    </>
+  );
+}
+
+const gridRoute = (m: CatalogModel) => m.routes.find((r) => r.callable) ?? m.routes[0];
+const gridUnit = (m: CatalogModel) => { const r = gridRoute(m); return r ? unitText(r) : ""; };
+const gridUnitPrice = (m: CatalogModel) => gridRoute(m)?.unitPrice ?? null;
+
 export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; signedIn: boolean }) {
   const [q, setQ] = useState("");
   const [want, setWant] = useState<string[]>([]);
@@ -39,6 +73,8 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
   const [view, setView] = useState<"table" | "grid">("table");
   const [mode, setMode] = useState<"offers" | "models">("offers"); // one row per provider offer (default) or one row per model
   const [provider, setProvider] = useState("all");
+  const [kind, setKind] = useState("all");
+  const [now] = useState(() => new Date());
   const [offerSort, setOfferSort] = useState<OfferSort>("model");
   const [page, setPage] = useState(1);
 
@@ -49,10 +85,11 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
     for (const o of offers) seen.set(o.route.provider, o.route.providerName);
     return [...seen].sort((a, b) => a[1].localeCompare(b[1]));
   }, [offers]);
-  const filter = useMemo(() => ({ q, vendor, stage, caps: want, provider }), [q, vendor, stage, want, provider]);
+  const kinds = useMemo(() => [...new Set(models.map((m) => m.kind))].sort((a, b) => Number(callableKind(b)) - Number(callableKind(a)) || kindLabel(a).localeCompare(kindLabel(b))), [models]);
+  const filter = useMemo(() => ({ q, vendor, stage, caps: want, provider, kind }), [q, vendor, stage, want, provider, kind]);
   const shownOffers = useMemo(() => sortOffers(filterOffers(offers, filter), offerSort), [offers, filter, offerSort]);
   const paged = paginate(shownOffers, page, PAGE_SIZE);
-  useEffect(() => setPage(1), [q, vendor, stage, want, provider, offerSort, mode]); // a new filter or sort starts at page 1
+  useEffect(() => setPage(1), [q, vendor, stage, want, provider, kind, offerSort, mode]); // a new filter or sort starts at page 1
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const list = models.filter((m) =>
@@ -60,6 +97,7 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
       want.every((c) => m.capabilities[c]) &&
       (vendor === "all" || (m.vendor ?? "Other") === vendor) &&
       (stage === "all" || m.lifecycle === stage) &&
+      (kind === "all" || m.kind === kind) &&
       (provider === "all" || m.routes.some((r) => r.provider === provider)));
     const by: Record<Sort, (a: CatalogModel, b: CatalogModel) => number> = {
       name: (a, b) => a.name.localeCompare(b.name),
@@ -69,7 +107,7 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
       newest: (a, b) => (b.released ?? "").localeCompare(a.released ?? ""),
     };
     return [...list].sort(by[sort]);
-  }, [models, q, want, vendor, stage, sort, provider]);
+  }, [models, q, want, vendor, stage, sort, provider, kind]);
 
   const stats = offerStats(models, offers);
 
@@ -113,6 +151,13 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
               <SelectItem value="preview">Preview</SelectItem>
             </SelectContent>
           </Select>
+          <Select value={kind} onValueChange={setKind}>
+            <SelectTrigger aria-label="Type" className="w-44"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All types</SelectItem>
+              {kinds.map((k) => (<SelectItem key={k} value={k}>{kindLabel(k)}{callableKind(k) ? "" : " (not available yet)"}</SelectItem>))}
+            </SelectContent>
+          </Select>
           <Select value={provider} onValueChange={setProvider}>
             <SelectTrigger aria-label="Provider" className="w-44"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -146,14 +191,14 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
           {Object.entries(CAP).map(([k, l]) => (<ToggleGroupItem key={k} value={k} className="px-3">{l}</ToggleGroupItem>))}
         </ToggleGroup>
         <p className="text-sm text-muted-foreground" aria-live="polite">
-          {mode === "offers" ? `${shownOffers.length} ${shownOffers.length === 1 ? "offer" : "offers"}` : `${shown.length} ${shown.length === 1 ? "model" : "models"}`} · prices per 1M tokens{signedIn ? ", for your organization" : ""} · <span aria-hidden>*</span> price not verified yet
+          {mode === "offers" ? `${shownOffers.length} ${shownOffers.length === 1 ? "offer" : "offers"}` : `${shown.length} ${shown.length === 1 ? "model" : "models"}`} · prices per 1M tokens unless a price says otherwise{signedIn ? ", for your organization" : ""} · <span aria-hidden>*</span> price not verified yet
         </p>
       </div>
 
       {(mode === "offers" ? shownOffers.length : shown.length) === 0 ? (
         <EmptyState icon={Search} title="No models match" hint="Clear a filter or try another search." />
       ) : mode === "offers" ? (
-        <OffersTable offers={paged.items} page={paged.page} pages={paged.pages} total={paged.total} onPage={setPage} />
+        <OffersTable now={now} offers={paged.items} page={paged.page} pages={paged.pages} total={paged.total} onPage={setPage} />
       ) : view === "table" ? (
         <TableFrame>
           <Table>
@@ -176,15 +221,16 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
                     <div className="font-mono text-xs text-muted-foreground">{m.id}{m.vendor ? ` · ${m.vendor}` : ""}</div>
                   </TableCell>
                   <TableCell className="text-right font-mono">{tokens(m.context)}</TableCell>
-                  <TableCell className="text-right font-mono">{price(m.fromInput)}<Unverified m={m} /></TableCell>
-                  <TableCell className="text-right font-mono">{price(m.fromOutput)}<Unverified m={m} /></TableCell>
+                  <ModelPriceCells m={m} />
                   <TableCell className="text-right font-mono">{price(m.fromCached)}</TableCell>
-                  <TableCell className="text-right font-mono">{m.routes.length}</TableCell>
+                  <TableCell className="text-right font-mono">{m.routes.filter((r) => r.callable).length}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       {caps(m).slice(0, 3).map((c) => (<Badge key={c} variant="secondary">{CAP[c]}</Badge>))}
                       {caps(m).length > 3 && <Badge variant="outline">+{caps(m).length - 3}</Badge>}
                       {m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}
+                      {m.kind !== "chat" && <Badge variant="outline">{kindLabel(m.kind)}</Badge>}
+                      {modelBadges(m, now).map((t) => (<Badge key={t} variant="outline">{t}</Badge>))}
                       {m.status === "deprecated" && <Badge variant="outline">Deprecated</Badge>}
                     </div>
                   </TableCell>
@@ -199,14 +245,16 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
             <li key={m.id}>
               <Link href={modelHref(m.id)} className="flex h-full flex-col gap-3 rounded-xl border p-5 transition-colors hover:bg-secondary/60">
                 <div>
-                  <div className="flex items-center gap-2 font-medium">{m.name}{m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}</div>
+                  <div className="flex items-center gap-2 font-medium">{m.name}{m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}{modelBadges(m, now).map((t) => (<Badge key={t} variant="outline">{t}</Badge>))}</div>
                   <div className="font-mono text-xs text-muted-foreground">{m.id}</div>
                 </div>
                 {m.description && <p className="line-clamp-2 text-sm text-muted-foreground">{m.description}</p>}
                 <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground">
                   <span>{tokens(m.context)} context</span>
-                  <span>{price(m.fromInput)}<Unverified m={m} /> in</span>
-                  <span>{price(m.fromOutput)}<Unverified m={m} /> out</span>
+                  {gridUnit(m) ? <span>{price(gridUnitPrice(m))}<Unverified m={m} /> {gridUnit(m)}</span> : (<>
+                    <span>{price(m.fromInput)}<Unverified m={m} /> in</span>
+                    <span>{price(m.fromOutput)}<Unverified m={m} /> out</span>
+                  </>)}
                 </div>
               </Link>
             </li>

@@ -25,6 +25,8 @@ function CheckRow({ id, label, checked, onChange }: { id: string; label: string;
 
 const toggle = (list: string[], v: string, on: boolean) => (on ? [...new Set([...list, v])] : list.filter((x) => x !== v));
 
+const KIND_WORD: Record<string, string> = { chat: "Chat", embeddings: "Embeddings", audio: "Audio chat", image: "Image", video: "Video", stt: "Speech to text", tts: "Text to speech", realtime: "Realtime", rerank: "Rerank", ocr: "Document (OCR)" };
+
 export function ModelsTab({ models, routes }: { models: AdminModel[]; routes: AdminRoute[] }) {
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
@@ -76,18 +78,19 @@ export function ModelsTab({ models, routes }: { models: AdminModel[]; routes: Ad
         <Table aria-label="Models">
           <TableHeader>
             <TableRow>
-              <TableHead>Model</TableHead><TableHead>Vendor</TableHead><TableHead className="text-right">Context</TableHead><TableHead>Abilities</TableHead><TableHead>Stage</TableHead>
+              <TableHead>Model</TableHead><TableHead>Vendor</TableHead><TableHead>Type</TableHead><TableHead className="text-right">Context</TableHead><TableHead>Abilities</TableHead><TableHead>Stage</TableHead>
               <TableHead className="text-right">Offers on</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {shown.length === 0 && <TableRow><TableCell colSpan={8} className="text-muted-foreground">No models match.</TableCell></TableRow>}
+            {shown.length === 0 && <TableRow><TableCell colSpan={9} className="text-muted-foreground">No models match.</TableCell></TableRow>}
             {shown.map((m) => {
               const c = counts[m.public_name] ?? { total: 0, on: 0 };
               return (
                 <TableRow key={m.id}>
                   <TableCell><div className="font-medium">{m.display_name}</div><div className="font-mono text-xs text-muted-foreground">{m.public_name}</div></TableCell>
                   <TableCell>{m.vendor ?? "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap">{KIND_WORD[m.kind ?? "chat"] ?? m.kind}{m.kind && m.kind !== "chat" && m.kind !== "embeddings" ? <span className="block text-xs text-muted-foreground">not served yet</span> : null}</TableCell>
                   <TableCell className="text-right font-mono">{m.context_length.toLocaleString("en-US")}</TableCell>
                   <TableCell className="max-w-56 text-sm">{capabilityList(m).map((x) => CAP_WORD[x] ?? x).join(", ") || "—"}</TableCell>
                   <TableCell className="whitespace-nowrap">

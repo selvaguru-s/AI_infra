@@ -10,11 +10,46 @@ export const PAGE_SIZE = 50;
 /** "tried first" for the first provider of a model, "fallback #n" for the others (routes come in failover order, switched-off offers are not in the list). */
 export const orderText = (index: number): string => (index === 0 ? "tried first" : `fallback #${index}`);
 
+/** Plain names of the model kinds (the Type filter and the badges). */
+export const KIND_LABEL: Record<string, string> = {
+  chat: "Chat", embeddings: "Embeddings", audio: "Audio chat", image: "Image", video: "Video", stt: "Speech to text", tts: "Text to speech", realtime: "Realtime", rerank: "Rerank", ocr: "Document (OCR)",
+};
+/** The kinds the gateway serves today (kept in sync with callableKind in gateway/internal/server/kinds.go). */
+export const callableKind = (kind: string): boolean => kind === "chat" || kind === "embeddings";
+export const kindLabel = (kind: string): string => KIND_LABEL[kind] ?? kind;
+
+const UNIT_TEXT: Record<string, string> = { image: "per image", second: "per second", "1k_chars": "per 1K characters", hour: "per hour" };
+/** "per image" etc. for a route that is not priced per token; "" for token routes. */
+export const unitText = (r: Pick<ModelRoute, "priceUnit">): string => (r.priceUnit === "token" ? "" : UNIT_TEXT[r.priceUnit] ?? `per ${r.priceUnit}`);
+
+/** Days from `now` to the retirement date (negative = already retired); null when no date is known. */
+export function retiresInDays(retiresAt: string | null, now: Date): number | null {
+  if (!retiresAt) return null;
+  const t = Date.parse(`${retiresAt}T00:00:00Z`);
+  return Number.isFinite(t) ? Math.floor((t - Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())) / 86_400_000) : null;
+}
+/** Badge text for a retirement date: "Retired" once past, "Retires 15 Feb 2027" otherwise, null when there is none. */
+export function retirementText(retiresAt: string | null, now: Date): string | null {
+  const d = retiresInDays(retiresAt, now);
+  if (d === null) return null;
+  if (d < 0) return "Retired";
+  return `Retires ${new Date(`${retiresAt}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`;
+}
+
+/** Text badges for an offer, never colour alone: the kind is not served yet, or the route has no deployment yet. */
+export function availabilityBadges(m: Pick<CatalogModel, "kind">, r: Pick<ModelRoute, "callable">): string[] {
+  const out: string[] = [];
+  if (!callableKind(m.kind)) out.push("Not available yet");
+  else if (!r.callable) out.push("Not deployed yet");
+  return out;
+}
+
 export function offersOf(models: CatalogModel[]): Offer[] {
   const out: Offer[] = [];
   for (const m of models) {
-    const routes = [...m.routes].sort((a, b) => a.priority - b.priority);
-    routes.forEach((r, i) => out.push({ key: r.routeId || `${m.id}|${r.provider}|${r.priority}`, model: m, route: r, order: orderText(i) }));
+    const routes = [...m.routes].sort((a, b) => Number(b.callable) - Number(a.callable) || a.priority - b.priority);
+    let tried = 0; // only routes that can be called take part in failover
+    for (const r of routes) out.push({ key: r.routeId || `${m.id}|${r.provider}|${r.priority}`, model: m, route: r, order: r.callable ? orderText(tried++) : "not tried yet" });
   }
   return out;
 }
@@ -22,7 +57,7 @@ export function offersOf(models: CatalogModel[]): Offer[] {
 /** What a caller writes to pick this provider: "azure-eastus2/gpt-5". */
 export const pinName = (o: Pick<Offer, "model" | "route">): string => `${o.route.provider}/${o.model.id}`;
 
-export type OfferFilter = { q: string; vendor: string; stage: "all" | "ga" | "preview"; caps: string[]; provider: string };
+export type OfferFilter = { q: string; vendor: string; stage: "all" | "ga" | "preview"; caps: string[]; provider: string; kind?: string };
 
 export function filterOffers(offers: Offer[], f: OfferFilter): Offer[] {
   const needle = f.q.trim().toLowerCase();
@@ -31,15 +66,19 @@ export function filterOffers(offers: Offer[], f: OfferFilter): Offer[] {
     f.caps.every((c) => m.capabilities[c]) &&
     (f.vendor === "all" || (m.vendor ?? "Other") === f.vendor) &&
     (f.stage === "all" || m.lifecycle === f.stage) &&
-    (f.provider === "all" || r.provider === f.provider));
+    (f.provider === "all" || r.provider === f.provider) &&
+    (!f.kind || f.kind === "all" || m.kind === f.kind));
 }
+
+/** Per-token prices sort by price; other units cannot be compared with them, so they go last. */
+const sortPrice = (r: ModelRoute, side: "input" | "output"): number => (r.priceUnit === "token" ? r[side] : Number.POSITIVE_INFINITY);
 
 export function sortOffers(offers: Offer[], sort: OfferSort): Offer[] {
   const by: Record<OfferSort, (a: Offer, b: Offer) => number> = {
     model: (a, b) => a.model.name.localeCompare(b.model.name) || a.route.priority - b.route.priority,
     provider: (a, b) => a.route.providerName.localeCompare(b.route.providerName) || a.model.name.localeCompare(b.model.name),
-    input: (a, b) => a.route.input - b.route.input || a.model.name.localeCompare(b.model.name),
-    output: (a, b) => a.route.output - b.route.output || a.model.name.localeCompare(b.model.name),
+    input: (a, b) => sortPrice(a.route, "input") - sortPrice(b.route, "input") || a.model.name.localeCompare(b.model.name),
+    output: (a, b) => sortPrice(a.route, "output") - sortPrice(b.route, "output") || a.model.name.localeCompare(b.model.name),
     context: (a, b) => b.model.context - a.model.context || a.model.name.localeCompare(b.model.name),
     newest: (a, b) => (b.model.released ?? "").localeCompare(a.model.released ?? "") || a.model.name.localeCompare(b.model.name),
   };

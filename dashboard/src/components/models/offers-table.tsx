@@ -8,7 +8,7 @@ import { TableFrame } from "@gateway/ui/components/form";
 import { Badge } from "@gateway/ui/components/ui/badge";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
-import { pageNumbers, pinName, type Offer } from "@/lib/models-list";
+import { availabilityBadges, kindLabel, pageNumbers, pinName, retirementText, unitText, type Offer } from "@/lib/models-list";
 
 // (kept in sync with lib/catalog.ts; duplicated because that module is server-only)
 const CAP: Record<string, string> = { streaming: "Streaming", tools: "Tools", vision: "Vision", json: "JSON", reasoning: "Reasoning", embeddings: "Embeddings" };
@@ -22,7 +22,26 @@ function Unverified({ ok }: { ok: boolean }) {
   return <span title="Price not verified yet" className="text-[color:var(--warning-text)]">*<span className="sr-only"> (price not verified)</span></span>;
 }
 
-export function OffersTable({ offers, page, pages, total, onPage }: { offers: Offer[]; page: number; pages: number; total: number; onPage: (p: number) => void }) {
+/** The input and output price cells of a route: per 1M tokens, or one price per image, second, 1K characters or hour. */
+function PriceCells({ r }: { r: Offer["route"] }) {
+  const unit = unitText(r);
+  if (unit) {
+    return (
+      <>
+        <TableCell className="text-right font-mono">{price(r.unitPrice)}<Unverified ok={r.priceVerified} /><div className="font-sans text-xs text-muted-foreground">{unit}</div></TableCell>
+        <TableCell className="text-right font-mono"><span aria-label="not priced separately">—</span></TableCell>
+      </>
+    );
+  }
+  return (
+    <>
+      <TableCell className="text-right font-mono">{price(r.input)}<Unverified ok={r.priceVerified} /></TableCell>
+      <TableCell className="text-right font-mono">{price(r.output)}<Unverified ok={r.priceVerified} /></TableCell>
+    </>
+  );
+}
+
+export function OffersTable({ now, offers, page, pages, total, onPage }: { now: Date; offers: Offer[]; page: number; pages: number; total: number; onPage: (p: number) => void }) {
   return (
     <div className="flex flex-col gap-3">
       <TableFrame>
@@ -41,6 +60,7 @@ export function OffersTable({ offers, page, pages, total, onPage }: { offers: Of
           <TableBody>
             {offers.map(({ key, model: m, route: r, order }) => {
               const caps = Object.keys(CAP).filter((k) => m.capabilities[k]);
+              const retire = retirementText(m.retiresAt, now);
               return (
                 <TableRow key={key} data-offer={`${r.provider}/${m.id}`}>
                   <TableCell>
@@ -56,18 +76,20 @@ export function OffersTable({ offers, page, pages, total, onPage }: { offers: Of
                     <div className="flex items-center gap-1.5">
                       <Link href={href(m.id)} className="font-medium hover:underline">{m.name}</Link>
                       {m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}
+                      {retire && <Badge variant="outline">{retire}</Badge>}
+                      {availabilityBadges(m, r).map((t) => (<Badge key={t} variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">{t}</Badge>))}
                     </div>
                     <div className="flex items-center gap-1">
                       <span className="font-mono text-xs text-muted-foreground">{pinName({ model: m, route: r })}</span>
                       <CopyName text={pinName({ model: m, route: r })} label={`Copy ${pinName({ model: m, route: r })}, the model name that uses ${r.providerName}`} />
                     </div>
                   </TableCell>
-                  <TableCell className="text-right font-mono">{price(r.input)}<Unverified ok={r.priceVerified} /></TableCell>
-                  <TableCell className="text-right font-mono">{price(r.output)}<Unverified ok={r.priceVerified} /></TableCell>
+                  <PriceCells r={r} />
                   <TableCell className="text-right font-mono">{price(r.cached)}</TableCell>
                   <TableCell className="text-right font-mono">{tokens(m.context)}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
+                      {m.kind !== "chat" && <Badge variant="outline">{kindLabel(m.kind)}</Badge>}
                       {caps.slice(0, 3).map((c) => (<Badge key={c} variant="secondary">{CAP[c]}</Badge>))}
                       {caps.length > 3 && <Badge variant="outline">+{caps.length - 3}</Badge>}
                     </div>
