@@ -164,6 +164,11 @@ func (c *Credits) FinishFlush(ctx context.Context, org, id string, newBalance in
 	return err
 }
 
+// Forget drops everything Redis holds about an organization (used when the org was deleted, so its usage can never be posted).
+func (c *Credits) Forget(ctx context.Context, org string) error {
+	return c.RDB.Del(ctx, key(org)).Err()
+}
+
 // Orgs lists the organizations this Redis knows about.
 func (c *Credits) Orgs(ctx context.Context) ([]string, error) {
 	var out []string

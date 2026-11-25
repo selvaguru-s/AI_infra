@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,12 +24,35 @@ type Payment struct {
 	ReceiptNo   int64  `json:"receipt_no"`
 }
 
+// ErrOrgGone: the organization no longer exists (deleted), so nothing can ever be posted for it.
+var ErrOrgGone = errors.New("organization no longer exists")
+
+// httpError is a non-2xx answer from Supabase. Its text is the same as before the type existed.
+type httpError struct {
+	Method, Path string
+	Status       int
+	Body         string
+}
+
+func (e *httpError) Error() string {
+	return fmt.Sprintf("supabase %s %s: %d %.200s", e.Method, e.Path, e.Status, e.Body)
+}
+
+// isForeignKeyViolation: Postgres 23503 reaches us as HTTP 409 with {"code":"23503",...}.
+func (e *httpError) isForeignKeyViolation() bool {
+	var b struct {
+		Code string `json:"code"`
+	}
+	return e.Status == http.StatusConflict && json.Unmarshal([]byte(e.Body), &b) == nil && b.Code == "23503"
+}
+
 // Store is the billing persistence (Supabase, service key). Everything that moves money goes through Apply.
 type Store interface {
 	Settings(ctx context.Context) (Settings, error)
 	Balance(ctx context.Context, org string) (int64, error)
 	Balances(ctx context.Context, orgs []string) (map[string]int64, error)
 	// Apply posts one ledger line idempotently (the same idem key never posts twice): applied=false means it already existed.
+	// An organization that was deleted gives an error that satisfies errors.Is(err, ErrOrgGone).
 	Apply(ctx context.Context, org, kind string, amountMicro int64, idem, ref string, meta map[string]any) (applied bool, balance int64, err error)
 	CreatePayment(ctx context.Context, org, provider, ref string, cents int, createdBy string) (Payment, error)
 	PaymentByRef(ctx context.Context, provider, ref string) (*Payment, error)
@@ -71,7 +95,7 @@ func (s *Supabase) do(ctx context.Context, method, path string, body any, prefer
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("supabase %s %s: %d %.200s", method, path, resp.StatusCode, raw)
+		return &httpError{Method: method, Path: path, Status: resp.StatusCode, Body: string(raw)}
 	}
 	if out != nil && len(raw) > 0 {
 		return json.Unmarshal(raw, out)
@@ -122,6 +146,11 @@ func (s *Supabase) Apply(ctx context.Context, org, kind string, amount int64, id
 		Balance int64 `json:"balance"`
 	}
 	err := s.do(ctx, "POST", "rpc/billing_apply", map[string]any{"p_org": org, "p_kind": kind, "p_amount": amount, "p_idem": idem, "p_ref": ref, "p_meta": meta}, "", &rows)
+	// billing_apply inserts the org's balance row first, so a deleted org fails on that foreign key (23503): final, never retry it
+	var he *httpError
+	if errors.As(err, &he) && he.isForeignKeyViolation() {
+		return false, 0, fmt.Errorf("billing_apply: %w", ErrOrgGone)
+	}
 	if err != nil || len(rows) != 1 {
 		return false, 0, fmt.Errorf("billing_apply: %v (%d rows)", err, len(rows))
 	}

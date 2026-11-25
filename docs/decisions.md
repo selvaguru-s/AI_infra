@@ -678,3 +678,8 @@
 - max_tokens is renamed to max_completion_tokens by model family (gpt-N with 5 <= N < 30, o-series), not by a fixed list of names.
 - Azure refuses function tools on chat completions for some reasoning models (gpt-6-sol) unless reasoning_effort is "none". The adapter retries once with "none" only on that exact refusal and only when the caller chose no effort, so Anthropic /v1/messages tool use works. The cost is that the call runs without reasoning; a caller who wants reasoning with tools should use /v1/responses, which Azure allows.
 - Connections: about 1 in 5 new connections to the Azure resource were closed with EOF during setup. The shared HTTP client retries those (up to 5 attempts when nothing was sent; one retry when the connection was obtained and closed without an answer, which could in rare cases run a call twice).
+
+## 2026-11-25: B1, billing defaults and deleted organizations
+- Platform defaults confirmed by the user: 5% markup and 0% BYOK fee (billing_settings already held these values, so nothing changed in the database; operators can still change them in the operator app).
+- Usage of a deleted organization cannot be posted (billing_apply fails on the org foreign key, Postgres 23503, HTTP 409), so the billing worker drops that organization's Redis credit entry and logs it once instead of retrying forever. Any other failure is still retried with the same flush id.
+- A failed-payment webhook now reports a lost status write, so the processor retries the event and a later "succeeded" event cannot credit a payment that should be failed.

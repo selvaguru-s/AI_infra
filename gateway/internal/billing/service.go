@@ -117,7 +117,11 @@ func (s *Service) HandleWebhook(ctx context.Context, provider string, h http.Hea
 	switch ev.Type {
 	case EventPaymentFailed:
 		if pay.Status == "pending" {
-			_ = s.Store.SetPaymentStatus(ctx, pay.ID, "failed", ev.FailureReason)
+			// a lost status write would leave the payment pending, and a later "succeeded" event would credit it: report the failure
+			// so the processor retries this event (the event is recorded only after this succeeds)
+			if err := s.Store.SetPaymentStatus(ctx, pay.ID, "failed", ev.FailureReason); err != nil {
+				return "", err
+			}
 		}
 		return done(Failed)
 	case EventPaymentSucceeded:
@@ -194,6 +198,16 @@ func (f *Flusher) Tick(ctx context.Context) (int, error) {
 		}
 		// 2. post with the flush id as the idempotency key: retrying after a crash cannot charge twice
 		_, newBal, err := f.Store.Apply(ctx, org, "usage", -amount, "usage:"+id, "metered usage", map[string]any{"flush_id": id})
+		if errors.Is(err, ErrOrgGone) {
+			// the organization was deleted: its usage can never be posted, so retrying forever only fills the log. Drop its cache entry.
+			if f.Log != nil {
+				f.Log.Info("organization no longer exists, dropping its unposted usage", "org", org, "amount_micro", amount)
+			}
+			if ferr := f.Credits.Forget(ctx, org); ferr != nil {
+				firstErr = ferr
+			}
+			continue
+		}
 		if err != nil {
 			if f.Log != nil {
 				f.Log.Warn("could not post usage, will retry the same flush", "org", org, "err", err)

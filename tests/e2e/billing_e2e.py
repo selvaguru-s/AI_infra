@@ -147,5 +147,17 @@ check(st in (401, 403) or rows in ([], None), f"a user cannot edit the ledger [{
 st, rows = supa.as_user(other_jwt, "GET", f"/rest/v1/credit_ledger?org_id=eq.{org}&select=id")
 check(rows == [], "another organization's user cannot read the ledger")
 
+# 6. B1: usage of a deleted organization is dropped, not retried forever
+gone_email = f"billing-gone-{time.time_ns()}@gateway.local"
+gone_jwt, gone_org, _ = supa.owner_setup(gone_email, "billing-gone")
+st, _ = supa.service("DELETE", f"/rest/v1/orgs?id=eq.{gone_org}")
+check(st in (200, 204), f"setup: the organization is deleted [{st}]")
+# a stale Redis entry with usage nobody can post any more (what a deleted org left behind before this fix)
+redis("hset", f"gw:credit:{gone_org}", "sb", "1000000", "pending", "500000")
+check(redis("exists", f"gw:credit:{gone_org}") == "1", "setup: the stale credit entry exists")
+check(wait(lambda: redis("exists", f"gw:credit:{gone_org}") == "0", 20), "the worker drops the deleted organization's entry instead of retrying it forever")
+check(balance(org) is not None and chat() in (200, 402), "other organizations are still served and charged after that")
+supa.service("DELETE", f"/auth/v1/admin/users/{supa.ensure_user(gone_email)[1]}")  # clean up the throwaway user
+
 print("\nbilling e2e:", "ALL PASSED" if fails == 0 else f"{fails} FAILED")
 sys.exit(1 if fails else 0)

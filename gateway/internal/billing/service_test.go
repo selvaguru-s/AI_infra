@@ -13,15 +13,17 @@ import (
 
 // memLedger is an in-memory Store with the same idempotency rules as the SQL functions.
 type memLedger struct {
-	mu        sync.Mutex
-	settings  Settings
-	bal       map[string]int64
-	idems     map[string]bool
-	lines     []string
-	payments  map[string]*Payment // by id
-	events    map[string]bool
-	n         int
-	failApply error
+	mu         sync.Mutex
+	settings   Settings
+	bal        map[string]int64
+	idems      map[string]bool
+	lines      []string
+	payments   map[string]*Payment // by id
+	events     map[string]bool
+	n          int
+	failApply  error
+	failStatus error
+	gone       map[string]bool // deleted organizations: posting for them fails for good
 }
 
 func newLedger() *memLedger {
@@ -46,6 +48,9 @@ func (m *memLedger) Balances(_ context.Context, orgs []string) (map[string]int64
 func (m *memLedger) Apply(_ context.Context, org, kind string, amt int64, idem, ref string, _ map[string]any) (bool, int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.gone[org] {
+		return false, 0, fmt.Errorf("billing_apply: %w", ErrOrgGone)
+	}
 	if m.failApply != nil {
 		return false, 0, m.failApply
 	}
@@ -80,6 +85,9 @@ func (m *memLedger) PaymentByRef(_ context.Context, provider, ref string) (*Paym
 func (m *memLedger) SetPaymentStatus(_ context.Context, id, status, _ string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.failStatus != nil {
+		return m.failStatus
+	}
 	if p := m.payments[id]; p != nil && p.Status == "pending" {
 		p.Status = status
 	}
@@ -253,5 +261,61 @@ func TestFlusherPostsUsageExactlyOnceEvenWhenConfirmationIsLost(t *testing.T) {
 	led.failApply = nil
 	if flushed, err := f.Tick(bg); err != nil || flushed != 1 {
 		t.Fatalf("%d %v", flushed, err)
+	}
+}
+
+// B1: usage of a deleted organization used to be retried forever.
+func TestFlusherDropsADeletedOrganizationAndKeepsFlushingTheOthers(t *testing.T) {
+	led := newLedger()
+	led.bal["live"], led.bal["dead"] = 10_000_000, 10_000_000
+	cr, _ := newCredits(t, 0)
+	cr.Source = led
+	for _, org := range []string{"live", "dead"} {
+		cr.Reserve(bg, org, 1_000_000)
+		cr.Settle(bg, org, 1_000_000, 400_000)
+	}
+	led.gone = map[string]bool{"dead": true}
+	f := &Flusher{Store: led, Credits: cr}
+	flushed, err := f.Tick(bg)
+	if err != nil || flushed != 1 {
+		t.Fatalf("the deleted org is not an error and the live org is flushed: %d %v", flushed, err)
+	}
+	if led.bal["live"] != 9_600_000 {
+		t.Fatalf("live org charged once: %d", led.bal["live"])
+	}
+	orgs, _ := cr.Orgs(bg)
+	if len(orgs) != 1 || orgs[0] != "live" {
+		t.Fatalf("the deleted org's Redis entry must be gone, got %v", orgs)
+	}
+	// the next cycle has nothing left to retry for it
+	if flushed, err := f.Tick(bg); err != nil || flushed != 0 {
+		t.Fatalf("second cycle: %d %v", flushed, err)
+	}
+	// an ordinary failure still keeps the usage for a retry (only a deleted org is dropped)
+	cr.Reserve(bg, "live", 100_000)
+	cr.Settle(bg, "live", 100_000, 100_000)
+	led.failApply = errors.New("supabase down")
+	if _, err := f.Tick(bg); err == nil {
+		t.Fatal("a transient failure is still reported")
+	}
+	if orgs, _ := cr.Orgs(bg); len(orgs) != 1 {
+		t.Fatalf("a transient failure must not drop the org: %v", orgs)
+	}
+}
+
+// B1: a lost status write must not leave a failed payment pending (a later 'succeeded' event would credit it).
+func TestLostFailedStatusWriteIsReportedSoTheProcessorRetries(t *testing.T) {
+	svc, led, _ := newSvc(t)
+	c, _ := svc.CreateCheckout(bg, "org1", "u", "dummy", 25)
+	led.failStatus = errors.New("db dropped the call")
+	if _, err := webhook(t, svc, EventPaymentFailed, "evt_f", c.Ref, 2500); err == nil {
+		t.Fatal("the failure must be reported")
+	}
+	led.failStatus = nil
+	if out, err := webhook(t, svc, EventPaymentFailed, "evt_f", c.Ref, 2500); err != nil || out != Failed || led.payments[c.PaymentID].Status != "failed" {
+		t.Fatalf("the retried event records the failure: %v %v", out, err)
+	}
+	if _, err := webhook(t, svc, EventPaymentSucceeded, "evt_late", c.Ref, 2500); !errors.Is(err, ErrPayment) || led.bal["org1"] != 0 {
+		t.Fatalf("and a late success credits nothing: %v", err)
 	}
 }
