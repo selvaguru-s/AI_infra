@@ -9,6 +9,7 @@ export type AdminRoute = {
   id: string; model: string; provider: string; provider_model_id: string; priority: number;
   input_price: number | string; output_price: number | string; cached_input_price: number | string | null;
   region: string; trains_on_data: boolean; enabled: boolean; verified_at: string | null;
+  price_unit?: "token" | "image" | "second" | "1k_chars" | "hour"; unit_price?: number | string | null; deployed_at?: string | null; // platform_list_catalog returns them (migration 20261124000005)
 };
 export const CAPABILITIES = ["chat", "streaming", "tools", "vision", "json", "reasoning", "embeddings"] as const;
 export const MODALITIES = ["text", "image", "audio", "video", "embedding", "file"] as const;
@@ -66,7 +67,7 @@ export const offerToForm = (r: AdminRoute): OfferForm => ({
   cached: r.cached_input_price === null ? "" : String(Number(r.cached_input_price)), region: r.region, trainsOnData: r.trains_on_data, enabled: r.enabled, verified: r.verified_at !== null,
 });
 
-const priceBad = (v: string, optional: boolean): boolean => {
+export const priceBad = (v: string, optional: boolean): boolean => {
   if (v.trim() === "") return !optional;
   const n = Number(v);
   return !Number.isFinite(n) || n < 0 || n > MAX_PRICE;
@@ -107,7 +108,7 @@ export function orderLabel(r: AdminRoute, siblings: AdminRoute[]): string {
   return i <= 0 ? "tried first" : `fallback #${i}`;
 }
 
-export type OfferFilter = { q: string; provider: string; state: "all" | "on" | "off" | "unverified" };
+export type OfferFilter = { q: string; provider: string; state: "all" | "on" | "off" | "unverified" | "noprice" };
 export function filterOffers(routes: AdminRoute[], f: OfferFilter, modelNames: Map<string, string> = new Map()): AdminRoute[] {
   const needle = f.q.trim().toLowerCase();
   return routes.filter((r) => {
@@ -115,6 +116,7 @@ export function filterOffers(routes: AdminRoute[], f: OfferFilter, modelNames: M
     if (f.state === "on" && !r.enabled) return false;
     if (f.state === "off" && r.enabled) return false;
     if (f.state === "unverified" && r.verified_at !== null) return false;
+    if (f.state === "noprice" && !(Number(r.input_price) === 0 && Number(r.output_price) === 0)) return false; // imported without a price: must be filled before it is switched on
     if (needle && !`${r.model} ${modelNames.get(r.model) ?? ""} ${r.provider} ${r.provider_model_id}`.toLowerCase().includes(needle)) return false;
     return true;
   });
@@ -258,3 +260,67 @@ export function isCurrentState(list: Change[], c: Change): boolean {
   return newest.id === c.id || stateOf(newest) === stateOf(c);
 }
 export const canUndo = (list: Change[], c: Change): boolean => c.action !== "delete" && isCurrentState(list, c);
+
+
+// ---------------------------------------------------------------- price sheet (module "Prices")
+/** What one row of the price sheet holds while it is being edited (text, as typed). */
+export type PriceEdit = { input: string; output: string; cached: string; verified: boolean };
+/** Only routes priced per 1M tokens can be edited in the sheet; image, second, hour and 1K-character prices have their own unit price column. */
+export const isTokenRoute = (r: AdminRoute): boolean => (r.price_unit ?? "token") === "token";
+export const priceEditOf = (r: AdminRoute): PriceEdit => ({
+  input: String(Number(r.input_price)), output: String(Number(r.output_price)), cached: r.cached_input_price === null ? "" : String(Number(r.cached_input_price)), verified: r.verified_at !== null,
+});
+
+/** A plain-words problem with an edited row, or null. The cached price may stay empty. */
+export function priceEditProblem(e: PriceEdit): string | null {
+  if (priceBad(e.input, false) || priceBad(e.output, false) || priceBad(e.cached, true)) return `Prices are numbers between 0 and ${MAX_PRICE.toLocaleString("en-US")} (USD per 1M tokens); the cache read price may stay empty.`;
+  return null;
+}
+
+/**
+ * The JSON patch for platform_save_route with ONLY what changed, or null when nothing did. `verified` is sent explicitly whenever anything changed:
+ * the database clears "checked" on a changed price unless it is told to keep it, so a sheet row never leaves a price checked by accident.
+ */
+export function pricePatch(r: AdminRoute, e: PriceEdit): Record<string, unknown> | null {
+  const patch: Record<string, unknown> = {};
+  if (Number(e.input) !== Number(r.input_price)) patch.input_price = Number(e.input);
+  if (Number(e.output) !== Number(r.output_price)) patch.output_price = Number(e.output);
+  const was = r.cached_input_price === null ? null : Number(r.cached_input_price);
+  const now = e.cached.trim() === "" ? null : Number(e.cached);
+  if (now !== was) patch.cached_input_price = now;
+  const priceChanged = Object.keys(patch).length > 0;
+  if (priceChanged || e.verified !== (r.verified_at !== null)) patch.verified = e.verified;
+  return Object.keys(patch).length === 0 ? null : patch;
+}
+
+/** The rows of the sheet that really changed, with their patches (rows whose text was typed back to the original are not changes). */
+export function changedPriceRows(routes: AdminRoute[], edits: Map<string, PriceEdit>): { route: AdminRoute; edit: PriceEdit; patch: Record<string, unknown> }[] {
+  const out: { route: AdminRoute; edit: PriceEdit; patch: Record<string, unknown> }[] = [];
+  for (const r of routes) {
+    const e = edits.get(r.id);
+    const patch = e ? pricePatch(r, e) : null;
+    if (e && patch) out.push({ route: r, edit: e, patch });
+  }
+  return out;
+}
+
+/** Checks a patch that arrives at the server action: only the four known keys, numbers in range, at least one key. */
+export function validatePricePatch(patch: unknown): string | null {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return "Invalid price change.";
+  const p = patch as Record<string, unknown>;
+  const keys = Object.keys(p);
+  if (keys.length === 0 || keys.some((k) => !["input_price", "output_price", "cached_input_price", "verified"].includes(k))) return "Invalid price change.";
+  const num = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= MAX_PRICE;
+  if (("input_price" in p && !num(p.input_price)) || ("output_price" in p && !num(p.output_price))) return `Prices are numbers between 0 and ${MAX_PRICE.toLocaleString("en-US")}.`;
+  if ("cached_input_price" in p && p.cached_input_price !== null && !num(p.cached_input_price)) return `Prices are numbers between 0 and ${MAX_PRICE.toLocaleString("en-US")}.`;
+  if ("verified" in p && typeof p.verified !== "boolean") return "Invalid price change.";
+  return null;
+}
+
+/** What a customer pays per 1M tokens: the provider price plus the platform markup. Text with at least 2 and at most 4 decimals ("2.10", "0.0063"). */
+export function customerPriceText(providerUsd: number, markupPct: number): string {
+  if (!Number.isFinite(providerUsd) || !Number.isFinite(markupPct)) return "—";
+  const s = (providerUsd * (1 + markupPct / 100)).toFixed(4).replace(/0+$/, "");
+  const [whole, frac = ""] = s.split(".");
+  return `${whole}.${frac.padEnd(2, "0")}`;
+}

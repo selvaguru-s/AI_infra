@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import {
-  modelPatch, offerPatch, providerPatch, validateAliasForm, validateModelForm, validateOfferForm, validateProviderForm,
+  modelPatch, offerPatch, providerPatch, validateAliasForm, validateModelForm, validateOfferForm, validatePricePatch, validateProviderForm,
   type Change, type ModelForm, type OfferForm, type ProviderForm,
 } from "@/lib/catalog-admin";
 
@@ -38,6 +38,7 @@ export async function savePlatformSettings(s: PlatformSettings): Promise<ActionR
   const { error } = await supabase.rpc("platform_set_settings", { p_markup: s.markup, p_byok: s.byok, p_free: s.free, p_min: s.min, p_max: s.max, p_enforce: s.enforce });
   if (error) return fail(error, "Could not save the settings.");
   revalidatePath("/pricing");
+  revalidatePath("/prices");
   return { ok: true, message: "Saved. Gateways pick up new prices within 30 seconds." };
 }
 
@@ -74,7 +75,7 @@ export async function saveModelScore(model: string, task: string, quality: numbe
 
 // ---------------------------------------------------------------- platform admin: catalog (providers and provider offers)
 
-const ADMIN_PATHS = ["/catalog", "/pricing"];
+const ADMIN_PATHS = ["/catalog", "/pricing", "/prices"];
 const revalidateCatalog = () => ADMIN_PATHS.forEach((p) => revalidatePath(p));
 const LIVE = "Saved. Gateways pick it up within about a minute.";
 
@@ -109,6 +110,38 @@ export async function saveOffer(routeId: string | null, form: OfferForm): Promis
   if (error) return fail(error, "Could not save the offer.");
   revalidateCatalog();
   return { ok: true, message: LIVE };
+}
+
+export type PriceItem = { id: string; patch: Record<string, unknown> };
+export type PriceResult = { id: string; ok: boolean; error?: string };
+export type SavePricesResult = { ok: true; message: string; results: PriceResult[] } | { ok: false; error: string };
+const MAX_PRICE_ROWS = 200;
+
+/**
+ * The price sheet: saves many offers, each with the existing platform_save_route (only the changed fields; the database checks the role and the ranges
+ * again and audits every changed route). Not atomic on purpose: each row answers for itself, and the rows that failed stay changed in the sheet.
+ */
+export async function savePrices(items: PriceItem[]): Promise<SavePricesResult> {
+  if (!Array.isArray(items) || items.length === 0) return { ok: false, error: "There is nothing to save." };
+  if (items.length > MAX_PRICE_ROWS) return { ok: false, error: `Save at most ${MAX_PRICE_ROWS} rows at a time.` };
+  for (const it of items) {
+    if (!it || typeof it.id !== "string" || !UUID.test(it.id)) return { ok: false, error: "Invalid request." };
+    const bad = validatePricePatch(it.patch);
+    if (bad) return { ok: false, error: bad };
+  }
+  const supabase = await createClient();
+  const results: PriceResult[] = [];
+  for (let i = 0; i < items.length; i += 5) { // five at a time
+    const part = await Promise.all(items.slice(i, i + 5).map(async (it): Promise<PriceResult> => {
+      const { error } = await supabase.rpc("platform_save_route", { p_route: it.id, p_data: it.patch });
+      return error ? { id: it.id, ok: false, error: fail(error, "Could not save this row.").error } : { id: it.id, ok: true };
+    }));
+    results.push(...part);
+  }
+  revalidateCatalog();
+  const ok = results.filter((r) => r.ok).length;
+  const failed = results.length - ok;
+  return { ok: true, results, message: failed === 0 ? `Saved ${ok} ${ok === 1 ? "row" : "rows"}. Gateways pick the prices up within about a minute.` : `Saved ${ok} of ${results.length} rows. ${failed} could not be saved and stay changed below.` };
 }
 
 /** Switch one offer on or off. */

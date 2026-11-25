@@ -698,3 +698,9 @@
 
 ## 2026-11-25: warn when a reasoning model returns an empty answer
 - A reasoning model's hidden thinking counts in the output limit and is billed, so a small max_tokens can give an empty 200 with finish_reason "length". The gateway does not change such an answer (it is what the provider said) but adds the response header x-gateway-warning that explains it. Streams cannot carry it. A normal length stop that has text is not warned about, and neither is a tool call.
+
+## 2026-11-25: the operator price sheet
+- Bulk price edits go through the existing platform_save_route, one call per changed offer, from one server action, instead of a new atomic bulk RPC: no change to the hosted database, the role check and the range check stay in the database, and the existing trigger audits every changed route. The price is that a save can be partial; the sheet says how many rows were saved and keeps the failed ones changed.
+- A changed price is not marked Checked automatically (the same rule as the Offers dialog). A checked price means a person compared it with the provider's price list; typing a number is not that. "Mark changed rows as checked" is one click for the operator who did compare.
+- Only per-token prices are editable on the sheet. Per-image, per-second, per-hour and per-1K-character prices need platform_save_route to accept unit_price (a migration); they are counted on the page.
+- The platform markup and own-key fee are edited on the sheet with the same action as the Pricing page, so there is one rule for their limits (markup 0-500%, fee 0-100%). Per-organization overrides stay on Pricing.

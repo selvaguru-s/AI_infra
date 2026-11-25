@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  changedPriceRows, customerPriceText, isTokenRoute, priceEditOf, priceEditProblem, pricePatch, validatePricePatch,
   emptyOfferForm, emptyProviderForm, filterOffers, moveId, offerCounts, offerPatch, offerToForm, offersByModel, orderLabel, providerPatch, priceText,
   validateOfferForm, validateProviderForm, type AdminRoute,
 } from "./catalog-admin";
@@ -204,5 +205,73 @@ describe("history in plain words", () => {
     const x = ch({ id: 1, after: { id: "r", input_price: 1, updated_at: "A" } });
     const y = ch({ id: 2, after: { id: "r", input_price: 1, updated_at: "B" } });
     expect(canUndo([y, x], x)).toBe(true);                                // only a bookkeeping column differs
+  });
+});
+
+
+describe("price sheet", () => {
+  const r = route({ id: "a", input_price: 1, output_price: 4, cached_input_price: null, verified_at: null });
+  const checked = route({ id: "b", input_price: 2, output_price: 10, cached_input_price: 0.2, verified_at: "2026-11-25T10:00:00Z" });
+
+  it("starts from the stored values and treats an unchanged row as no change", () => {
+    expect(priceEditOf(r)).toEqual({ input: "1", output: "4", cached: "", verified: false });
+    expect(priceEditOf(checked)).toEqual({ input: "2", output: "10", cached: "0.2", verified: true });
+    expect(pricePatch(r, priceEditOf(r))).toBeNull();
+    expect(pricePatch(r, { ...priceEditOf(r), input: "1.0" })).toBeNull(); // typed back to the same number
+  });
+
+  it("sends only what changed, and always says whether the price counts as checked", () => {
+    expect(pricePatch(r, { input: "2", output: "10", cached: "0.2", verified: true })).toEqual({ input_price: 2, output_price: 10, cached_input_price: 0.2, verified: true });
+    expect(pricePatch(r, { ...priceEditOf(r), output: "5" })).toEqual({ output_price: 5, verified: false }); // a changed price is not checked unless the operator ticks it
+    expect(pricePatch(checked, { ...priceEditOf(checked), output: "11" })).toEqual({ output_price: 11, verified: true }); // the operator kept it ticked
+    expect(pricePatch(checked, { ...priceEditOf(checked), verified: false })).toEqual({ verified: false }); // only the tick changed
+    expect(pricePatch(r, { ...priceEditOf(r), verified: true })).toEqual({ verified: true });
+  });
+
+  it("clears the cache read price when the cell is emptied, and sets it when filled", () => {
+    expect(pricePatch(checked, { ...priceEditOf(checked), cached: "" })).toEqual({ cached_input_price: null, verified: true });
+    expect(pricePatch(r, { ...priceEditOf(r), cached: "0.5" })).toEqual({ cached_input_price: 0.5, verified: false });
+    expect(pricePatch(r, { ...priceEditOf(r), cached: "0" })).toEqual({ cached_input_price: 0, verified: false }); // free is not the same as none
+  });
+
+  it("lists only rows that really changed", () => {
+    const edits = new Map([["a", { input: "2", output: "4", cached: "", verified: false }], ["b", priceEditOf(checked)]]);
+    const rows = changedPriceRows([r, checked], edits);
+    expect(rows.map((x) => x.route.id)).toEqual(["a"]);
+    expect(rows[0].patch).toEqual({ input_price: 2, verified: false });
+  });
+
+  it("explains a bad price in plain words and allows an empty cache price", () => {
+    expect(priceEditProblem({ input: "1", output: "2", cached: "", verified: false })).toBeNull();
+    for (const bad of [{ input: "", output: "2", cached: "" }, { input: "-1", output: "2", cached: "" }, { input: "1", output: "abc", cached: "" }, { input: "1", output: "2", cached: "10001" }]) {
+      expect(priceEditProblem({ ...bad, verified: false })).toMatch(/between 0 and 10,000/);
+    }
+  });
+
+  it("checks a patch that reaches the server: known keys only, numbers in range", () => {
+    expect(validatePricePatch({ input_price: 2, verified: true })).toBeNull();
+    expect(validatePricePatch({ cached_input_price: null })).toBeNull();
+    for (const bad of [null, [], {}, { region: "us" }, { input_price: -1 }, { output_price: 10001 }, { input_price: "2" }, { cached_input_price: "x" }, { verified: "yes" }, { input_price: NaN }]) {
+      expect(validatePricePatch(bad)).not.toBeNull();
+    }
+  });
+
+  it("shows what a customer pays: the provider price plus the markup, at least two decimals", () => {
+    expect(customerPriceText(2, 5)).toBe("2.10");
+    expect(customerPriceText(10, 5)).toBe("10.50");
+    expect(customerPriceText(0.006, 5)).toBe("0.0063");
+    expect(customerPriceText(4, 0)).toBe("4.00");
+    expect(customerPriceText(0, 5)).toBe("0.00");
+    expect(customerPriceText(1, 500)).toBe("6.00");
+    expect(customerPriceText(NaN, 5)).toBe("—");
+    expect(customerPriceText(1, NaN)).toBe("—");
+  });
+
+  it("edits token-priced offers only, and can find offers that still have no price", () => {
+    expect(isTokenRoute(r)).toBe(true);
+    expect(isTokenRoute(route({ price_unit: "token" }))).toBe(true);
+    expect(isTokenRoute(route({ price_unit: "image", unit_price: 0.04 }))).toBe(false);
+    const free = route({ id: "z", input_price: 0, output_price: 0 });
+    expect(filterOffers([r, free, checked], { q: "", provider: "", state: "noprice" }).map((x) => x.id)).toEqual(["z"]);
   });
 });
