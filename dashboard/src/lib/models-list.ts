@@ -121,3 +121,28 @@ export function callableChatModels(models: CatalogModel[]): CatalogModel[] {
     .filter((m) => m.capabilities.chat && callableKind(m.kind) && m.routes.some((r) => r.callable))
     .sort((a, b) => (a.family ?? "").localeCompare(b.family ?? "") || a.id.localeCompare(b.id));
 }
+
+/**
+ * The models a picker (agents, rules, evaluations, datasets, prompts, quality monitors, default models, key allowlists) offers: the ones that can be
+ * called today (a served kind with at least one deployed, switched-on route), plus any model a saved setting ALREADY uses (`keep`), so opening a form
+ * never silently drops a choice that was saved earlier. `chatOnly` limits it to chat models; without it embedding models are offered too.
+ * Sorted by id. Models that are only imported (no deployment yet) are not offered.
+ */
+export function pickerModels(all: CatalogModel[], opts: { chatOnly: boolean; keep?: (string | null | undefined)[] }): CatalogModel[] {
+  const keep = new Set((opts.keep ?? []).filter((x): x is string => typeof x === "string" && x !== ""));
+  return all
+    .filter((m) => (!opts.chatOnly || m.capabilities.chat) && ((callableKind(m.kind) && m.routes.some((r) => r.callable)) || keep.has(m.id)))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** The model names a list of saved agents already uses: its fixed model, its backup models and its "only choose among these" limit. */
+export function savedAgentModels(agents: { fixed_model?: string | null; fallbacks?: string[] | null; limits?: unknown }[]): string[] {
+  const out: string[] = [];
+  for (const a of agents) {
+    if (a.fixed_model) out.push(a.fixed_model);
+    out.push(...(a.fallbacks ?? []));
+    const allowed = (a.limits as { allowed_models?: unknown } | null | undefined)?.allowed_models;
+    if (Array.isArray(allowed)) out.push(...allowed.filter((x): x is string => typeof x === "string"));
+  }
+  return out;
+}

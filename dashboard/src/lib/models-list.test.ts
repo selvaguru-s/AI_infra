@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogModel, ModelRoute } from "./catalog";
-import { availabilityBadges, callableChatModels, callableKind, retirementText, retiresInDays, unitText, filterOffers, offersOf, offerStats, orderText, paginate, pageNumbers, pinName, sortOffers, type OfferFilter } from "./models-list";
+import { availabilityBadges, callableChatModels, pickerModels, savedAgentModels, callableKind, retirementText, retiresInDays, unitText, filterOffers, offersOf, offerStats, orderText, paginate, pageNumbers, pinName, sortOffers, type OfferFilter } from "./models-list";
 
 const route = (o: Partial<ModelRoute> & { provider: string }): ModelRoute => ({
   routeId: `r-${o.provider}-${o.priority ?? 1}`, providerName: o.provider.toUpperCase(), providerBadge: "XX", priority: 1, input: 1, output: 2, cached: null, region: "global", trainsOnData: false, priceVerified: true, priceUnit: "token", unitPrice: null, callable: true, ...o,
@@ -141,5 +141,31 @@ describe("callableChatModels (the Playground model list)", () => {
   });
   it("is empty when nothing can be called", () => {
     expect(callableChatModels([undeployed, image])).toEqual([]);
+  });
+});
+
+describe("pickerModels (every model picker) and savedAgentModels", () => {
+  const served = model("b-served", [route({ provider: "p" })]);
+  const served2 = model("a-served", [route({ provider: "p" })]);
+  const imported = model("imported", [route({ provider: "p", callable: false })]);
+  const embed = model("embed-x", [route({ provider: "p" })], { kind: "embeddings", capabilities: { embeddings: true } });
+  const image = model("image-x", [route({ provider: "p" })], { kind: "image", capabilities: { chat: false } });
+  const all = [served, imported, embed, image, served2];
+  it("offers callable chat models only, sorted by id", () => {
+    expect(pickerModels(all, { chatOnly: true }).map((m) => m.id)).toEqual(["a-served", "b-served"]);
+  });
+  it("offers callable embedding models too when it is not chat-only (key allowlists), never an unserved kind", () => {
+    expect(pickerModels(all, { chatOnly: false }).map((m) => m.id)).toEqual(["a-served", "b-served", "embed-x"]);
+  });
+  it("keeps a model a saved setting already uses, even when it is not callable, and ignores empty or unknown names", () => {
+    expect(pickerModels(all, { chatOnly: true, keep: ["imported", "", null, undefined, "no-such-model"] }).map((m) => m.id)).toEqual(["a-served", "b-served", "imported"]);
+  });
+  it("collects the models saved agents use: fixed model, backups and the allowed-models limit", () => {
+    expect(savedAgentModels([
+      { fixed_model: "m1", fallbacks: ["m2", "m3"], limits: { allowed_models: ["m4"], max_latency_ms: 100 } },
+      { fixed_model: null, fallbacks: null, limits: null },
+      { fixed_model: "m5", fallbacks: [], limits: { allowed_models: "not-a-list" } },
+      {},
+    ])).toEqual(["m1", "m2", "m3", "m4", "m5"]);
   });
 });

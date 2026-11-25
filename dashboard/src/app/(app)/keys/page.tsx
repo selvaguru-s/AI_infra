@@ -1,5 +1,6 @@
 import { KeysView, type KeyRow, type ModelOption } from "@/components/keys-view";
 import { requireCap } from "@/lib/data";
+import { loadPickerModels } from "@/lib/catalog";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function KeysPage() {
@@ -14,13 +15,14 @@ export default async function KeysPage() {
       .order("created_at", { ascending: false });
     keys = (data ?? []) as KeyRow[];
   }
-  const { data: models } = await supabase.from("models").select("public_name, display_name").order("public_name");
+  // callable models (chat and embeddings), plus the ones a key already allows, so editing a key never drops a saved choice
+  const modelOptions: ModelOption[] = (await loadPickerModels(ctx.org.id, { chatOnly: false, keep: keys.flatMap((k) => k.allowed_models ?? []) })).map((m) => ({ public_name: m.id, display_name: m.name }));
   return (
     <KeysView
       orgId={ctx.org.id}
       project={ctx.project ? { id: ctx.project.id, name: ctx.project.name } : null}
       keys={keys}
-      models={(models ?? []) as ModelOption[]}
+      models={modelOptions}
       gatewayUrl={process.env.NEXT_PUBLIC_GATEWAY_URL ?? "http://localhost:8086"}
     />
   );

@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { ORG_COOKIE } from "@/lib/data";
+import { pickerModels } from "@/lib/models-list";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -103,3 +104,9 @@ export function idFromSegments(segments: string[]): string {
 
 export const fmtPrice = (usd: number | null) => (usd === null || !Number.isFinite(usd) ? "—" : usd === 0 ? "Free" : `$${usd < 0.1 ? usd.toFixed(3) : usd.toFixed(2)}`);
 export const fmtTokens = (n: number | null) => (n === null ? "—" : n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${Math.round(n / 1000)}K` : String(n));
+
+/** The models a picker offers for this organization (see pickerModels): callable ones plus the ones saved settings already use (`keep`). */
+export async function loadPickerModels(orgId: string, opts: { chatOnly?: boolean; keep?: (string | null | undefined)[] } = {}): Promise<CatalogModel[]> {
+  const c = await loadCatalog({ orgId, planned: true });
+  return pickerModels(c.models, { chatOnly: opts.chatOnly ?? true, keep: opts.keep });
+}

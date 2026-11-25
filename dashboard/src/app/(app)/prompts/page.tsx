@@ -1,5 +1,6 @@
 import { PromptsView, type PromptListRow } from "@/components/prompts-view";
 import { requireCap } from "@/lib/data";
+import { loadPickerModels } from "@/lib/catalog";
 import { labelMap } from "@/lib/prompts";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
@@ -14,7 +15,6 @@ export default async function PromptsPage() {
     rows = ((data ?? []) as unknown as { id: string; slug: string; description: string | null; updated_at: string; prompt_versions: { id: string; version: number }[]; prompt_labels: { label: string; version_id: string }[] }[])
       .map((p) => ({ id: p.id, slug: p.slug, description: p.description, updated_at: p.updated_at, latest: Math.max(0, ...p.prompt_versions.map((v) => v.version)), labels: labelMap(p.prompt_labels, p.prompt_versions) }));
   }
-  const { data: models } = await supabase.from("models").select("public_name, capabilities").order("public_name");
-  const chatModels = ((models ?? []) as { public_name: string; capabilities: { chat?: boolean } }[]).filter((m) => m.capabilities?.chat).map((m) => m.public_name);
+  const chatModels = (await loadPickerModels(ctx.org.id)).map((m) => m.id);
   return <PromptsView prompts={rows} models={chatModels} project={ctx.project ? { id: ctx.project.id, name: ctx.project.name } : null} canManage={canManage} />;
 }
