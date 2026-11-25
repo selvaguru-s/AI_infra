@@ -689,3 +689,9 @@
 - The provider wraps @ai-sdk/openai-compatible and adds only what the gateway needs: the base URL (normalized to .../v1) and the Bearer key, from options or GATEWAY_API_KEY / GATEWAY_BASE_URL. It has no default instance, so a missing key or address fails at creation with a plain message instead of calling a wrong host.
 - It refuses to run in a browser unless dangerouslyAllowBrowser is set: the safest default for a secret key, and the same idea as the OpenAI library.
 - No device fingerprinting: keys are protected by hash-only storage, rotation with overlap, revoke, IP and model allowlists and limits (all existing), documented on /docs/developers/sdks.
+
+## 2026-11-25: H1, availability readiness
+- /readyz checks Redis and the catalog, not Supabase: Supabase can be down for hours without hurting the gateway (stale key cache, last catalog snapshot), so it must not take every instance out of rotation. With Redis down an instance reports not ready on purpose (rate limits and caches cannot work, and a load balancer should send traffic to an instance that can).
+- Drain order on SIGTERM: not ready first, a short delay so the load balancer notices, then stop accepting and wait for requests in flight. /healthz keeps answering 200 while draining so an orchestrator does not kill an instance that is finishing work.
+- A front door must not replay a POST that was already sent (a generation could run and be charged twice); the e2e front door models that.
+- The multi-region note is a plan only. Its open decisions: where Redis lives (per region makes rate limits and budgets per region), whether a customer is pinned to a region, and how Supabase becomes regionally redundant.

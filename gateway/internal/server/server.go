@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"sync/atomic"
 	"time"
 
 	"github.com/selva/ai-gateway/gateway/internal/billing"
@@ -81,6 +82,11 @@ type Deps struct {
 	Billing          *billing.Service                           // checkout + payment webhooks (nil = off)
 	RequestBudget    time.Duration
 	AttemptTimeout   time.Duration
+
+	// Readiness (H1): GET /readyz answers 200 only when every check passes and the gateway is not draining. Each check gets 1 s.
+	// /healthz stays a plain "the process is up" answer, so a drain never makes an orchestrator kill the instance.
+	Ready    map[string]func(ctx context.Context) error // name -> check (nil = ready as soon as the process runs)
+	Draining *atomic.Bool                               // set on SIGTERM: /readyz turns 503 and answers carry Connection: close (nil = never)
 }
 
 // New builds the handler: requestID -> recover -> access log -> [auth -> limits] -> routes.
@@ -127,6 +133,7 @@ func New(d Deps) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok","service":"gateway"}`))
 	})
+	root.HandleFunc("GET /readyz", d.readyz)
 	if d.Status != nil {
 		root.HandleFunc("GET /status.json", d.statusJSON)
 	}
@@ -148,7 +155,7 @@ func New(d Deps) http.Handler {
 	if d.UseCase != nil && len(sinks) > 0 {
 		sinks = []reqlog.Sink{newClassifyingSink(d.UseCase, sinks, 4, 512, d.UseCasePct, d.Log)}
 	}
-	return Chain(root, requestID, recoverer(d.Log), accessLogT(d.Log, d.Now, d.traceRatio(), sinks...))
+	return Chain(root, requestID, d.drainHeader, recoverer(d.Log), accessLogT(d.Log, d.Now, d.traceRatio(), sinks...))
 }
 
 // whoami is a stub authenticated endpoint: it echoes what the API key resolved to.

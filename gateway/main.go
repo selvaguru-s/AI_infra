@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -200,6 +201,7 @@ func main() {
 		}
 	}
 
+	draining := &atomic.Bool{} // set on SIGTERM: /readyz turns 503 while requests in flight finish (module H1)
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(server.Deps{
@@ -228,6 +230,16 @@ func main() {
 			Status:        func(ctx context.Context) ([]byte, error) { return status.ReadSnapshot(ctx, rdb) },
 			Breaker:       breakerState,
 			RequestBudget: cfg.RequestBudget, AttemptTimeout: cfg.AttemptTimeout,
+			Draining: draining,
+			Ready: map[string]func(context.Context) error{
+				"redis": func(ctx context.Context) error { return rdb.Ping(ctx).Err() },
+				"catalog": func(context.Context) error {
+					if c := models.Current(); c == nil || c.Count == 0 {
+						return errors.New("the model catalog is not loaded yet")
+					}
+					return nil
+				},
+			},
 		}),
 		ReadHeaderTimeout: 10 * time.Second, // no WriteTimeout: streamed responses can be long
 	}
@@ -239,12 +251,22 @@ func main() {
 		}
 	}()
 
-	stop := make(chan os.Signal, 1)
+	stop := make(chan os.Signal, 2)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	<-stop
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// Graceful drain: first tell load balancers to stop sending (/readyz turns 503, answers carry Connection: close), give them
+	// GATEWAY_DRAIN_SECONDS to notice, then stop accepting and let requests in flight (streams included) finish for up to
+	// GATEWAY_SHUTDOWN_SECONDS. A second signal ends the wait at once.
+	drainFor := time.Duration(envInt("GATEWAY_DRAIN_SECONDS", 5)) * time.Second
+	draining.Store(true)
+	logger.Info("draining: not ready any more, finishing requests in flight", "drain_delay", drainFor.String())
+	go func() { <-stop; logger.Warn("second signal: stopping now"); os.Exit(1) }()
+	time.Sleep(drainFor)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(envInt("GATEWAY_SHUTDOWN_SECONDS", 30))*time.Second)
 	defer cancel()
-	_ = srv.Shutdown(ctx)
+	if err := srv.Shutdown(ctx); err != nil {
+		logger.Warn("shutdown did not finish in time, closing the remaining connections", "err", err)
+	}
 	reqSink.Close(ctx) // flush queued request-log records
 	otelExp.Close(ctx) // and queued trace spans (nil-safe)
 }
