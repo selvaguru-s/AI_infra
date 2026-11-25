@@ -13,6 +13,7 @@ import CheaperFirst from "./guides/cheaper-first-and-experiments";
 import LimitsAndBeta from "./guides/limits-and-beta";
 import Faq from "./guides/faq";
 import Quickstart from "./developers/quickstart";
+import Sdks from "./developers/sdks";
 import Architecture from "./developers/architecture";
 import Headers from "./developers/headers";
 import ModelSelection from "./developers/model-selection";
@@ -42,6 +43,7 @@ export const CONTENT: Record<string, Record<string, ComponentType>> = {
   },
   developers: {
     quickstart: Quickstart,
+    sdks: Sdks,
     architecture: Architecture,
     headers: Headers,
     "model-selection": ModelSelection,

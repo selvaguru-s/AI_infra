@@ -27,6 +27,9 @@ $VENV/bin/python $E2E_DIR/cross_format.py
 $VENV/bin/python $E2E_DIR/stream_cross.py
 $VENV/bin/python $E2E_DIR/endpoints_e2e.py
 
+# Thin AI SDK provider (S1): the Vercel AI SDK talks to this gateway only through packages/ai-sdk-provider.
+(cd "$ROOT/packages/ai-sdk-provider" && GATEWAY_BASE_URL=http://localhost:8080 GATEWAY_API_KEY="$GATEWAY_KEY" npx vitest run e2e)
+
 # Azure: a second gateway that has ONLY Azure credentials (so OpenAI models must route to azure-openai),
 # once with the v1 API and once with the classic api-version API.
 for spec in "8081:" "8082:2024-10-21"; do

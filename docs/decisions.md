@@ -683,3 +683,9 @@
 - Platform defaults confirmed by the user: 5% markup and 0% BYOK fee (billing_settings already held these values, so nothing changed in the database; operators can still change them in the operator app).
 - Usage of a deleted organization cannot be posted (billing_apply fails on the org foreign key, Postgres 23503, HTTP 409), so the billing worker drops that organization's Redis credit entry and logs it once instead of retrying forever. Any other failure is still retried with the same flush id.
 - A failed-payment webhook now reports a lost status write, so the processor retries the event and a later "succeeded" event cannot credit a payment that should be failed.
+
+## 2026-11-25: S1, the thin AI SDK provider
+- Package name @gateway/ai-sdk-provider (chosen by the user), private for now; renaming before a first publish is cheap.
+- The provider wraps @ai-sdk/openai-compatible and adds only what the gateway needs: the base URL (normalized to .../v1) and the Bearer key, from options or GATEWAY_API_KEY / GATEWAY_BASE_URL. It has no default instance, so a missing key or address fails at creation with a plain message instead of calling a wrong host.
+- It refuses to run in a browser unless dangerouslyAllowBrowser is set: the safest default for a secret key, and the same idea as the OpenAI library.
+- No device fingerprinting: keys are protected by hash-only storage, rotation with overlap, revoke, IP and model allowlists and limits (all existing), documented on /docs/developers/sdks.

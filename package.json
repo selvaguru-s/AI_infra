@@ -1,5 +1,10 @@
 {
   "name": "gateway-frontend",
   "private": true,
-  "workspaces": ["dashboard", "admin", "packages/ui"]
+  "workspaces": [
+    "dashboard",
+    "admin",
+    "packages/ui",
+    "packages/ai-sdk-provider"
+  ]
 }

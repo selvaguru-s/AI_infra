@@ -1,0 +1,20 @@
+{
+  "name": "@gateway/ai-sdk-provider",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vercel AI SDK provider for the AI Gateway: sets the base URL and the API key, nothing else",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "test": "vitest run", "typecheck": "tsc --noEmit" },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.94"
+  },
+  "devDependencies": {
+    "ai": "7.0.181",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7",
+    "zod": "4.1.8"
+  }
+}
