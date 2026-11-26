@@ -18,6 +18,12 @@ Read PROGRESS.md, then the section for module <ID> in ROADMAP.md (or the plan fi
 Do only module <ID>. Plan briefly and show me the plan first. Then build, with tests: Go -race, SQL test if there is a migration, a Python e2e on the real stack if the gateway changed, vitest for pure logic, Playwright with axe (light and dark) and 390 px width for any new page. Run the Accept check. Update PROGRESS.md and docs/decisions.md. Do not commit until I say so. If something blocks you, stop and tell me instead of expanding scope.
 ```
 
+## 3b. Build a Phase 5 module (own models)
+```
+Read PROGRESS.md (the START HERE block), then module <F-ID> in docs/plans/2026-11-26-phase5-own-model.md and the decisions of the modules it depends on in docs/decisions.md.
+Do only module <F-ID>. Explore the code it touches, then show me a SHORT plan and wait for my "go ahead". Then build with tests: Go -race, a SQL test per migration (run it first in a rolled-back transaction), vitest for pure logic, a Python e2e on the real stack when the gateway or a worker changed, Playwright with axe in light, dark and 390 px for new pages. Ask me before applying a migration to the hosted Supabase, before downloading anything, and before any real GPU or Azure run. Run make test-rls and make e2e at the end, tick PROGRESS.md, add the decisions, and ask "commit?" (commit only when I say so, with the identity from git log).
+```
+
 ## 4. Plan a bigger feature first
 ```
 I want <feature>. Do not write code yet. Read the relevant code, then write a plan to docs/plans/<date>-<topic>.md: context, decisions that need my answer (ask me), sessions sized for one sitting each, files to change, reuse of existing functions, risks, and how each session is verified. Ask me questions, then wait.

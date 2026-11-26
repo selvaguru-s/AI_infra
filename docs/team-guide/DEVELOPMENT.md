@@ -11,7 +11,7 @@ A multi-tenant AI gateway: customers get one API key that reaches many models (t
 ```
 gateway/                 Go module (github.com/selva/ai-gateway/gateway)
   main.go                the gateway server
-  cmd/                   workers + mock: logworker, billingworker, alertworker, statusworker, evalworker,
+  cmd/                   workers + mock: logworker, collectorworker (training samples -> ClickHouse), builderworker (training datasets), billingworker, alertworker, statusworker, evalworker,
                          monitorworker, scoreworker, suggestionworker, mockllm
   internal/server/       HTTP handlers: chat.go (model lookup, selection), failover.go, provider_pin.go, admin.go, ...
   internal/providers/    the Azure adapter (internal/providers/openai is the Azure wire format; one instance per Azure resource) + shared contract tests
@@ -70,11 +70,13 @@ The catalog (`models`, `model_routes` = one provider offer per model with its ow
 
 Done: Phase 0-1 (tenancy, gateway, Azure only after the 2026-11-22 pivot (the former OpenAI, Anthropic, Google, DeepSeek and Bedrock adapters were removed in Z1-Z4), failover between Azure resources, BYOK, limits, budgets, caches, logs, dashboard), Phase 2 (ClickHouse, usage, alerts, tracing, status page, prepaid billing with a dummy payment provider), Phase 3 Intelligence (feedback, agents and model rules, semantic cache, savings, prompts, datasets, evals, quality monitors, use-case classifier, task scores, advisor, auto-router, cascade, exploration/suggestions/canary), public docs and demo seed, the catalog admin with provider offers and provider pinning, and the separate operator app (sessions E1 and E2: the operator tools live only in `admin/`).
 
+Phase 5 (customers' own models; plan `docs/plans/2026-11-26-phase5-own-model.md`), done and committed through F8: per-project opt-in collection with a consent log (F1), a basic masker `internal/mask` (F2), background collection (the gateway builds and masks samples off the request path, `collectorworker` stores them in ClickHouse `training_samples`, F3), the customer Training data page with delete and JSONL download (F4), the dataset builder `builderworker` with dedupe, balance, a held-out split and a health report (F5), the operator's Base models list (F7) and the own-model request wizard with its status machine (F8). Next: F9 savings estimate, F10a/b operator queue and quote/charge/refund, F11 vLLM provider, F12 deliver and serve, F13 eval gate, then F17, F6, F14-F16, F18-F20. NOTHING IS CHARGED for an accepted quote until F10b. The collection design rules: never in the request path beyond a flag read and byte copies; only masked text leaves the gateway; the key cache stores KeyInfo as JSON, so every field the request path needs must be serialized.
+
 Open, in the order we suggest:
 1. First **real Azure key** (R1), then verify the catalog against the real deployments and the prices.
 2. **Restructure for maintenance and deployment** (requested, not started; plan first): clearer separation of frontend, backend, database and infra, per-service build and deploy, shared UI between the two Next apps.
 3. Product fixes: billing worker retrying deleted orgs; Azure deployments check; Phase 3 gaps (cascade on `/v1/messages`, quick judge).
-4. Phase 4 Security (platform security 4.7, security policies 4.5, guardrails 4.1-4.4, review queue 4.6), Phase 5 Own-model pipeline, 2.9 Razorpay (on hold).
+4. Finish Phase 5 (see above), then Phase 4 Security (platform security 4.7, security policies 4.5, guardrails 4.1-4.4, review queue 4.6; its G2 masker replaces the Phase 5 basic masker), 2.9 Razorpay (on hold).
 
 ## 9. Starting a new AI-assisted session
 
