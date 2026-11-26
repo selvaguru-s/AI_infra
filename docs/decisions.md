@@ -766,3 +766,10 @@
 - Limits: at most 20,000 examples per build, the newest 30,000 matching samples are read; the report says when either limit applied.
 - datasets.size is kept by statement-level triggers (the per-row trigger recounted the dataset for every inserted item, far too slow for 20,000 items).
 - A failed build deletes the half-written dataset and records a plain message; the partial data is never left for a customer to find.
+
+## 2026-11-27: F7 tunable base models (design choices)
+- The table has no grants and no policies; the operator writes through platform_save_base_model and customers read only the ENABLED rows through public.tunable_base_models(), without notes or the licence-check date. Nothing is offered until the operator switches it on.
+- A model cannot be switched on until its licence name, link and the date it was checked are filled in: the licence decides whether we may host a model for customers, so the platform makes the operator look first. Placeholders are seeded OFF with no licence; their sizes and context lengths are from memory and must be verified.
+- The suggested prices (training per 1,000 examples, per-token input and output) only start a quote; F10b lets the operator change them for each customer request.
+- Changes are recorded in tunable_base_model_changes, not catalog_changes: the catalog history is tied to provider-catalog undo logic and its entity list, and base models need neither.
+- A change that fills the licence and switches the model on in one save is logged as 'update'; 'enable' and 'disable' are used only when the switch is the only change (same rule as the catalog history).

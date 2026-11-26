@@ -5,6 +5,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { baseModelPatch, validateBaseModelForm, type BaseModelForm } from "@/lib/base-models";
 import {
   modelPatch, offerPatch, providerPatch, validateAliasForm, validateModelForm, validateOfferForm, validatePricePatch, validateProviderForm,
   type Change, type ModelForm, type OfferForm, type ProviderForm,
@@ -213,4 +214,28 @@ export async function listChanges(before: number): Promise<{ ok: true; changes: 
   const { data, error } = await supabase.rpc("platform_list_changes", { p_limit: 50, p_before: before });
   if (error) return fail(error, "Could not load the history.");
   return { ok: true, changes: (data ?? []) as Change[] };
+}
+
+// ---------------------------------------------------------------- tunable base models (Phase 5, F7)
+
+/** Create (id null) or change a base model. The database checks the role (42501 for anyone else) and every value again. */
+export async function saveBaseModel(id: string | null, form: BaseModelForm): Promise<ActionResult> {
+  if (id !== null && !UUID.test(id)) return { ok: false, error: "Invalid request." };
+  const problem = validateBaseModelForm(form);
+  if (problem) return { ok: false, error: problem };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_base_model", { p_id: id, p_data: baseModelPatch(form) });
+  if (error) return fail(error, "Could not save the model.");
+  revalidatePath("/base-models");
+  return { ok: true, message: id ? "Saved." : "Added. It is switched off until you confirm its licence and switch it on." };
+}
+
+/** Switch a base model on or off for customers. Switching ON needs a confirmed licence (the database says so in plain words). */
+export async function setBaseModelEnabled(id: string, enabled: boolean): Promise<ActionResult> {
+  if (!UUID.test(id) || typeof enabled !== "boolean") return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_save_base_model", { p_id: id, p_data: { enabled } });
+  if (error) return fail(error, "Could not change the model.");
+  revalidatePath("/base-models");
+  return { ok: true, message: enabled ? "Switched on: customers can pick it now." : "Switched off: customers no longer see it. Requests already made are not affected." };
 }

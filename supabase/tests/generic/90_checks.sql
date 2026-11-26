@@ -2,7 +2,7 @@
 -- A table without an org_id column must be listed in global_tables (deliberately shared data).
 do $$
 declare
-  global_tables text[] := array['models','model_aliases','model_routes','billing_settings','platform_admins','payment_events','providers','catalog_changes'];  -- deliberately shared platform data
+  global_tables text[] := array['models','model_aliases','model_routes','billing_settings','platform_admins','payment_events','providers','catalog_changes','tunable_base_models','tunable_base_model_changes'];  -- deliberately shared platform data
   org_a uuid; org_b uuid; ua uuid; ub uuid;
   t record; p record; n bigint; i int;
   attacker uuid; victim uuid; own uuid;

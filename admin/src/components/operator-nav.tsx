@@ -7,7 +7,7 @@ import { signOut } from "@/app/actions";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { Button } from "@gateway/ui/components/ui/button";
 
-const LINKS = [["/catalog", "Catalog"], ["/prices", "Prices"], ["/pricing", "Pricing"]] as const;
+const LINKS = [["/catalog", "Catalog"], ["/prices", "Prices"], ["/pricing", "Pricing"], ["/base-models", "Base models"]] as const;
 
 /** The top bar of the operator app: where you are, who you are, sign out. It is deliberately plain and unlike the customer sidebar. */
 export function OperatorNav({ email }: { email: string }) {
