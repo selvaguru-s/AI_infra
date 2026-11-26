@@ -124,6 +124,9 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/training_delete_e2e.
 # Training-dataset builder (Phase 5, F5): queued build -> builderworker -> a cleaned, balanced dataset version with a health report (skipped without ClickHouse).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/dataset_build_e2e.py
 
+# Own-model requests (Phase 5, F8): customer submits, operator quotes and moves it, the status machine refuses illegal moves, another org sees nothing.
+$VENV/bin/python $E2E_DIR/own_model_e2e.py
+
 # Intelligence foundations (3.1a + 3.1b): eval system key, new log columns, mock embeddings similarity (ClickHouse part skipped if not running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/intel_foundations_e2e.py
 

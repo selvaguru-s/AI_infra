@@ -1,0 +1,106 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { Check, Circle, CircleDot } from "lucide-react";
+import { Dialog } from "@gateway/ui/components/dialog";
+import { TextAreaInput } from "@gateway/ui/components/form";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { PageHeader } from "@gateway/ui/components/page-header";
+import { Badge } from "@gateway/ui/components/ui/badge";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
+import { acceptOwnModelQuote, cancelOwnModelRequest } from "@/app/(app)/own-models-actions";
+import { canAccept, canCancel, GOALS, hasQuote, quoteSentence, STATUS_NOTE, STATUS_WORD, timelineSteps } from "@/lib/own-models";
+import type { EventRow, RequestRow } from "@/lib/own-models-store";
+
+const WHO = { customer: "You", operator: "Our team", system: "System" } as const;
+
+export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, canCancel: mayCancel }: { request: RequestRow; events: EventRow[]; canAccept: boolean; canCancel: boolean }) {
+  const router = useRouter();
+  const [flash, setFlash] = useState<Flash>(null);
+  const [pending, start] = useTransition();
+  const [accept, setAccept] = useState(false);
+  const [cancel, setCancel] = useState(false);
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const steps = timelineSteps(r.status, events.map((e) => e.to_status));
+  const goal = GOALS.find((g) => g[0] === r.goal)?.[1] ?? r.goal;
+  const act = (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>, close: () => void) => start(async () => {
+    const res = await fn();
+    if (res.ok) { close(); setFlash({ kind: "success", text: res.message ?? "Done." }); router.refresh(); } else setErr(res.error ?? "Something went wrong.");
+  });
+
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-4">
+      <PageHeader title={r.name} description={<><Badge variant="outline" data-testid="request-status" data-status={r.status}>{STATUS_WORD[r.status]}</Badge> <span className="ml-1">{STATUS_NOTE[r.status]}</span> <Link href="/own-models" className="link ml-1">All own models</Link></>}
+        actions={mayCancel && canCancel(r.status) ? <Button variant="outline" onClick={() => { setErr(null); setNote(""); setCancel(true); }}>Cancel request</Button> : undefined} />
+      <FlashAlert flash={flash} />
+
+      <ol aria-label="Progress" className="grid gap-2 sm:grid-cols-6" data-testid="timeline">
+        {steps.map((s) => (
+          <li key={s.step} data-state={s.state} className="flex items-center gap-2 rounded-lg border p-2 text-sm">
+            {s.state === "done" ? <Check aria-hidden className="size-4" /> : s.state === "current" ? <CircleDot aria-hidden className="size-4" /> : <Circle aria-hidden className="size-4 text-muted-foreground" />}
+            <span><span className="sr-only">{s.state === "done" ? "Done: " : s.state === "current" ? "Now: " : "Later: "}</span>{STATUS_WORD[s.step]}</span>
+          </li>
+        ))}
+      </ol>
+
+      {hasQuote(r) && (
+        <Card data-testid="quote-card">
+          <CardHeader><CardTitle>Our price</CardTitle><CardDescription>{quoteSentence(r)}</CardDescription></CardHeader>
+          {(r.quote_note || (mayAccept && canAccept(r.status))) && (
+            <CardContent className="flex flex-col gap-3 text-sm">
+              {r.quote_note && <p>{r.quote_note}</p>}
+              {canAccept(r.status) && (mayAccept
+                ? <div><Button onClick={() => { setErr(null); setAccept(true); }}>Accept this price</Button></div>
+                : <p className="text-muted-foreground">Only owners and admins can accept a price.</p>)}
+            </CardContent>
+          )}
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader><CardTitle>What you asked for</CardTitle></CardHeader>
+        <CardContent>
+          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+            <div><dt className="text-muted-foreground">Training dataset</dt><dd>{r.dataset_id ? <Link className="underline" href={`/datasets/${r.dataset_id}`}>{r.dataset_name} v{r.dataset_version}</Link> : `${r.dataset_name} v${r.dataset_version}`}: {r.train_examples.toLocaleString("en-US")} for training, {r.held_out_examples.toLocaleString("en-US")} held back for testing</dd></div>
+            <div><dt className="text-muted-foreground">Base model</dt><dd>{r.base_model_label} <span className="text-muted-foreground">({r.base_model_repo})</span></dd></div>
+            <div><dt className="text-muted-foreground">It will replace</dt><dd>{r.source_model} (it also answers if the new model is unavailable)</dd></div>
+            <div><dt className="text-muted-foreground">Goal</dt><dd>{goal}</dd></div>
+            {r.note && <div className="sm:col-span-2"><dt className="text-muted-foreground">Your note</dt><dd>{r.note}</dd></div>}
+          </dl>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>History</CardTitle></CardHeader>
+        <CardContent>
+          <ul className="flex flex-col gap-2 text-sm" data-testid="history">
+            {[...events].reverse().map((e) => (
+              <li key={e.id}><time className="text-muted-foreground" dateTime={e.created_at}>{e.created_at.slice(0, 16).replace("T", " ")} UTC</time> · <strong>{WHO[e.actor_kind]}</strong>: {STATUS_WORD[e.to_status]}{e.note ? <> — <em>{e.note}</em></> : null}</li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Dialog isOpen={accept} onClose={() => setAccept(false)} title="Accept this price?"
+        footer={<><Button variant="ghost" onClick={() => setAccept(false)}>Cancel</Button><Button disabled={pending} onClick={() => act(() => acceptOwnModelQuote(r.id), () => setAccept(false))}>Accept price</Button></>}>
+        <div className="flex flex-col gap-3 text-sm">
+          {err && <FlashAlert flash={{ kind: "danger", text: err }} />}
+          <p>{quoteSentence(r)}</p>
+          <p>By accepting you agree to this price and ask us to start training <strong>{r.name}</strong>. You can still cancel until training starts.</p>
+        </div>
+      </Dialog>
+      <Dialog isOpen={cancel} onClose={() => setCancel(false)} title="Cancel this request?"
+        footer={<><Button variant="ghost" onClick={() => setCancel(false)}>Keep it</Button><Button variant="destructive" disabled={pending} onClick={() => act(() => cancelOwnModelRequest(r.id, note), () => setCancel(false))}>Cancel request</Button></>}>
+        <div className="flex flex-col gap-3 text-sm">
+          {err && <FlashAlert flash={{ kind: "danger", text: err }} />}
+          <p>Nothing has been trained yet, so nothing is lost. Your dataset stays as it is (it was locked when you asked; make a new version of it to change it).</p>
+          <TextAreaInput label="Why? (optional)" value={note} onChange={setNote} />
+        </div>
+      </Dialog>
+    </div>
+  );
+}

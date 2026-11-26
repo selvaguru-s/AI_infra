@@ -1,0 +1,122 @@
+// Own-model requests in the dashboard (Phase 5, F8): the recommendation rules, status words, the timeline and the form checks.
+// Pure logic (no server-only import), shared by the wizard, the request page, the server actions and the tests. The database enforces the
+// same rules again (public.request_own_model) and owns the status machine.
+
+export type BaseModelOption = {
+  id: string; display_name: string; hf_repo: string; family: string | null; params_b: number | string | null; context_length: number | null; good_for: string[];
+  min_examples: number; max_examples: number; license: string | null; license_url: string | null;
+  train_price_usd_per_1k: number | string; input_price_per_1m: number | string; output_price_per_1m: number | string;
+};
+
+export type DatasetStats = { trainExamples: number; heldOut: number; tokensP95: number | null; useCases: string[] };
+export type Goal = "cheaper" | "faster" | "better";
+export const GOALS: readonly (readonly [Goal, string, string])[] = [
+  ["cheaper", "Cheaper", "Pay less per request than the model you use now."],
+  ["faster", "Faster", "Get answers sooner, with a smaller model."],
+  ["better", "Better", "Aim for higher quality on your kind of requests, with a bigger model."],
+];
+
+export type ModelFit = { model: BaseModelOption; fits: boolean; problems: string[]; reasons: string[]; score: number; recommended: boolean };
+
+const num = (v: number | string | null | undefined) => (v === null || v === undefined || v === "" ? null : Number(v));
+const fmt = (n: number) => n.toLocaleString("en-US");
+
+/** Does a base model fit this dataset, and how well does it suit the goal? Higher score = better suited. */
+export function evaluateModel(m: BaseModelOption, stats: DatasetStats, goal: Goal): Omit<ModelFit, "recommended"> {
+  const problems: string[] = [];
+  const reasons: string[] = [];
+  if (stats.trainExamples < m.min_examples) problems.push(`needs at least ${fmt(m.min_examples)} training examples, your dataset has ${fmt(stats.trainExamples)}`);
+  if (stats.trainExamples > m.max_examples) problems.push(`takes at most ${fmt(m.max_examples)} training examples, your dataset has ${fmt(stats.trainExamples)}`);
+  if (m.context_length && stats.tokensP95) {
+    const need = Math.ceil(stats.tokensP95 * 1.25); // room for the answer and the system text
+    if (m.context_length < need) problems.push(`its context (${fmt(m.context_length)} tokens) is shorter than your longer examples (about ${fmt(need)} tokens)`);
+  }
+  const fits = problems.length === 0;
+  let score = 0;
+  const size = Math.min(num(m.params_b) ?? 7, 30);
+  if (goal === "better") { score += size / 10; if (size >= 6) reasons.push("a larger model, aimed at quality"); } else { score += 3 - size / 10; if (size <= 4) reasons.push("a small model: cheaper and faster to run"); }
+  const overlap = m.good_for.filter((g) => stats.useCases.includes(g));
+  if (overlap.length > 0) { score += Math.min(overlap.length, 2); reasons.push(`made for ${overlap.join(", ")}`); }
+  if (fits && stats.trainExamples >= 2 * m.min_examples) { score += 0.5; reasons.push("plenty of examples for it"); }
+  return { model: m, fits, problems, reasons, score };
+}
+
+/** All models, best first (fitting ones before the others); the first fitting one is marked Recommended. */
+export function rankModels(models: BaseModelOption[], stats: DatasetStats, goal: Goal): ModelFit[] {
+  const ev = models.map((m) => evaluateModel(m, stats, goal));
+  ev.sort((a, b) => Number(b.fits) - Number(a.fits) || b.score - a.score || (num(a.model.params_b) ?? 0) - (num(b.model.params_b) ?? 0) || a.model.display_name.localeCompare(b.model.display_name));
+  let marked = false;
+  return ev.map((e) => { const rec = e.fits && !marked; if (rec) marked = true; return { ...e, recommended: rec }; });
+}
+
+/** A rough training price for the dataset from the suggested price (the real price is the quote). */
+export function trainingEstimate(m: BaseModelOption, trainExamples: number): number {
+  return Math.round((Number(m.train_price_usd_per_1k) * trainExamples / 1000) * 100) / 100;
+}
+
+// ---------------------------------------------------------------- the form
+
+export type OwnModelForm = { datasetId: string; baseId: string; sourceModel: string; goal: Goal; name: string; note: string };
+const NAME = /^[a-z0-9][a-z0-9._-]{0,59}$/;
+
+/** A dataset name as a model name: "Support Bot v2" -> "support-bot-v2". */
+export function suggestName(datasetName: string): string {
+  const s = datasetName.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+|-+$/g, "").slice(0, 60);
+  return NAME.test(s) ? s : "my-model";
+}
+
+export function ownModelFormProblem(f: OwnModelForm): string | null {
+  if (!f.datasetId) return "Choose a training dataset.";
+  if (!f.baseId) return "Choose a base model.";
+  if (!f.sourceModel) return "Choose the model it will replace.";
+  if (!NAME.test(f.name.trim())) return "The name can use lowercase letters, digits, . _ and - (up to 60 characters) and must start with a letter or digit.";
+  if (f.note.length > 1000) return "The note can be up to 1,000 characters.";
+  return null;
+}
+
+// ---------------------------------------------------------------- status words
+
+export type RequestStatus = "requested" | "quoted" | "accepted" | "training" | "delivered" | "live" | "retired" | "rejected" | "failed" | "cancelled";
+export const STATUS_WORD: Record<RequestStatus, string> = {
+  requested: "Waiting for a price", quoted: "Price ready", accepted: "Accepted", training: "Training", delivered: "Ready to check", live: "Live",
+  retired: "Retired", rejected: "Declined", failed: "Failed", cancelled: "Cancelled",
+};
+/** What the status means and what happens next, for the customer. */
+export const STATUS_NOTE: Record<RequestStatus, string> = {
+  requested: "We are looking at your dataset and will send you a price.",
+  quoted: "Our price is below. Nothing starts until you accept it.",
+  accepted: "You accepted the price. Training starts soon.",
+  training: "Your model is being trained.",
+  delivered: "Your model is trained. It is checked against your test examples before it goes live.",
+  live: "Your model is live. Use it by name like any other model.",
+  retired: "This model was retired and is no longer served.",
+  rejected: "We could not take this request. The reason is in the history below.",
+  failed: "Training did not work out. The reason is in the history below.",
+  cancelled: "This request was cancelled.",
+};
+export const TIMELINE: readonly RequestStatus[] = ["requested", "quoted", "accepted", "training", "delivered", "live"];
+export type StepState = "done" | "current" | "todo";
+
+/** The steps of the happy path with where the request is; a request that ended another way marks the steps it reached. */
+export function timelineSteps(status: RequestStatus, reached: RequestStatus[]): { step: RequestStatus; state: StepState }[] {
+  const ended = status === "rejected" || status === "failed" || status === "cancelled" || status === "retired";
+  const at = status === "retired" ? TIMELINE.length : TIMELINE.indexOf(status);
+  return TIMELINE.map((step, i) => {
+    if (ended) return { step, state: reached.includes(step) ? "done" : "todo" };
+    return { step, state: i < at ? "done" : i === at ? "current" : "todo" };
+  });
+}
+
+export const isFinal = (s: RequestStatus) => s === "rejected" || s === "failed" || s === "cancelled" || s === "retired";
+/** The customer can cancel until training starts. */
+export const canCancel = (s: RequestStatus) => s === "requested" || s === "quoted" || s === "accepted";
+export const canAccept = (s: RequestStatus) => s === "quoted";
+
+export type Quote = { train_price_usd: number | string | null; input_price_per_1m: number | string | null; output_price_per_1m: number | string | null };
+export function hasQuote(q: Quote): boolean { return q.train_price_usd !== null && q.input_price_per_1m !== null && q.output_price_per_1m !== null; }
+/** "Training $100.00 once, then $0.40 per 1M input tokens and $1.20 per 1M output tokens." */
+export function quoteSentence(q: Quote): string {
+  if (!hasQuote(q)) return "";
+  const usd = (v: number | string | null, d: number) => `$${Number(v).toFixed(d)}`;
+  return `Training ${usd(q.train_price_usd, 2)} once, then ${usd(q.input_price_per_1m, 2)} per 1M input tokens and ${usd(q.output_price_per_1m, 2)} per 1M output tokens.`;
+}
