@@ -74,3 +74,33 @@ func TestFetchRetriesOnceOnATransientTransportError(t *testing.T) {
 		t.Fatalf("one retry then a normal answer (not found): err=%v calls=%d", err, calls)
 	}
 }
+
+func TestSupabaseSourceTrainingFlag(t *testing.T) {
+	cases := []struct {
+		name, embed string
+		want        bool
+	}{
+		{"no row: off", `null`, false},
+		{"row off", `{"collect":false}`, false},
+		{"row on", `{"collect":true}`, true},
+	}
+	for _, c := range cases {
+		var gotSelect string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotSelect = r.URL.Query().Get("select")
+			w.Write([]byte(`[{"id":"k1","org_id":"o1","project_id":"p1","name":"main","environment":"live","prefix":"gw_live_ab12",
+			"projects":{"project_training_settings":` + c.embed + `},"orgs":{}}]`))
+		}))
+		info, err := NewSupabaseSource(srv.URL+"/", "sb_secret_test").Fetch(context.Background(), h)
+		srv.Close()
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if info.CollectTraining != c.want {
+			t.Fatalf("%s: CollectTraining = %v, want %v", c.name, info.CollectTraining, c.want)
+		}
+		if !strings.Contains(gotSelect, "project_training_settings(collect)") {
+			t.Fatalf("%s: the key query must embed the switch (one query, no extra call): %s", c.name, gotSelect)
+		}
+	}
+}

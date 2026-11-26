@@ -7,12 +7,13 @@ import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
 import { PageHeader } from "@gateway/ui/components/page-header";
 import { SimpleSelect, SwitchField, TextInput } from "@gateway/ui/components/form";
 import { Button } from "@gateway/ui/components/ui/button";
+import { TrainingSettingsCard } from "@/components/training-settings-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 
-export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defaults, projectName, models, platformDefault, cache, canEditProject }: {
+export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defaults, projectName, models, platformDefault, cache, canEditProject, training }: {
   orgId: string; orgName: string; storeBodies: boolean; retentionDays: number;
   defaults: { org: string; project: string; unknownToDefault: boolean }; projectName: string | null; models: string[]; platformDefault: string;
-  cache: CacheInput; canEditProject: boolean;
+  cache: CacheInput; canEditProject: boolean; training: { collect: boolean; acceptedAt: string | null } | null;
 }) {
   const [c, setC] = useState({ ...cache, exactTtl: String(cache.exactTtlMinutes), semanticTtl: String(cache.semanticTtlMinutes), thresholdText: cache.threshold.toFixed(2) });
   const setCache = (patch: Partial<typeof c>) => setC({ ...c, ...patch });
@@ -117,6 +118,7 @@ export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defau
           </CardContent>
         </Card>
       )}
+      {projectName && training && <TrainingSettingsCard projectName={projectName} collect={training.collect} acceptedAt={training.acceptedAt} canEdit={canEditProject} />}
     </div>
   );
 }

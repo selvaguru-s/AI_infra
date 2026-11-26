@@ -6,6 +6,9 @@ Each module is sized for **one Claude Pro session (~30-60 min)** and must end wi
 ## Direction change (2026-11-22): Azure AI Foundry only
 Modules 1.8 (provider part), 1.10, 1.21 and 1.22 are superseded. The new module list (Z0-Z8, A1, C1-C4, R1, B1, S1, H1, revised Phase 4, Phase 5 on Azure fine-tuning) is in `docs/plans/2026-11-22-azure-only.md` and the "Azure-only pivot" checklist in `PROGRESS.md`. Phase 4 and 5 text below is the OLD plan until those modules are done.
 
+## Direction change (2026-11-26): Phase 5 before Phase 4, own GPUs
+Phase 5 is now the F modules (F0-F20) in `docs/plans/2026-11-26-phase5-own-model.md`: opt-in background collection with masking, training datasets, an own-model request that the operator prices and trains by hand (LoRA on own GPUs), hosting on vLLM as a `selfhost` provider for org-private models only, eval gate, shadow test, canary and rollback. The Phase 5 text below (5.1-5.6, Together/Fireworks) is SUPERSEDED. Phase 4 Security comes after Phase 5.
+
 ## Working rules (read first, every session)
 1. Do **one module per session**. Do not start the next one.
 2. Start every session with the prompt template below.

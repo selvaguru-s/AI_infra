@@ -7,10 +7,12 @@ import { createClient } from "@/lib/supabase/server";
 export default async function SettingsPage() {
   const ctx = await requireCap("org.settings");
   const supabase = await createClient();
-  const [{ data }, proj] = await Promise.all([
+  const [{ data }, proj, trainingRow] = await Promise.all([
     supabase.from("orgs").select("store_bodies, retention_days, default_model").eq("id", ctx.org.id).single(),
     ctx.project ? supabase.from("projects").select("routing_settings, cache_settings").eq("id", ctx.project.id).single() : Promise.resolve({ data: null }),
+    ctx.project ? supabase.from("project_training_settings").select("collect, accepted_at").eq("project_id", ctx.project.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  const training = ctx.project ? { collect: !!trainingRow.data?.collect, acceptedAt: (trainingRow.data?.accepted_at as string | null | undefined) ?? null } : null;
   const routing = ((proj.data as { routing_settings?: { default_model?: string; unknown_to_default?: boolean } } | null)?.routing_settings) ?? {};
   type CacheJSON = { exact?: { enabled?: boolean; ttl_seconds?: number; cache_nonzero_temperature?: boolean }; semantic?: { enabled?: boolean; threshold?: number; ttl_seconds?: number } };
   const cs = ((proj.data as { cache_settings?: CacheJSON } | null)?.cache_settings) ?? {};
@@ -26,7 +28,7 @@ export default async function SettingsPage() {
       defaults={{ org: data?.default_model ?? "", project: routing.default_model ?? "", unknownToDefault: !!routing.unknown_to_default }}
       projectName={ctx.project?.name ?? null} models={chatModels}
       platformDefault={process.env.PLATFORM_DEFAULT_MODEL ?? "gpt-5-mini"}
-      cache={cache} canEditProject={can(ctx.role, "projects.manage")}
+      cache={cache} canEditProject={can(ctx.role, "projects.manage")} training={training}
     />
   );
 }

@@ -715,3 +715,20 @@
 - They are NOT ticked as Checked: the Azure data was not compared with the live pricing page. An operator should spot-check them on Operator > Prices (filter "Price not checked") and tick Checked.
 - Applied as one SQL transaction (psql, with the user's OK), only to rows still at 1/4 and unchecked, NOT through platform_save_route, so the operator is not recorded as author (the catalog_changes trigger should still have written one line per route; not confirmed).
 - 6 routes stay at $1 / $4 because the Azure data has no price: fw-deepseek-v4.1-flash, fw-glm-5.3, fw-glm-5.3-flash, fw-kimi-k3, fw-muse-glimmer-30b, muse-glimmer-30b. gpt-6-sol also still showed 1/4 and unchecked in the hosted data (the earlier hand fix was gone or never persisted) and now holds 2 / 10 / 0.2, unchecked.
+
+## 2026-11-26: Phase 5 (customers' own models) before Phase 4, on own GPUs
+- Order: Phase 5 now, Phase 4 Security later (user's choice). Plan and modules: docs/plans/2026-11-26-phase5-own-model.md (F0-F20); this replaces the old 5.1-5.6 text and the "Azure fine-tuning" line of the Azure-only plan.
+- Training and hosting: own GPUs, LoRA adapters served by vLLM, trained BY HAND by the operator. The platform does the queue, the audited data export, the quote, delivery and serving; there is no automatic training job.
+- Provider exception: a new provider type `selfhost` (OpenAI-compatible URL + key). It may serve ONLY org-private models (models.owner_org_id not null), enforced in the database; the public catalog stays Azure-only.
+- Billing: the operator sets the training price and the model's per-token prices per request. Flow: quote, the customer accepts, credits are charged once (idempotent); the operator's cancel, reject or a failed training refunds once. Whether the platform markup applies to own-model token prices is decided in F12 (ask the user).
+- Privacy: collection is opt-in per project with a recorded acceptance of the data-use terms; turning it off stops new copies; data can be deleted. A small built-in masker (F2: emails, phones, cards, IBAN, IP, keys and secrets) always runs before anything is saved; Phase 4 G2 replaces or extends it.
+- Collection never touches the request path: it rides the existing non-blocking request-log stream (reqlog Emit drops rather than blocks) and is processed by a separate worker; the shadow test replays collected samples instead of copying live traffic.
+- Base models: an operator-managed list (licenses confirmed by the operator), with a rules-based "Recommended" pick and a savings estimate from the real request log.
+- GPU host: not decided; everything is built against the mock until F19 (ask first, keep it cheap).
+
+## 2026-11-26: F1 training-data switch (design choices)
+- The switch lives in its own table (project_training_settings, no row = off) and its consent log (training_consents), not in projects.settings JSON: the log must be append-only and the writes must be limited to owner/admin, which JSON in an updatable column cannot enforce.
+- Nobody writes the tables directly; public.set_training_collection is the only door. It is SECURITY INVOKER and calls a private SECURITY DEFINER function (the generic RLS suite rejects definer functions in public). A repeated ON or OFF changes and logs nothing.
+- The terms version is a number in the database (training_terms_version()) and in the dashboard (TRAINING_TERMS_VERSION). Changing the data-use text means bumping both; ON with an old version is refused (22023). Existing ON projects stay on until someone switches them; whether a version bump should switch them off is open (decide with the collector, F3).
+- The gateway reads the flag with the API key's project in the same query that already loads the key (embed project_training_settings(collect)); no extra call per request. A deployment must apply the migration BEFORE starting a gateway with this code, or key lookups fail.
+- The data-use note text is a first draft; the user should read it before real customers see it.

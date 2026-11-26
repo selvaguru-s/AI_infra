@@ -13,7 +13,7 @@ import (
 )
 
 const selectCols = "id,org_id,project_id,name,environment,prefix,monthly_budget_usd,daily_budget_usd,rpm,tpm,allowed_models,ip_allowlist,default_tags,system_purpose,expires_at,revoked_at," +
-	"credential_mode,byok_fallback_to_platform,profile_id,projects(credential_mode,byok_fallback_to_platform,cache_settings,routing_settings)," +
+	"credential_mode,byok_fallback_to_platform,profile_id,projects(credential_mode,byok_fallback_to_platform,cache_settings,routing_settings,project_training_settings(collect))," +
 	"orgs(credential_mode,byok_fallback_to_platform,store_bodies,default_model,org_billing(enforced,markup_pct,byok_fee_pct),tag_budgets(tag_key,tag_value,monthly_budget_usd)," +
 	"model_profiles(id,project_id,name,mode,fixed_model,goal,limits,fallbacks,locked,cascade),model_rules(id,scope,scope_id,pattern,action,target,goal,priority,enabled,split_pct))"
 
@@ -27,6 +27,10 @@ type projectFields struct {
 	modeFields
 	CacheSettings   json.RawMessage `json:"cache_settings"`
 	RoutingSettings json.RawMessage `json:"routing_settings"`
+	// one-to-one embed (the table's primary key is the project): an object, or null when the project never touched the switch
+	Training *struct {
+		Collect bool `json:"collect"`
+	} `json:"project_training_settings"`
 }
 
 type orgFields struct {
@@ -137,6 +141,7 @@ func (s *SupabaseSource) fetchKey(ctx context.Context, q url.Values) (*KeyInfo, 
 	rows[0].Cache = ParseCacheSettings(ov[0].Project.CacheSettings)
 	rows[0].TagBudgets = ov[0].Org.TagBudgets
 	rows[0].StoreBodies = ov[0].Org.StoreBodies
+	rows[0].CollectTraining = ov[0].Project.Training != nil && ov[0].Project.Training.Collect
 	if b := ov[0].Org.OrgBilling; b != nil {
 		rows[0].Billing = *b
 	}

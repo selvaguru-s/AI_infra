@@ -40,6 +40,9 @@ type KeyInfo struct {
 	ByokFallback   bool   `json:"byok_fallback_to_platform"`
 	// the project's cache controls (projects.cache_settings), loaded with the key
 	Cache CacheSettings `json:"cache"`
+	// Phase 5 (F1): the project switched training-data collection on (project_training_settings.collect). Read from the
+	// cached key, never from the database per request; the background collector (F3) uses it, the request path only reads this bool.
+	CollectTraining bool `json:"-"`
 	// the org's per-customer-tag monthly budgets (module 2.2), loaded with the key
 	TagBudgets []TagBudget `json:"tag_budgets"`
 	// org privacy switch (module 2.3): log prompt/response bodies too
