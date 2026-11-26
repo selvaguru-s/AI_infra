@@ -732,3 +732,9 @@
 - The terms version is a number in the database (training_terms_version()) and in the dashboard (TRAINING_TERMS_VERSION). Changing the data-use text means bumping both; ON with an old version is refused (22023). Existing ON projects stay on until someone switches them; whether a version bump should switch them off is open (decide with the collector, F3).
 - The gateway reads the flag with the API key's project in the same query that already loads the key (embed project_training_settings(collect)); no extra call per request. A deployment must apply the migration BEFORE starting a gateway with this code, or key lookups fail.
 - The data-use note text is a first draft; the user should read it before real customers see it.
+
+## 2026-11-26: F2 basic masker (design choices)
+- Go regular expressions (RE2, linear time) plus checksums, no machine learning: fast, predictable and testable. It masks the shapes we can recognise for sure; it does NOT mask names, addresses, free-text secrets or IPv6, and the data-use note says masking can miss things. Phase 4 G2 may replace it behind the Masker interface.
+- Conservative on purpose: cards need Luhn, IBANs need mod 97, phones need a country prefix, separators or an Indian mobile shape, so order numbers, dates and ticket ids are left alone. The price is a few harmless false positives (a version string like 1.2.3.4, a 32-hex hash, a 10-digit number starting 6-9).
+- Placeholders are typed ([EMAIL], [PHONE], [CARD], [IBAN], [IP], [SECRET]) so a trained model still sees what kind of thing stood there. Masking is idempotent (masking twice changes nothing).
+- MaskJSON re-encodes the document (object keys sorted, no HTML escaping, numbers kept as written): good enough for training data; raw bodies are never rewritten in the request log.
