@@ -199,3 +199,41 @@ func (c *ClickHouse) writeSpans(ctx context.Context, recs []Record) error {
 	}
 	return nil
 }
+
+// Query runs a read-only SELECT with typed query parameters ({name:Type} in the SQL, value in params) and returns the JSONEachRow body.
+// readonly=2 makes ClickHouse refuse any write even if the statement were wrong. Used by the dataset builder (Phase 5, F5).
+func (c *ClickHouse) Query(ctx context.Context, sql string, params map[string]string) ([]byte, error) {
+	q := url.Values{}
+	q.Set("default_format", "JSONEachRow")
+	q.Set("readonly", "2")
+	q.Set("prefer_column_name_to_alias", "1")
+	q.Set("output_format_json_quote_64bit_integers", "0")
+	for k, v := range params {
+		q.Set("param_"+k, v)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.URL, "/")+"/?"+q.Encode(), strings.NewReader(sql))
+	if err != nil {
+		return nil, err
+	}
+	if c.User != "" {
+		req.Header.Set("X-ClickHouse-User", c.User)
+		req.Header.Set("X-ClickHouse-Key", c.Password)
+	}
+	hc := c.HC
+	if hc == nil {
+		hc = &http.Client{Timeout: 2 * time.Minute}
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 512<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode/100 != 2 {
+		return nil, &HTTPError{Status: resp.StatusCode, Body: strings.TrimSpace(string(b[:min(len(b), 512)]))}
+	}
+	return b, nil
+}

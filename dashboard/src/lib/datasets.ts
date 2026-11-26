@@ -82,6 +82,7 @@ export function clip(s: string | null | undefined, n = 120): string {
 export function describeSource(source: Record<string, unknown> | null | undefined): string {
   const s = source ?? {};
   if (s.kind === "upload") return "Uploaded file";
+  if (s.kind === "training_samples") return "Built from collected training samples";
   if (s.kind !== "logs") return "Created by hand";
   const parts = [`${s.size ?? "?"} sampled from logs`];
   if (s.model) parts.push(`model ${s.model}`);

@@ -755,3 +755,14 @@
 - The download is JSONL in the OpenAI chat fine-tuning shape, at most 10,000 samples of the current filter and project; a sample that does not end with a user turn is skipped and counted (headers x-sample-count/-skipped/-limit). Bigger sets are for the dataset builder (F5).
 - Deleting a sample removes only the training copy; the request stays in the log, and datasets already built from samples are not changed (the confirmation says so).
 - Lessons: a ClickHouse Map column (sumMap) comes back as a JSON object, not key/value arrays; axe must not measure a dialog while it fades in.
+
+## 2026-11-26: F5 dataset builder (design choices)
+- Datasets stay rows in Postgres (datasets, dataset_items), not files in Supabase Storage (the user asked): the editor, versions, freezing and RLS all work on rows. Storage may hold a frozen JSONL snapshot of a big dataset later; decide in F10a (the audited export).
+- A build is a queued row the member inserts (RLS) and a separate worker processes; nothing runs inside a dashboard request. One build per org at a time; a crashed build is taken over after its heartbeat stops (like eval runs).
+- A training dataset is an ordinary dataset with purpose 'training': input = the masked conversation, expected answer = the production answer (F6 may later replace it with a stronger model's answer), label = use case. It is NOT frozen by the build; F8 freezes it when a customer requests an own model.
+- Cleaning order: thumbs, score, exact duplicates, near-duplicates, balance + limit, held-out split. Candidates are ranked best first (scored above unscored, score, newer, request id) so the better duplicate survives and the result never depends on input order. Unscored samples are kept unless the customer requires a score.
+- Near-duplicates: shingle similarity 0.9 on the last user message + answer, MinHash banding to find candidates and exact Jaccard to confirm (a drop is never a guess); at most 200 comparisons per sample so templated traffic cannot make a build quadratic (a near-duplicate collides in many bands and is found among the first). A short text changes more per word: one extra word in a 30-word sample is about 0.84 alike and is NOT removed at 0.9.
+- Held-out split: FNV-32 of the request id, below 10%. It depends only on the id (not on what else is in the set, not on the order), so a rebuild marks the same samples; at least one example is held out from 10 examples up; fewer than 10 hold none and say so.
+- Limits: at most 20,000 examples per build, the newest 30,000 matching samples are read; the report says when either limit applied.
+- datasets.size is kept by statement-level triggers (the per-row trigger recounted the dataset for every inserted item, far too slow for 20,000 items).
+- A failed build deletes the half-written dataset and records a plain message; the partial data is never left for a customer to find.

@@ -11,14 +11,17 @@ import { PageHeader } from "@gateway/ui/components/page-header";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Switch } from "@gateway/ui/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
+import { TrainingReport } from "@/components/training-report";
+import type { BuildReport } from "@/lib/training-build";
 import type { ItemMessage } from "@/lib/dataset-filter";
 import { clip, describeSource, messageText, questionOf } from "@/lib/datasets";
 
-export type ItemRow = { id: string; input_messages: ItemMessage[]; original_answer: string | null; expected_answer: string | null; label: string | null; included: boolean };
+export type ItemRow = { id: string; input_messages: ItemMessage[]; original_answer: string | null; expected_answer: string | null; label: string | null; included: boolean; held_out?: boolean };
 export type VersionLink = { id: string; version: number; frozen: boolean };
 
-export function DatasetDetailView({ dataset, items, versions, page, pages, total, canManage }: {
-  dataset: { id: string; name: string; version: number; size: number; frozen: boolean; source: Record<string, unknown>; created_at: string };
+export function DatasetDetailView({ dataset, report, items, versions, page, pages, total, canManage }: {
+  dataset: { id: string; name: string; version: number; size: number; frozen: boolean; source: Record<string, unknown>; created_at: string; purpose?: string };
+  report?: BuildReport | null;
   items: ItemRow[]; versions: VersionLink[]; page: number; pages: number; total: number; canManage: boolean;
 }) {
   const router = useRouter();
@@ -59,6 +62,8 @@ export function DatasetDetailView({ dataset, items, versions, page, pages, total
         <p className="text-sm text-muted-foreground">Versions: {versions.map((v) => v.version === dataset.version ? <b key={v.id} className="mr-2 text-foreground">v{v.version}</b> : <Link key={v.id} href={`/datasets/${v.id}`} className="link mr-2">v{v.version}{v.frozen ? " (frozen)" : ""}</Link>)}</p>
       )}
 
+      {report && <TrainingReport report={report} />}
+
       <TableFrame>
         <Table aria-label="Test cases">
           <TableHeader>
@@ -71,7 +76,7 @@ export function DatasetDetailView({ dataset, items, versions, page, pages, total
                 <TableCell className="max-w-xs">{clip(questionOf(it.input_messages))}</TableCell>
                 <TableCell className="max-w-xs text-muted-foreground">{clip(it.original_answer) || "—"}</TableCell>
                 <TableCell className="max-w-xs">{clip(it.expected_answer) || <span className="text-muted-foreground">—</span>}</TableCell>
-                <TableCell>{it.label ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                <TableCell>{it.label ?? <span className="text-muted-foreground">—</span>}{it.held_out ? <Tone tone="neutral" className="ml-1">Held out</Tone> : null}</TableCell>
                 <TableCell>
                   <Switch checked={it.included} disabled={!editable || pending} aria-label={`Use in evaluations: ${clip(questionOf(it.input_messages), 40)}`} onCheckedChange={(v) => act(() => updateItem(it.id, { included: v }))} />
                 </TableCell>

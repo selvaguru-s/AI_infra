@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { CircleAlert, Database, ListFilter, Trash2 } from "lucide-react";
 import { SimpleSelect, TableFrame, TextInput } from "@gateway/ui/components/form";
 import { Dialog } from "@gateway/ui/components/dialog";
@@ -13,8 +13,11 @@ import { Badge } from "@gateway/ui/components/ui/badge";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
-import { deleteAllTrainingSamples, deleteTrainingSample } from "@/app/(app)/training-data-actions";
+import { deleteAllTrainingSamples, deleteTrainingBuild, deleteTrainingSample, queueTrainingBuild } from "@/app/(app)/training-data-actions";
 import { EmptyState } from "@/components/empty-state";
+import { Label } from "@gateway/ui/components/ui/label";
+import { Switch } from "@gateway/ui/components/ui/switch";
+import { buildFormProblem, DEFAULT_BUILD_FORM, filtersSentence, isActive, MAX_BUILD_ITEMS, STATUS_WORD, type BuildForm, type BuildReport, type BuildStatus } from "@/lib/training-build";
 import { EXPORT_LIMIT, hasSampleFilters, maskCountsText, previewOf, type SampleFilters, type SampleRow } from "@/lib/training-samples";
 import type { Summary } from "@/lib/training-store";
 
@@ -24,6 +27,17 @@ const THUMBS = [["", "Any rating"], ["up", "Thumbs up"], ["down", "Thumbs down"]
 const API_LABEL: Record<string, string> = { chat: "Chat", messages: "Messages", responses: "Responses" };
 
 type Row = SampleRow & { rating: "up" | "down" | null };
+export type BuildRow = { id: string; name: string; status: BuildStatus; dataset_id: string | null; report: BuildReport | null; error: string | null; created_at: string; finished_at: string | null };
+
+/** A switch with its state in words (On/Off), never colour alone. */
+function Toggle({ id, label, hint, checked, onChange }: { id: string; label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-start gap-3">
+      <Switch id={id} checked={checked} onCheckedChange={onChange} aria-label={label} className="mt-0.5" />
+      <div className="flex flex-col gap-0.5"><Label htmlFor={id}>{label}: {checked ? "On" : "Off"}</Label><p className="text-sm text-muted-foreground">{hint}</p></div>
+    </div>
+  );
+}
 
 function Bar({ n, max }: { n: number; max: number }) {
   return <span aria-hidden className="inline-block h-2 rounded-sm bg-foreground/70 align-middle" style={{ width: `${Math.max(4, Math.round((n / Math.max(max, 1)) * 100))}px` }} />;
@@ -45,9 +59,9 @@ function Breakdown({ title, rows }: { title: string; rows: { k: string; n: numbe
   );
 }
 
-export function TrainingView({ rows, next, filters, options, summary, totalAll, collecting, projectName, canDelete, error, baseQuery, isFirstPage, thumbsCapped }: {
+export function TrainingView({ rows, next, filters, options, summary, totalAll, collecting, projectName, canDelete, canBuild, builds, error, baseQuery, isFirstPage, thumbsCapped }: {
   rows: Row[]; next: string | null; filters: SampleFilters; options: { models: string[]; useCases: string[] }; summary: Summary | null; totalAll: number; collecting: boolean;
-  projectName: string; canDelete: boolean; error: string | null; baseQuery: string; isFirstPage: boolean; thumbsCapped: boolean;
+  projectName: string; canDelete: boolean; canBuild: boolean; builds: BuildRow[]; error: string | null; baseQuery: string; isFirstPage: boolean; thumbsCapped: boolean;
 }) {
   const router = useRouter();
   const [f, setF] = useState({
@@ -61,6 +75,16 @@ export function TrainingView({ rows, next, filters, options, summary, totalAll, 
   const [err, setErr] = useState<string | null>(null);
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
+  const [buildOpen, setBuildOpen] = useState(false);
+  const [form, setForm] = useState<BuildForm>(DEFAULT_BUILD_FORM);
+  const [buildErr, setBuildErr] = useState<string | null>(null);
+  const setF2 = (patch: Partial<BuildForm>) => setForm({ ...form, ...patch });
+  const active = builds.some((b) => isActive(b.status));
+  useEffect(() => { // while a build runs, look for the result every few seconds
+    if (!active) return;
+    const t = setInterval(() => router.refresh(), 3000);
+    return () => clearInterval(t);
+  }, [active, router]);
 
   function query() {
     const p = new URLSearchParams();
@@ -80,6 +104,7 @@ export function TrainingView({ rows, next, filters, options, summary, totalAll, 
         description={`Project: ${projectName} · masked copies of requests and answers, times in UTC`}
         actions={
           <>
+            {canBuild && <Button disabled={totalAll === 0} onClick={() => { setBuildErr(null); setBuildOpen(true); }}>Build training dataset</Button>}
             <Button variant="outline" asChild><a href={`/training/export${query() ? `?${query()}` : ""}`} download>Download JSONL</a></Button>
             {canDelete && <Button variant="outline" disabled={totalAll === 0} onClick={() => { setErr(null); setAll(true); }}>Delete all samples</Button>}
           </>
@@ -103,6 +128,26 @@ export function TrainingView({ rows, next, filters, options, summary, totalAll, 
             <Breakdown title="By day" rows={summary.byDay.slice(-14).map((d) => ({ k: d.day, n: d.n }))} />
             <Breakdown title="By model" rows={summary.byModel} />
             <Breakdown title="By use case" rows={summary.byUseCase} />
+          </CardContent>
+        </Card>
+      )}
+
+      {builds.length > 0 && (
+        <Card>
+          <CardHeader><CardTitle>Dataset builds</CardTitle><CardDescription>Each build cleans your samples and writes a new version of a training dataset.</CardDescription></CardHeader>
+          <CardContent>
+            <ul className="flex flex-col divide-y text-sm">
+              {builds.map((b) => (
+                <li key={b.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2" data-testid="build-row">
+                  <span className="min-w-0 flex-1 truncate font-medium">{b.name}</span>
+                  <Badge variant="outline" data-status={b.status}>{STATUS_WORD[b.status]}</Badge>
+                  {b.status === "done" && b.report && <span className="text-muted-foreground">{b.report.kept.toLocaleString("en-US")} examples kept of {b.report.read.toLocaleString("en-US")}</span>}
+                  {b.status === "failed" && <span role="alert" className="text-[color:var(--destructive-text)]">{b.error ?? "The build failed."}</span>}
+                  {b.status === "done" && b.dataset_id && <Link className="underline" href={`/datasets/${b.dataset_id}`}>Open dataset and report</Link>}
+                  {canBuild && !isActive(b.status) && <Button size="sm" variant="ghost" aria-label={`Remove build ${b.name} from the list`} onClick={() => start(async () => { const r = await deleteTrainingBuild(b.id); setFlash(r.ok ? { kind: "success", text: r.message ?? "Removed." } : { kind: "danger", text: r.error }); if (r.ok) router.refresh(); })}>Remove</Button>}
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       )}
@@ -186,6 +231,29 @@ export function TrainingView({ rows, next, filters, options, summary, totalAll, 
         <div className="flex flex-col gap-3 text-sm">
           {err && <FlashAlert flash={{ kind: "danger", text: err }} />}
           <p>This removes all <strong>{totalAll.toLocaleString("en-US")}</strong> saved samples of the project <strong>{projectName}</strong>, not only the ones in this view. Datasets you already built from them are not changed. This cannot be undone.</p>
+        </div>
+      </Dialog>
+      <Dialog isOpen={buildOpen} onClose={() => setBuildOpen(false)} title="Build a training dataset"
+        footer={<><Button variant="ghost" onClick={() => setBuildOpen(false)}>Cancel</Button>
+          <Button disabled={pending} onClick={() => {
+            const problem = buildFormProblem(form);
+            if (problem) { setBuildErr(problem); return; }
+            start(async () => {
+              const r = await queueTrainingBuild(form, filters);
+              if (r.ok) { setBuildOpen(false); setFlash({ kind: "success", text: r.message ?? "Build started." }); router.refresh(); } else setBuildErr(r.error);
+            });
+          }}>Start build</Button></>}>
+        <div className="flex flex-col gap-4 text-sm">
+          {buildErr && <FlashAlert flash={{ kind: "danger", text: buildErr }} />}
+          <p>Uses the samples this page is showing: <strong>{filtersSentence(filters)}</strong>. Change the filters first if you want something else. The result is a new version of the dataset with the same name.</p>
+          <TextInput label="Dataset name" value={form.name} onChange={(v) => setF2({ name: v })} />
+          <TextInput label={`Most examples (up to ${MAX_BUILD_ITEMS.toLocaleString("en-US")})`} value={form.maxItems} onChange={(v) => setF2({ maxItems: v.replace(/\D/g, "") })} inputMode="numeric" className="max-w-xs" />
+          <TextInput label="Quality score at least (0 to 1, optional)" value={form.minScore} onChange={(v) => setF2({ minScore: v })} placeholder="0.8" className="max-w-xs" hint="Samples that were never scored are kept." />
+          <Toggle id="b-down" label="Leave out thumbs-down" hint="Answers your team marked as bad are not good examples to learn from." checked={form.dropThumbsDown} onChange={(v) => setF2({ dropThumbsDown: v })} />
+          <Toggle id="b-dedupe" label="Remove exact duplicates" hint="The same conversation and answer only counts once; the better scored one stays." checked={form.dedupe} onChange={(v) => setF2({ dedupe: v })} />
+          <Toggle id="b-near" label="Remove near-duplicates" hint="Examples that are almost the same (90% alike) only count once." checked={form.nearDedupe} onChange={(v) => setF2({ nearDedupe: v })} />
+          <Toggle id="b-balance" label="Balance use cases" hint="If there are more samples than the limit, take each use case in turns so one kind of request does not fill the set." checked={form.balance} onChange={(v) => setF2({ balance: v })} />
+          <Toggle id="b-held" label="Hold back 10% for testing" hint="These examples are marked and not used for training; they test the finished model." checked={form.heldOut} onChange={(v) => setF2({ heldOut: v })} />
         </div>
       </Dialog>
     </div>
