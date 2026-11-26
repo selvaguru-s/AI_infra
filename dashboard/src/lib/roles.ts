@@ -72,6 +72,7 @@ export const NAV: NavItem[] = [
   { href: "/models", label: "Models", cap: "projects.view", group: "Build" },
   { href: "/agents", label: "Agents", cap: "logs.view", group: "Intelligence" },
   { href: "/prompts", label: "Prompts", cap: "logs.view", group: "Intelligence" },
+  { href: "/training", label: "Training data", cap: "logs.view", group: "Intelligence" },
   { href: "/datasets", label: "Datasets", cap: "logs.view", group: "Intelligence" },
   { href: "/evals", label: "Evaluations", cap: "logs.view", group: "Intelligence" },
   { href: "/quality", label: "Quality", cap: "logs.view", group: "Intelligence" },

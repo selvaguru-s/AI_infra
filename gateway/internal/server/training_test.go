@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -164,5 +166,115 @@ func TestStreamedAnswerBecomesASample(t *testing.T) {
 	}
 	if got[0].Answer != "call [EMAIL]" || !got[0].Stream || got[0].API != "chat" {
 		t.Fatalf("%+v", got[0])
+	}
+}
+
+// ---- F4: POST /admin/v1/training/delete
+
+type fakeTrainStore struct {
+	mu    sync.Mutex
+	calls [][3]string
+	err   error
+}
+
+func (f *fakeTrainStore) DeleteSamples(_ context.Context, org, project, req string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, [3]string{org, project, req})
+	return f.err
+}
+
+const trainProj = "bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee"
+
+func trainAdminEnv(t *testing.T, allowed string, store *fakeTrainStore) bEnv {
+	srv, _ := adminSupaFor(t, "can_manage_training", allowed)
+	return newBudgetEnv(t, bkey(nil), func(d *Deps) {
+		d.Admin = &AdminConfig{SupabaseURL: srv.URL, PublishableKey: "pub", ServiceKey: "svc"}
+		d.TrainingStore = store
+	})
+}
+
+// adminSupaFor plays Supabase for one role-check RPC.
+func adminSupaFor(t *testing.T, fn, answer string) (*httptest.Server, *[]string) {
+	var calls []string
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		b, _ := io.ReadAll(r.Body)
+		calls = append(calls, r.URL.Path+" "+string(b))
+		if r.URL.Path != "/rest/v1/rpc/"+fn {
+			w.WriteHeader(404)
+			return
+		}
+		if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer expired") {
+			w.WriteHeader(401)
+			return
+		}
+		w.Write([]byte(answer))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &calls
+}
+
+func trainDelete(e bEnv, body, bearer string) *httptest.ResponseRecorder {
+	h := map[string]string{}
+	if bearer != "" {
+		h["Authorization"] = "Bearer " + bearer
+	}
+	return call(e.h, "POST", "/admin/v1/training/delete", body, h, "")
+}
+
+func TestTrainingDeleteOneAndAll(t *testing.T) {
+	st := &fakeTrainStore{}
+	e := trainAdminEnv(t, "true", st)
+	one := `{"org_id":"` + orgUUID + `","project_id":"` + trainProj + `","request_id":"req_0123456789abcdef01234567"}`
+	if rec := trainDelete(e, one, fakeJWT(fbUser)); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"scope":"sample"`) {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	all := `{"org_id":"` + orgUUID + `","project_id":"` + trainProj + `"}`
+	if rec := trainDelete(e, all, fakeJWT(fbUser)); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"scope":"project"`) {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	if len(st.calls) != 2 || st.calls[0] != [3]string{orgUUID, trainProj, "req_0123456789abcdef01234567"} || st.calls[1] != [3]string{orgUUID, trainProj, ""} {
+		t.Fatalf("calls: %v", st.calls)
+	}
+}
+
+func TestTrainingDeleteRefusals(t *testing.T) {
+	good := `{"org_id":"` + orgUUID + `","project_id":"` + trainProj + `"}`
+	for name, c := range map[string]struct {
+		allowed, body, bearer string
+		want                  int
+	}{
+		"no token":           {"true", good, "", 401},
+		"expired token":      {"true", good, "expired", 401},
+		"not owner or admin": {"false", good, fakeJWT(fbUser), 403},
+		"bad org id":         {"true", `{"org_id":"x","project_id":"` + trainProj + `"}`, fakeJWT(fbUser), 400},
+		"bad project id":     {"true", `{"org_id":"` + orgUUID + `","project_id":"'; DROP"}`, fakeJWT(fbUser), 400},
+		"bad request id":     {"true", `{"org_id":"` + orgUUID + `","project_id":"` + trainProj + `","request_id":"1' OR '1'='1"}`, fakeJWT(fbUser), 400},
+		"unknown field":      {"true", `{"org_id":"` + orgUUID + `","project_id":"` + trainProj + `","all":true}`, fakeJWT(fbUser), 400},
+	} {
+		st := &fakeTrainStore{}
+		e := trainAdminEnv(t, c.allowed, st)
+		if rec := trainDelete(e, c.body, c.bearer); rec.Code != c.want {
+			t.Errorf("%s: status %d, want %d (%s)", name, rec.Code, c.want, rec.Body.String())
+		}
+		if len(st.calls) != 0 {
+			t.Errorf("%s: nothing may be deleted, got %v", name, st.calls)
+		}
+	}
+}
+
+func TestTrainingDeleteStoreDownAnd503WithoutStore(t *testing.T) {
+	good := `{"org_id":"` + orgUUID + `","project_id":"` + trainProj + `"}`
+	e := trainAdminEnv(t, "true", &fakeTrainStore{err: errors.New("clickhouse down")})
+	if rec := trainDelete(e, good, fakeJWT(fbUser)); rec.Code != 503 {
+		t.Fatalf("store error: %d", rec.Code)
+	}
+	srv, _ := adminSupaFor(t, "can_manage_training", "true")
+	e2 := newBudgetEnv(t, bkey(nil), func(d *Deps) { d.Admin = &AdminConfig{SupabaseURL: srv.URL, PublishableKey: "pub", ServiceKey: "svc"} })
+	if rec := trainDelete(e2, good, fakeJWT(fbUser)); rec.Code != 503 {
+		t.Fatalf("no store configured: %d", rec.Code)
 	}
 }

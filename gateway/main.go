@@ -96,8 +96,13 @@ func main() {
 	// training-data collection (Phase 5, F3): masked samples of projects that switched it on go to their own Redis stream.
 	// TRAINING_COLLECT=off disables the whole path (a kill switch for operators); the per-project switch is in the database.
 	var trainPub *training.Publisher
+	var trainStore server.TrainingStore
 	if os.Getenv("TRAINING_COLLECT") != "off" {
 		trainPub = training.NewPublisher(rdb)
+		if chURL := os.Getenv("CLICKHOUSE_URL"); chURL != "" { // deleting needs a ClickHouse user that may write: TRAINING_CH_USER/PASSWORD, else the normal one
+			user, pass := envOr("TRAINING_CH_USER", os.Getenv("CLICKHOUSE_USER")), envOr("TRAINING_CH_PASSWORD", os.Getenv("CLICKHOUSE_PASSWORD"))
+			trainStore = training.Admin{CH: &reqlog.ClickHouse{URL: chURL, User: user, Password: pass, Database: os.Getenv("CLICKHOUSE_DATABASE")}}
+		}
 	}
 	breakerState := breaker.New(breaker.Config{Threshold: cfg.BreakerThreshold, Window: cfg.BreakerWindow, OpenFor: cfg.BreakerOpenFor})
 	go publishBreakers(rdb, breakerState) // lets the status page see this instance's circuit breakers
@@ -231,7 +236,7 @@ func main() {
 			Credits: credits, BillingSettings: server.SettingsCache(billStore, 30*time.Second), Billing: billSvc,
 			CreditFailClosed: os.Getenv("CREDIT_FAIL_CLOSED") == "1", DashboardURL: dashURL,
 			Limiter: ratelimit.NewRedis(rdb), TrustedProxies: cfg.TrustedProxies,
-			RequestLog: sinks, TraceRatio: traceRatio, Training: trainingOrNil(trainPub),
+			RequestLog: sinks, TraceRatio: traceRatio, Training: trainingOrNil(trainPub), TrainingStore: trainStore,
 			Cache:  cache.NewRedis(rdb),
 			Budget: budget.NewRedis(rdb), BudgetEvents: budget.NewRedisEvents(rdb), BudgetFailClosed: cfg.BudgetFailClosed,
 			Status:        func(ctx context.Context) ([]byte, error) { return status.ReadSnapshot(ctx, rdb) },

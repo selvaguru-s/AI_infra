@@ -55,10 +55,12 @@ type Deps struct {
 	// (Phase 5, F3); nil = nothing is collected. TrainMasker masks them first (nil = the built-in basic masker).
 	Training    TrainingPublisher
 	TrainMasker mask.Masker
-	Feedback    *feedback.Store
-	Owners      *feedback.Owners
-	Log         *slog.Logger
-	Now         func() time.Time // injectable for tests; defaults to time.Now
+	// TrainingStore deletes collected samples for POST /admin/v1/training/delete (F4); nil = 503.
+	TrainingStore TrainingStore
+	Feedback      *feedback.Store
+	Owners        *feedback.Owners
+	Log           *slog.Logger
+	Now           func() time.Time // injectable for tests; defaults to time.Now
 
 	// Streaming limits (zero = defaults). Idle = max silence from the provider, which also bounds
 	// the wait for the first token; Max = hard cap on one stream's total duration.
@@ -147,6 +149,7 @@ func New(d Deps) http.Handler {
 		root.HandleFunc("POST /admin/v1/provider-credentials", d.createCredential)
 		root.HandleFunc("POST /admin/v1/playground-key", d.playgroundKey)
 		root.HandleFunc("POST /admin/v1/feedback", d.userFeedback)
+		root.HandleFunc("POST /admin/v1/training/delete", d.trainingDelete)
 		root.HandleFunc("POST /admin/v1/explain-model", d.explainModel)
 		if d.Billing != nil {
 			root.HandleFunc("POST /admin/v1/billing/checkout", d.billingCheckout)

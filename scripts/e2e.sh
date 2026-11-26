@@ -118,6 +118,9 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/clickhouse_e2e.py
 # Training-data collection (Phase 5, F3): switch on -> background masked samples -> Redis -> collectorworker -> ClickHouse (skipped without ClickHouse).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/collect_e2e.py
 
+# Deleting collected training data (Phase 5, F4): gateway endpoint + real role check + real ClickHouse (skipped without ClickHouse).
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/training_delete_e2e.py
+
 # Intelligence foundations (3.1a + 3.1b): eval system key, new log columns, mock embeddings similarity (ClickHouse part skipped if not running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/intel_foundations_e2e.py
 

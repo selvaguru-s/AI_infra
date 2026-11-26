@@ -66,3 +66,9 @@ export async function rpc(name: string, args: unknown) {
   if (r.status >= 300) throw new Error(`rpc ${name}: ${r.status} ${JSON.stringify(r.body)}`);
   return r.body as Record<string, unknown>[];
 }
+
+/** DELETE rows through PostgREST with the service key (tests only). Always pass a filter. */
+export async function deleteRows(path: string) {
+  if (!path.includes("?")) throw new Error("deleteRows needs a filter");
+  return (await admin(`/rest/v1/${path}`, { method: "DELETE" })).status;
+}
