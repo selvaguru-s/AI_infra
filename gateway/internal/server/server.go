@@ -18,6 +18,7 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/cache"
 	"github.com/selva/ai-gateway/gateway/internal/gwctx"
 	"github.com/selva/ai-gateway/gateway/internal/keystore"
+	"github.com/selva/ai-gateway/gateway/internal/mask"
 	"github.com/selva/ai-gateway/gateway/internal/providers"
 	"github.com/selva/ai-gateway/gateway/internal/ratelimit"
 	"github.com/selva/ai-gateway/gateway/internal/reqlog"
@@ -50,10 +51,14 @@ type Deps struct {
 	// Auto enables `model: "auto"` (module 3.13b); nil = it answers auto_not_available.
 	Auto       *AutoRouter
 	UseCasePct int
-	Feedback   *feedback.Store
-	Owners     *feedback.Owners
-	Log        *slog.Logger
-	Now        func() time.Time // injectable for tests; defaults to time.Now
+	// Training receives masked training samples built in the background from requests of projects that switched collection on
+	// (Phase 5, F3); nil = nothing is collected. TrainMasker masks them first (nil = the built-in basic masker).
+	Training    TrainingPublisher
+	TrainMasker mask.Masker
+	Feedback    *feedback.Store
+	Owners      *feedback.Owners
+	Log         *slog.Logger
+	Now         func() time.Time // injectable for tests; defaults to time.Now
 
 	// Streaming limits (zero = defaults). Idle = max silence from the provider, which also bounds
 	// the wait for the first token; Max = hard cap on one stream's total duration.
@@ -152,6 +157,9 @@ func New(d Deps) http.Handler {
 	}
 
 	sinks := d.RequestLog
+	if d.Training != nil && len(sinks) > 0 { // innermost, so the use-case label is already on the record when the sample is built
+		sinks = []reqlog.Sink{newTrainingSink(d.Training, d.TrainMasker, sinks, 2, 256, d.Log)}
+	}
 	if d.UseCase != nil && len(sinks) > 0 {
 		sinks = []reqlog.Sink{newClassifyingSink(d.UseCase, sinks, 4, 512, d.UseCasePct, d.Log)}
 	}

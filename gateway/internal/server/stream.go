@@ -21,8 +21,9 @@ import (
 
 // sseWriter writes Server-Sent Events and flushes after every event so tokens appear immediately.
 type sseWriter struct {
-	w  http.ResponseWriter
-	rc *http.ResponseController
+	w   http.ResponseWriter
+	rc  *http.ResponseController
+	cap *trainBuf // training-data collection (F3): a copy of the bytes the client received; nil unless the project collects
 }
 
 // event writes `[event: name\n]data: payload\n\n` and flushes.
@@ -38,6 +39,9 @@ func (s *sseWriter) event(name string, data []byte) error {
 	buf = append(buf, '\n', '\n')
 	if _, err := s.w.Write(buf); err != nil {
 		return err
+	}
+	if s.cap != nil {
+		s.cap.add(buf)
 	}
 	return s.rc.Flush()
 }
@@ -286,6 +290,9 @@ func (d Deps) runStream(w http.ResponseWriter, r *http.Request, p streamPlan) {
 	setRouteHeaders(h, won, t.tr)
 	w.WriteHeader(http.StatusOK)
 	sse := &sseWriter{w: w, rc: http.NewResponseController(w)}
+	if key.CollectTraining && trainAPI(r) {
+		sse.cap = &trainBuf{}
+	}
 
 	var usage *chat.Usage
 	outcome := "completed"
@@ -362,6 +369,9 @@ func (d Deps) runStream(w http.ResponseWriter, r *http.Request, p streamPlan) {
 	if rec := recOf(r); rec != nil {
 		recServed(r, p.requested, served, won, usage)
 		rec.Stream, rec.Outcome = true, outcome
+		if sse.cap != nil && outcome == "completed" && !sse.cap.over && len(sse.cap.buf) > 0 {
+			rec.TrainResp = sse.cap.buf // the sink drops TrainReq/TrainResp before the record goes on
+		}
 		ms := ttft.Milliseconds()
 		rec.TTFTMS = &ms
 		if streamErr != nil {

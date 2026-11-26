@@ -36,6 +36,7 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/reqlog"
 	"github.com/selva/ai-gateway/gateway/internal/server"
 	"github.com/selva/ai-gateway/gateway/internal/status"
+	"github.com/selva/ai-gateway/gateway/internal/training"
 )
 
 func main() {
@@ -92,6 +93,12 @@ func main() {
 		"dummy": &billing.Dummy{Secret: os.Getenv("BILLING_DUMMY_SECRET"), DashboardURL: dashURL},
 	}}
 	reqSink := reqlog.NewRedisSink(rdb)
+	// training-data collection (Phase 5, F3): masked samples of projects that switched it on go to their own Redis stream.
+	// TRAINING_COLLECT=off disables the whole path (a kill switch for operators); the per-project switch is in the database.
+	var trainPub *training.Publisher
+	if os.Getenv("TRAINING_COLLECT") != "off" {
+		trainPub = training.NewPublisher(rdb)
+	}
 	breakerState := breaker.New(breaker.Config{Threshold: cfg.BreakerThreshold, Window: cfg.BreakerWindow, OpenFor: cfg.BreakerOpenFor})
 	go publishBreakers(rdb, breakerState) // lets the status page see this instance's circuit breakers
 	// request owners for /v1/feedback (module 3.2a): a 1 h Redis entry per successful request, then ClickHouse (read-only)
@@ -224,7 +231,7 @@ func main() {
 			Credits: credits, BillingSettings: server.SettingsCache(billStore, 30*time.Second), Billing: billSvc,
 			CreditFailClosed: os.Getenv("CREDIT_FAIL_CLOSED") == "1", DashboardURL: dashURL,
 			Limiter: ratelimit.NewRedis(rdb), TrustedProxies: cfg.TrustedProxies,
-			RequestLog: sinks, TraceRatio: traceRatio,
+			RequestLog: sinks, TraceRatio: traceRatio, Training: trainingOrNil(trainPub),
 			Cache:  cache.NewRedis(rdb),
 			Budget: budget.NewRedis(rdb), BudgetEvents: budget.NewRedisEvents(rdb), BudgetFailClosed: cfg.BudgetFailClosed,
 			Status:        func(ctx context.Context) ([]byte, error) { return status.ReadSnapshot(ctx, rdb) },
@@ -268,6 +275,9 @@ func main() {
 		logger.Warn("shutdown did not finish in time, closing the remaining connections", "err", err)
 	}
 	reqSink.Close(ctx) // flush queued request-log records
+	if trainPub != nil {
+		trainPub.Close(ctx) // flush queued training samples
+	}
 	otelExp.Close(ctx) // and queued trace spans (nil-safe)
 }
 
@@ -321,4 +331,12 @@ func envInt(k string, def int) int {
 		return v
 	}
 	return def
+}
+
+// trainingOrNil avoids the typed-nil trap: a nil *training.Publisher inside the interface would not compare equal to nil.
+func trainingOrNil(p *training.Publisher) server.TrainingPublisher {
+	if p == nil {
+		return nil
+	}
+	return p
 }

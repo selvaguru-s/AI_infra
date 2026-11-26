@@ -90,10 +90,20 @@ func chBodyRow(r Record) map[string]any {
 }
 
 func (c *ClickHouse) insert(ctx context.Context, table, token string, recs []Record, row func(Record) map[string]any) error {
+	rows := make([]map[string]any, len(recs))
+	for i, r := range recs {
+		rows[i] = row(r)
+	}
+	return c.InsertRows(ctx, table, token, rows)
+}
+
+// InsertRows inserts rows (JSONEachRow) into a table of the gateway database. The token makes a retried batch idempotent:
+// ClickHouse drops a block it has already seen with the same token. Used by the training-data collector (Phase 5, F3).
+func (c *ClickHouse) InsertRows(ctx context.Context, table, token string, rows []map[string]any) error {
 	var body bytes.Buffer
 	enc := json.NewEncoder(&body)
-	for _, r := range recs {
-		if err := enc.Encode(row(r)); err != nil {
+	for _, row := range rows {
+		if err := enc.Encode(row); err != nil {
 			return err
 		}
 	}

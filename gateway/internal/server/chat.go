@@ -378,6 +378,7 @@ func (d Deps) respondOK(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 	}
 	recServed(r, requested, model, won, &usage)
 	recResponseBody(r, key, body)
+	recTrainResp(r, key, body)
 	h := w.Header()
 	h.Set("Content-Type", "application/json")
 	h.Set("x-model-requested", requested)

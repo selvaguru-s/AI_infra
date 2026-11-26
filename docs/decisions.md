@@ -738,3 +738,12 @@
 - Conservative on purpose: cards need Luhn, IBANs need mod 97, phones need a country prefix, separators or an Indian mobile shape, so order numbers, dates and ticket ids are left alone. The price is a few harmless false positives (a version string like 1.2.3.4, a 32-hex hash, a 10-digit number starting 6-9).
 - Placeholders are typed ([EMAIL], [PHONE], [CARD], [IBAN], [IP], [SECRET]) so a trained model still sees what kind of thing stood there. Masking is idempotent (masking twice changes nothing).
 - MaskJSON re-encodes the document (object keys sorted, no HTML escaping, numbers kept as written): good enough for training data; raw bodies are never rewritten in the request log.
+
+## 2026-11-26: F3 background collector (design choices)
+- The sample is built and masked INSIDE the gateway process (a background sink, like the use-case classifier), not in the worker: the user chose this so raw prompts and answers never sit in Redis for training. Only the masked Sample travels (Redis stream gw:training, then ClickHouse). The existing request-log stream and request_bodies are untouched and never get training bytes (Record.TrainReq/TrainResp are not serialized).
+- All three caller formats (chat, messages, responses), streamed and not, are collected from the start (user's choice). The captured bytes are what the caller sent and received, so no new translation is trusted; per-format parsers turn them into plain chat messages + one answer.
+- Only clean text conversations become samples: tools, images, audio, several answers (n>1), cut-off answers (length limit, content filter, broken or client-aborted stream), cache hits and system-key traffic (playground, evals, monitors) are skipped. A body over 64 KB is skipped, never truncated.
+- Never in the request path beyond a bool read and two byte copies (and one append per stream event); a full queue drops the sample, never the log record. TRAINING_COLLECT=off disables the whole path.
+- Training data in ClickHouse follows the org's retention like the request log (default 30 days). F5 copies chosen samples into datasets, which are not subject to it.
+- Switching collection OFF stops new copies within one key-cache refresh; samples already queued in the gateway or Redis at that moment may still be stored. Open (from F1): whether a terms-version bump should switch collection off for projects already on.
+- Lesson: anything the request path reads from the cached key must be JSON-serialized (the key cache stores KeyInfo as JSON in Redis); the keystore test now goes through the cache.

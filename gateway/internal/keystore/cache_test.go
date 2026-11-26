@@ -204,3 +204,19 @@ func TestValidate(t *testing.T) {
 		}
 	}
 }
+
+// The key cache keeps KeyInfo as JSON in Redis, so every field the request path needs must survive that round trip. CollectTraining
+// was once tagged json:"-": the first request after a refresh saw it, every cache hit after that lost it (found by collect_e2e).
+func TestCacheKeepsCollectTraining(t *testing.T) {
+	c, src, _, _ := setup(t)
+	src.set(&KeyInfo{ID: "k1", OrgID: "o1", CollectTraining: true}, nil)
+	for i := 0; i < 3; i++ {
+		info, err := c.Lookup(context.Background(), h)
+		if err != nil || !info.CollectTraining {
+			t.Fatalf("lookup %d (source calls %d): CollectTraining lost: %v %+v", i, src.calls.Load(), err, info)
+		}
+	}
+	if n := src.calls.Load(); n != 1 {
+		t.Fatalf("source called %d times, want 1 (the later lookups must be cache hits)", n)
+	}
+}

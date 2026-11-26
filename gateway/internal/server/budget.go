@@ -59,6 +59,7 @@ func matchingTagBudgets(key *keystore.KeyInfo, tags map[string]string) []keystor
 func (d Deps) admit(w http.ResponseWriter, r *http.Request, body []byte, model *catalog.Model, cands []routeAttempt, withOutput bool) bool {
 	in, out := estimateParts(body, model, withOutput)
 	recRequestBody(r, gwctx.Key(r.Context()), body)
+	recTrainReq(r, gwctx.Key(r.Context()), body)
 	tr := trace.From(r.Context())
 	tr.Event("guardrails.input", "ok", "stub", "true", "policy", "none") // Phase 3 replaces this stub with the real checks
 	sp := tr.Start("budget.reserve", "", "estimated_tokens", strconv.FormatInt(in+out, 10))

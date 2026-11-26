@@ -41,8 +41,9 @@ type KeyInfo struct {
 	// the project's cache controls (projects.cache_settings), loaded with the key
 	Cache CacheSettings `json:"cache"`
 	// Phase 5 (F1): the project switched training-data collection on (project_training_settings.collect). Read from the
-	// cached key, never from the database per request; the background collector (F3) uses it, the request path only reads this bool.
-	CollectTraining bool `json:"-"`
+	// cached key, never from the database per request; the request path only reads this bool. It MUST be serialized: the key
+	// cache keeps KeyInfo as JSON in Redis, and a field tagged "-" would be lost on every cache hit (found by collect_e2e).
+	CollectTraining bool `json:"collect_training"`
 	// the org's per-customer-tag monthly budgets (module 2.2), loaded with the key
 	TagBudgets []TagBudget `json:"tag_budgets"`
 	// org privacy switch (module 2.3): log prompt/response bodies too

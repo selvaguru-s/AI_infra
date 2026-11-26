@@ -84,6 +84,11 @@ type Record struct {
 	PromptVersion      int    `json:"prompt_version,omitempty"`
 	// ClassifyBody is the request body kept until the use-case classifier has run (module 3.11b); it never leaves the gateway.
 	ClassifyBody []byte `json:"-"`
+	// TrainReq and TrainResp are the caller-format request and answer bytes copied for training-data collection (Phase 5, F3), ONLY
+	// when the project switched collection on. They are never serialized (json:"-"), so they cannot reach Redis, Postgres or the
+	// request log: the training sink turns them into a masked sample in the gateway and they are dropped before the record goes on.
+	TrainReq  []byte `json:"-"`
+	TrainResp []byte `json:"-"`
 }
 
 // Span is one timed step of a request (auth, cache, a provider attempt, ...). Times are Unix microseconds.

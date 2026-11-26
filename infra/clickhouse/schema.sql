@@ -300,3 +300,30 @@ PARTITION BY toYYYYMM(created_at)
 ORDER BY (org_id, monitor_id, request_id)
 TTL toDateTime(created_at) + INTERVAL 180 DAY
 SETTINGS non_replicated_deduplication_window = 10000;
+
+-- Phase 5 (F3): masked training samples collected from projects that switched collection on. One row per request. Only masked text is
+-- stored here (the gateway masks before publishing). Follows the organization's retention like the request log (reqlog ApplyRetention).
+CREATE TABLE IF NOT EXISTS gateway.training_samples
+(
+    request_id        String,
+    created_at        DateTime64(3, 'UTC'),
+    org_id            UUID,
+    project_id        UUID,
+    api               LowCardinality(String),
+    stream            Bool,
+    model             LowCardinality(String),
+    provider          LowCardinality(String),
+    use_case          LowCardinality(String) DEFAULT '',
+    prompt_hash       String DEFAULT '',
+    system_hash       String DEFAULT '',
+    prompt_tokens     UInt32 DEFAULT 0,
+    completion_tokens UInt32 DEFAULT 0,
+    messages          String CODEC(ZSTD(3)),
+    answer            String CODEC(ZSTD(3)),
+    mask_counts       Map(String, UInt32),
+    collected_at      DateTime DEFAULT now()
+)
+ENGINE = ReplacingMergeTree
+PARTITION BY toYYYYMM(created_at)
+ORDER BY (org_id, project_id, created_at, request_id)
+SETTINGS non_replicated_deduplication_window = 10000;
