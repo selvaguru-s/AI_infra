@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   changedPriceRows, customerPriceText, isTokenRoute, priceEditOf, priceEditProblem, pricePatch, validatePricePatch,
-  emptyOfferForm, emptyProviderForm, filterOffers, moveId, offerCounts, offerPatch, offerToForm, offersByModel, orderLabel, providerPatch, priceText,
+  emptyOfferForm, emptyProviderForm, envNames, filterOffers, moveId, offerCounts, offerPatch, offerToForm, offersByModel, orderLabel, providerPatch, priceText,
   validateOfferForm, validateProviderForm, type AdminRoute,
 } from "./catalog-admin";
 
@@ -273,5 +273,26 @@ describe("price sheet", () => {
     expect(isTokenRoute(route({ price_unit: "image", unit_price: 0.04 }))).toBe(false);
     const free = route({ id: "z", input_price: 0, output_price: 0 });
     expect(filterOffers([r, free, checked], { q: "", provider: "", state: "noprice" }).map((x) => x.id)).toEqual(["z"]);
+  });
+});
+
+describe("self-hosted providers (F11)", () => {
+  const base = { ...emptyProviderForm(), displayName: "GPU 1" };
+  it("a self-hosted id starts with selfhost- and has a name", () => {
+    expect(validateProviderForm({ ...base, type: "selfhost", id: "selfhost-gpu1" }, true)).toBeNull();
+    for (const id of ["gpu1", "selfhost-", "selfhost-Gpu", "selfhost-" + "x".repeat(32)]) expect(validateProviderForm({ ...base, type: "selfhost", id }, true), id).toMatch(/selfhost-/);
+  });
+  it("an Azure resource cannot take a selfhost- id", () => {
+    expect(validateProviderForm({ ...base, type: "azure", id: "selfhost-x" }, true)).toMatch(/self-hosted servers/);
+    expect(validateProviderForm({ ...base, type: "azure", id: "azure-eastus2" }, true)).toBeNull();
+  });
+  it("the adapter is sent on creation only, from the chosen type", () => {
+    expect(providerPatch({ ...base, id: "selfhost-gpu1", type: "selfhost" }, true).adapter).toBe("selfhost");
+    expect(providerPatch({ ...base, id: "azure-x", type: "azure" }, true).adapter).toBe("azure");
+    expect(providerPatch({ ...base, id: "selfhost-gpu1", type: "selfhost" }, false)).not.toHaveProperty("adapter");
+  });
+  it("names the environment variables the gateway reads", () => {
+    expect(envNames("selfhost-gpu1")).toEqual({ key: "SELFHOST_GPU1_API_KEY", url: "SELFHOST_GPU1_BASE_URL" });
+    expect(envNames(" azure-eastus2 ")).toEqual({ key: "AZURE_EASTUS2_API_KEY", url: "AZURE_EASTUS2_BASE_URL" });
   });
 });

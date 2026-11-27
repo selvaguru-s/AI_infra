@@ -50,9 +50,10 @@ type BYOKSource interface {
 //   - hybrid:   the tenant's key where they have one, ours for providers where they have none; if
 //     ByokFallback is on, our key is also tried after a failing tenant key.
 type Resolver struct {
-	Platform Credentials // platform keys (environment)
-	BYOK     BYOKSource  // may be nil: BYOK modes then find nothing
-	Azure    *AzureSet   // may be nil: which provider ids share a tenant's single Azure key
+	Platform Credentials  // platform keys (environment)
+	BYOK     BYOKSource   // may be nil: BYOK modes then find nothing
+	Azure    *AzureSet    // may be nil: which provider ids share a tenant's single Azure key
+	SelfHost *SelfHostSet // may be nil: self-hosted (vLLM) provider ids; they always use the platform key
 }
 
 func (r *Resolver) platform(ctx context.Context, t Tenant, provider string) []CredChoice {
@@ -66,6 +67,9 @@ func (r *Resolver) platform(ctx context.Context, t Tenant, provider string) []Cr
 }
 
 func (r *Resolver) Resolve(ctx context.Context, t Tenant, provider string) []CredChoice {
+	if r.SelfHost.Has(provider) { // our own GPU server for a customer's own model: never the customer's key, in every access mode
+		return r.platform(ctx, t, provider)
+	}
 	switch t.Mode {
 	case "", "platform":
 		return r.platform(ctx, t, provider)

@@ -92,6 +92,11 @@ func (s *SupabaseSource) AzureProviders(ctx context.Context) ([]string, error) {
 	return s.providerIDs(ctx, "adapter", "eq.azure")
 }
 
+// SelfHostProviders lists the ids of self-hosted (vLLM) providers (providers.adapter = 'selfhost'), enabled or not, like AzureProviders.
+func (s *SupabaseSource) SelfHostProviders(ctx context.Context) ([]string, error) {
+	return s.providerIDs(ctx, "adapter", "eq.selfhost")
+}
+
 // providerIDs returns the ids of providers whose column `col` matches the PostgREST filter.
 func (s *SupabaseSource) providerIDs(ctx context.Context, col, filter string) ([]string, error) {
 	q := url.Values{}

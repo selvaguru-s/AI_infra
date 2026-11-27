@@ -2,7 +2,7 @@
 // (migration 41) re-check everything, this file only gives people a clear message before a round trip.
 
 export type Provider = {
-  id: string; display_name: string; badge: string; website: string | null; kind: "built-in" | "other"; adapter?: "azure" | null; enabled: boolean; sort: number; notes: string | null; updated_at?: string;
+  id: string; display_name: string; badge: string; website: string | null; kind: "built-in" | "other"; adapter?: "azure" | "selfhost" | null; enabled: boolean; sort: number; notes: string | null; updated_at?: string;
 };
 /** One provider offer: a model served by one provider under that provider's own model id. `priority` 1 is tried first. */
 export type AdminRoute = {
@@ -33,16 +33,23 @@ export const PROVIDER_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/;
 export const REGION = /^[a-z0-9-]{1,40}$/;
 export const MAX_PRICE = 10000;
 
-export type ProviderForm = { id: string; displayName: string; badge: string; website: string; notes: string; enabled: boolean; sort: string };
+/** type: an Azure resource (public models) or a self-hosted vLLM server (customers' own models only). Chosen when the provider is created. */
+export type ProviderType = "azure" | "selfhost";
+export type ProviderForm = { id: string; displayName: string; badge: string; website: string; notes: string; enabled: boolean; sort: string; type: ProviderType };
+export const SELFHOST_ID = /^selfhost-[a-z0-9_-]{1,31}$/;
+/** The environment variables that hold a provider's platform key and endpoint: the id in capitals with - as _. */
+export const envNames = (id: string): { key: string; url: string } => { const p = id.trim().toUpperCase().replace(/-/g, "_"); return { key: `${p}_API_KEY`, url: `${p}_BASE_URL` }; };
 export type OfferForm = {
   model: string; provider: string; providerModelId: string; input: string; output: string; cached: string; region: string;
   trainsOnData: boolean; enabled: boolean; verified: boolean;
 };
 
-export const emptyProviderForm = (): ProviderForm => ({ id: "", displayName: "", badge: "", website: "", notes: "", enabled: true, sort: "100" });
-export const providerToForm = (p: Provider): ProviderForm => ({ id: p.id, displayName: p.display_name, badge: p.badge, website: p.website ?? "", notes: p.notes ?? "", enabled: p.enabled, sort: String(p.sort) });
+export const emptyProviderForm = (): ProviderForm => ({ id: "", displayName: "", badge: "", website: "", notes: "", enabled: true, sort: "100", type: "azure" });
+export const providerToForm = (p: Provider): ProviderForm => ({ id: p.id, displayName: p.display_name, badge: p.badge, website: p.website ?? "", notes: p.notes ?? "", enabled: p.enabled, sort: String(p.sort), type: p.adapter === "selfhost" ? "selfhost" : "azure" });
 
 export function validateProviderForm(f: ProviderForm, isNew: boolean): string | null {
+  if (isNew && f.type === "selfhost" && !SELFHOST_ID.test(f.id.trim())) return "A self-hosted server's id starts with selfhost- and has a name after it (lowercase letters, digits, - and _), for example selfhost-gpu1.";
+  if (isNew && f.type === "azure" && f.id.trim().startsWith("selfhost-")) return "Ids that start with selfhost- are for self-hosted servers. Choose that type, or another id.";
   if (isNew && !PROVIDER_ID.test(f.id.trim())) return "The id is lowercase letters, digits, - and _ (at most 40), for example my-provider.";
   if (f.displayName.trim().length < 1 || f.displayName.trim().length > 60) return "Give the provider a name (1-60 characters).";
   if (f.badge.trim() !== "" && !BADGE.test(f.badge.trim())) return "The badge is 1 to 3 letters or digits.";
@@ -57,7 +64,7 @@ export function validateProviderForm(f: ProviderForm, isNew: boolean): string | 
 export function providerPatch(f: ProviderForm, isNew: boolean): Record<string, unknown> {
   const p: Record<string, unknown> = { display_name: f.displayName.trim(), website: f.website.trim() === "" ? null : f.website.trim(), notes: f.notes.trim() === "" ? null : f.notes.trim(), enabled: f.enabled, sort: Number(f.sort) };
   if (f.badge.trim() !== "") p.badge = f.badge.trim();
-  if (isNew) p.adapter = "azure"; // Azure only (Z6): every provider an operator adds is an Azure resource (region or resource), served by the Azure adapter
+  if (isNew) p.adapter = f.type; // an Azure resource (public models, Z6) or a self-hosted vLLM server (customers' own models only, F11); set on creation only
   return p;
 }
 

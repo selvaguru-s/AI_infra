@@ -18,8 +18,8 @@ import (
 
 const maxRespBytes = 32 << 20
 
-// Adapter speaks the OpenAI chat-completions protocol. In production it serves Azure only (NewAzure, NewAzureNamed);
-// the package is the Azure wire format.
+// Adapter speaks the OpenAI chat-completions protocol. In production it serves Azure (NewAzure, NewAzureNamed) and customers' own models on
+// self-hosted vLLM servers (NewSelfHost).
 type Adapter struct {
 	hc      *http.Client
 	name    string
@@ -61,6 +61,15 @@ func NewAzureNamed(name, apiVersion string) *Adapter {
 	}
 	a.noResponses = apiVersion != "" // the Responses API lives under /openai/v1 only (served via chat completions otherwise)
 	return a
+}
+
+// NewSelfHost: a self-hosted OpenAI-compatible server (vLLM), used ONLY for customers' own (private) models; the public catalog stays
+// Azure-only. The endpoint is the platform credential's base URL (SELFHOST_<ID>_BASE_URL, e.g. http://gpu1:8000); the key is sent as
+// "Authorization: Bearer <key>" to <base>/v1/chat/completions. The model field is the name vLLM serves (the base model or a --lora-modules name),
+// which is the route's provider_model_id. vLLM takes max_tokens as it is, and its embeddings and Responses APIs are not used (the Responses API
+// is served through chat completions).
+func NewSelfHost(name string) *Adapter {
+	return &Adapter{hc: providers.NewHTTPClient(), name: name, prefix: "/v1", noEmbeddings: true, noResponses: true}
 }
 
 func (a *Adapter) Name() string { return a.name }

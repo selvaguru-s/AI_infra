@@ -389,6 +389,23 @@ func TestAzureProvidersAsksForAdapterAzureAndReturnsTheIDs(t *testing.T) {
 	}
 }
 
+func TestSelfHostProvidersAsksForAdapterSelfhostAndReturnsTheIDs(t *testing.T) {
+	var gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.RawQuery
+		if r.URL.Path != "/rest/v1/providers" || r.Header.Get("apikey") != "sb_secret_x" {
+			w.WriteHeader(404)
+			return
+		}
+		w.Write([]byte(`[{"id":"selfhost-gpu1"}]`))
+	}))
+	defer srv.Close()
+	ids, err := NewSupabaseSource(srv.URL, "sb_secret_x").SelfHostProviders(context.Background())
+	if err != nil || len(ids) != 1 || ids[0] != "selfhost-gpu1" || !strings.Contains(gotQuery, "adapter=eq.selfhost") {
+		t.Fatalf("%v %v query=%q", ids, err, gotQuery)
+	}
+}
+
 func TestEffectiveKind(t *testing.T) {
 	for _, c := range []struct {
 		m    Model

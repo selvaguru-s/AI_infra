@@ -8,8 +8,9 @@ export default async function CatalogAdminPage() {
   if (cat.error || !cat.data) throw new Error(`catalog: ${cat.error?.message ?? "no data"}`);
   // Azure only (Z6): providers served by the Azure adapter, and their offers. Old rows of removed providers stay in the database, switched off, but are not shown.
   const all = cat.data as AdminCatalog;
-  const providers = all.providers.filter((p) => p.adapter === "azure");
-  const azureIds = new Set(providers.map((p) => p.id));
+  // Self-hosted (vLLM) servers (F11) are listed with the providers but have no public offers: they serve customers' own models only.
+  const providers = all.providers.filter((p) => p.adapter === "azure" || p.adapter === "selfhost");
+  const azureIds = new Set(providers.filter((p) => p.adapter === "azure").map((p) => p.id));
   const catalog: AdminCatalog = { ...all, providers, routes: all.routes.filter((r) => azureIds.has(r.provider)) };
   return <CatalogAdminView catalog={catalog} changes={(hist.data ?? []) as Change[]} />;
 }

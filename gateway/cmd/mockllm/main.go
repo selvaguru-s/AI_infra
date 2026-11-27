@@ -146,10 +146,25 @@ func apiError(w http.ResponseWriter, status int, typ, code, msg string) {
 	json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": msg, "type": typ, "param": nil, "code": code}})
 }
 
+// callerKey returns the API key of a call and whether the call is authenticated the way the route expects: Azure routes (/openai/...)
+// take the api-key header and refuse a Bearer one; the self-hosted vLLM routes (/v1/...) take "Authorization: Bearer <key>" and refuse api-key.
+func callerKey(r *http.Request) (string, bool) {
+	if strings.HasPrefix(r.URL.Path, "/v1/") {
+		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		return tok, ok && tok != "" && r.Header.Get("api-key") == ""
+	}
+	return r.Header.Get("api-key"), r.Header.Get("api-key") != "" && r.Header.Get("Authorization") == ""
+}
+
 func chatHandler(w http.ResponseWriter, r *http.Request) {
-	// every route is Azure OpenAI style: api-key header, deployment URLs
-	if r.Header.Get("api-key") == "" || r.Header.Get("Authorization") != "" {
-		apiError(w, 401, "401", "401", "Access denied due to missing or invalid subscription key.")
+	// Azure OpenAI style (api-key header, deployment URLs) on /openai/..., vLLM style (Bearer key) on /v1/...
+	tok, authed := callerKey(r)
+	if !authed {
+		if strings.HasPrefix(r.URL.Path, "/v1/") {
+			apiError(w, 401, "invalid_request_error", "invalid_api_key", "mock vLLM: a Bearer API key is required")
+		} else {
+			apiError(w, 401, "401", "401", "Access denied due to missing or invalid subscription key.")
+		}
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/openai/deployments/") && r.URL.Query().Get("api-version") == "" {
@@ -166,7 +181,6 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// which provider key was used? (lets tests prove BYOK vs platform). Known-bad tenant keys fail like a real provider.
-	tok := r.Header.Get("api-key")
 	switch {
 	case strings.Contains(tok, "RATELIMITED"):
 		w.Header().Set("Retry-After", "2")
@@ -394,6 +408,8 @@ func main() {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /openai/v1/models", modelsHandler)
+	mux.HandleFunc("GET /v1/models", modelsHandler)          // self-hosted vLLM: Bearer key
+	mux.HandleFunc("POST /v1/chat/completions", chatHandler) // self-hosted vLLM (OpenAI-compatible), for customers' own models
 	mux.HandleFunc("POST /openai/v1/responses", responsesHandler)
 	mux.HandleFunc("POST /openai/v1/embeddings", embeddingsHandler)
 	mux.HandleFunc("POST /openai/v1/chat/completions", chatHandler)                       // Azure OpenAI, v1 API
@@ -432,8 +448,8 @@ func main() {
 // modelsHandler serves the "list models" call the gateway uses to validate a tenant's key.
 // A key containing BADKEY is rejected in Azure's style.
 func modelsHandler(w http.ResponseWriter, r *http.Request) {
-	tok := r.Header.Get("api-key")
-	if tok == "" || strings.Contains(tok, "BADKEY") {
+	tok, authed := callerKey(r)
+	if !authed || strings.Contains(tok, "BADKEY") {
 		apiError(w, 401, "401", "401", "Access denied due to missing or invalid subscription key.")
 		return
 	}

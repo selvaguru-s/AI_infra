@@ -59,9 +59,11 @@ func main() {
 	// Credentials: platform keys come from the environment; tenants' own (BYOK) keys from Supabase Vault.
 	// A provider's endpoint override (<PROVIDER>_BASE_URL, e.g. a mock server) applies to both.
 	platformCreds := providers.NewEnvCredentials()
-	azureSet := providers.NewAzureSet() // provider ids served by the Azure adapter; filled from the catalog below
+	azureSet := providers.NewAzureSet()       // provider ids served by the Azure adapter; filled from the catalog below
+	selfHostSet := providers.NewSelfHostSet() // self-hosted vLLM providers (customers' own models only); filled from the catalog below
 	creds := &providers.Resolver{
 		Azure:    azureSet,
+		SelfHost: selfHostSet,
 		Platform: platformCreds,
 		BYOK: providers.NewVaultBYOK(cfg.SupabaseURL, cfg.SupabaseSecretKey, cfg.CredCacheTTL, func(provider string) string {
 			if c, ok := platformCreds.EndpointOverride(provider); ok {
@@ -158,7 +160,20 @@ func main() {
 			logger.Info("azure providers registered", "providers", added)
 		}
 	}
+	// Self-hosted (vLLM) providers, for customers' own models only: platform keys SELFHOST_<ID>_API_KEY and SELFHOST_<ID>_BASE_URL.
+	syncSelfHost := func(ctx context.Context) {
+		ids, err := catalogSource.SelfHostProviders(ctx)
+		if err != nil {
+			logger.Warn("self-hosted provider list not refreshed", "err", err)
+			return
+		}
+		added := providers.SyncSelfHost(registry, selfHostSet, ids, func(name string) providers.Provider { return openaiprov.NewSelfHost(name) })
+		if len(added) > 0 {
+			logger.Info("self-hosted providers registered", "providers", added)
+		}
+	}
 	syncAzure(context.Background())
+	syncSelfHost(context.Background())
 	go func() {
 		t := time.NewTicker(cfg.CatalogRefresh)
 		defer t.Stop()
@@ -169,6 +184,7 @@ func main() {
 			case <-t.C:
 				c, cancel := context.WithTimeout(bg, 20*time.Second)
 				syncAzure(c)
+				syncSelfHost(c)
 				cancel()
 			}
 		}

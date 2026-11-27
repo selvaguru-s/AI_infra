@@ -9,7 +9,7 @@ import { Switch } from "@gateway/ui/components/ui/switch";
 import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
-import { emptyProviderForm, providerToForm, type Provider, type ProviderForm } from "@/lib/catalog-admin";
+import { emptyProviderForm, envNames, providerToForm, type Provider, type ProviderForm } from "@/lib/catalog-admin";
 
 type Counts = Record<string, { total: number; on: number }>;
 
@@ -37,8 +37,8 @@ export function ProvidersTab({ providers, counts }: { providers: Provider[]; cou
         <div>
           <h2 id="providers-h" className="text-lg font-semibold tracking-tight">Providers</h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Each Azure resource or region is a provider here. Switching one off hides its offers and stops serving them. A provider you add is an Azure resource: give it its key and
-            endpoint in the gateway environment (AZURE_&lt;ID&gt;_API_KEY and AZURE_&lt;ID&gt;_BASE_URL); the gateway picks it up within about a minute.
+            Each Azure resource or region is a provider here, and so is each self-hosted server (vLLM) that serves customers' own models. Switching one off hides its offers and stops serving them.
+            Give a new provider its key and endpoint in the gateway environment (for example AZURE_&lt;ID&gt;_API_KEY and AZURE_&lt;ID&gt;_BASE_URL, or SELFHOST_&lt;NAME&gt;_API_KEY and SELFHOST_&lt;NAME&gt;_BASE_URL); the gateway picks it up within about a minute.
           </p>
         </div>
         <Button onClick={() => openForm({ isNew: true, f: emptyProviderForm() })}>Add provider</Button>
@@ -63,8 +63,8 @@ export function ProvidersTab({ providers, counts }: { providers: Provider[]; cou
                       <div><div className="font-medium">{p.display_name}</div><div className="font-mono text-xs text-muted-foreground">{p.id}</div></div>
                     </div>
                   </TableCell>
-                  <TableCell>{p.kind === "built-in" ? <Tone tone="good">Built in</Tone> : <Tone tone="warn">No gateway code yet</Tone>}</TableCell>
-                  <TableCell className="text-right font-mono">{c.on} of {c.total}</TableCell>
+                  <TableCell>{p.adapter === "selfhost" ? <Tone tone="good">Self-hosted (vLLM)</Tone> : p.kind === "built-in" ? <Tone tone="good">Built in</Tone> : <Tone tone="warn">No gateway code yet</Tone>}</TableCell>
+                  <TableCell className="text-right font-mono">{p.adapter === "selfhost" ? <span title="Customers' own models only">own models</span> : `${c.on} of ${c.total}`}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <Switch checked={p.enabled} aria-label={p.enabled ? `${p.display_name} is on` : `${p.display_name} is off`}
@@ -85,8 +85,24 @@ export function ProvidersTab({ providers, counts }: { providers: Provider[]; cou
         {form && (
           <div className="flex flex-col gap-4">
             <FlashAlert flash={dlgErr ? { kind: "danger", text: dlgErr } : null} />
+            {form.isNew && (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="text-sm font-medium">Type</legend>
+                {([["azure", "Azure resource", "Serves the public catalog."], ["selfhost", "Self-hosted (vLLM)", "Your own GPU server. It serves customers' own models only, never the public catalog."]] as const).map(([v, label, hint]) => (
+                  <label key={v} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm has-[:checked]:border-foreground">
+                    <input type="radio" name="provider-type" className="mt-1" checked={form.f.type === v} onChange={() => setForm({ ...form, f: { ...form.f, type: v, id: v === "selfhost" && !form.f.id ? "selfhost-" : form.f.id } })} />
+                    <span className="flex flex-col"><span className="font-medium">{label}</span><span className="text-muted-foreground">{hint}</span></span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <TextInput label="Id" value={form.f.id} onChange={(v) => setForm({ ...form, f: { ...form.f, id: v } })} disabled={!form.isNew} autoComplete="off" spellCheck={false}
-              hint={form.isNew ? "Lowercase letters, digits, - and _. It cannot be changed later." : "The id cannot be changed."} />
+              hint={form.isNew ? (form.f.type === "selfhost" ? "Starts with selfhost- (for example selfhost-gpu1). It cannot be changed later." : "Lowercase letters, digits, - and _. It cannot be changed later.") : "The id cannot be changed."} />
+            {form.f.id.trim() !== "" && (
+              <p className="text-sm text-muted-foreground" data-testid="env-names">
+                Gateway environment: <code>{envNames(form.f.id).key}</code> (the key) and <code>{envNames(form.f.id).url}</code> (the endpoint{form.f.type === "selfhost" ? ", for example http://gpu1:8000" : ""}).
+              </p>
+            )}
             <TextInput label="Name" value={form.f.displayName} onChange={(v) => setForm({ ...form, f: { ...form.f, displayName: v } })} maxLength={60} />
             <TextInput label="Badge" value={form.f.badge} onChange={(v) => setForm({ ...form, f: { ...form.f, badge: v } })} maxLength={3} className="w-32" hint="1 to 3 letters shown instead of a logo. Empty = the first letters of the name." />
             <TextInput label="Website" value={form.f.website} onChange={(v) => setForm({ ...form, f: { ...form.f, website: v } })} placeholder="https://" autoComplete="off" />

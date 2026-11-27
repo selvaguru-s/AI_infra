@@ -16,7 +16,7 @@ pkill -x gateway-bin 2>/dev/null || true; pkill -x mockllm-bin 2>/dev/null || tr
 rm -f /tmp/otlp-e2e.jsonl
 pkill -f otlp_collector.py 2>/dev/null || true
 $VENV/bin/python $E2E_DIR/otlp_collector.py 4318 /tmp/otlp-e2e.jsonl >/tmp/otlp-collector.log 2>&1 &
-trap 'pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null; $VENV/bin/python $E2E_DIR/a1_fixture.py delete >/dev/null 2>&1' EXIT
+trap 'pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null; $VENV/bin/python $E2E_DIR/a1_fixture.py delete >/dev/null 2>&1; $VENV/bin/python $E2E_DIR/selfhost_e2e.py delete >/dev/null 2>&1' EXIT
 MOCK_ADDR=:9001 /tmp/mockllm-bin >/tmp/mockllm.log 2>&1 &
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway.log 2>&1 &
 sleep 2.5
@@ -126,6 +126,17 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/dataset_build_e2e.py
 
 # Own-model requests (Phase 5, F8): customer submits, operator quotes and moves it, the status machine refuses illegal moves, another org sees nothing.
 $VENV/bin/python $E2E_DIR/own_model_e2e.py
+
+# Self-hosted (vLLM) provider (F11): a customer's PRIVATE model served by a selfhost provider (a second mock on :9014, Bearer auth). `create` adds the provider and
+# the model BEFORE the gateway that uses them starts (a gateway registers providers at start); `delete` removes them again (and on exit).
+$VENV/bin/python $E2E_DIR/selfhost_e2e.py create
+MOCK_ADDR=:9014 /tmp/mockllm-bin >/tmp/mockllm-selfhost.log 2>&1 &
+GATEWAY_ADDR=:8099 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 CATALOG_REFRESH_SECONDS=1 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 \
+  SELFHOST_MOCK_API_KEY=key-vllm1 SELFHOST_MOCK_BASE_URL=http://127.0.0.1:9014 /tmp/gateway-bin >/tmp/gateway-selfhost.log 2>&1 &
+sleep 2
+wait_up 8099
+GATEWAY_URL=http://localhost:8099 MOCK_SELFHOST=http://127.0.0.1:9014 SELFHOST_KEY_TAIL=key-vllm1 $VENV/bin/python $E2E_DIR/selfhost_e2e.py
+$VENV/bin/python $E2E_DIR/selfhost_e2e.py delete
 
 # Intelligence foundations (3.1a + 3.1b): eval system key, new log columns, mock embeddings similarity (ClickHouse part skipped if not running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/intel_foundations_e2e.py

@@ -30,7 +30,7 @@ export function CatalogAdminView({ catalog, changes }: { catalog: AdminCatalog; 
           <TabsTrigger className="flex-none" value="aliases">Aliases ({catalog.aliases.length})</TabsTrigger>
           <TabsTrigger className="flex-none" value="history">History</TabsTrigger>
         </TabsList>
-        <TabsContent value="offers"><OffersTab routes={catalog.routes} models={catalog.models} providers={catalog.providers} /></TabsContent>
+        <TabsContent value="offers"><OffersTab routes={catalog.routes} models={catalog.models} providers={catalog.providers.filter((p) => p.adapter !== "selfhost")} /></TabsContent>
         <TabsContent value="providers"><ProvidersTab providers={catalog.providers} counts={counts} /></TabsContent>
         <TabsContent value="models"><ModelsTab models={catalog.models} routes={catalog.routes} /></TabsContent>
         <TabsContent value="aliases"><AliasesTab aliases={catalog.aliases} models={catalog.models} /></TabsContent>

@@ -13,7 +13,9 @@ if [ -x "$INFRA_DIR/jaeger/bin/jaeger" ]; then
   export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
 fi
 MOCK_ADDR=:9001 /tmp/gw-dev/mockllm >/tmp/gw-dev/mock.log 2>&1 & echo $! >/tmp/gw-dev/pids
- AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 AZURE_EASTUS2_API_KEY=mock AZURE_EASTUS2_BASE_URL=http://127.0.0.1:9001 \
+# a second mock plays a self-hosted vLLM server (Bearer key, /v1 paths) for customers' own models: provider id selfhost-mock
+MOCK_ADDR=:9014 /tmp/gw-dev/mockllm >/tmp/gw-dev/mock-selfhost.log 2>&1 & echo $! >>/tmp/gw-dev/pids
+ SELFHOST_MOCK_API_KEY=mock SELFHOST_MOCK_BASE_URL=http://127.0.0.1:9014 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 AZURE_EASTUS2_API_KEY=mock AZURE_EASTUS2_BASE_URL=http://127.0.0.1:9001 \
  SEMANTIC_CACHE_TIMEOUT_MS=${SEMANTIC_CACHE_TIMEOUT_MS:-2000} CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=${BILLING_DUMMY_SECRET:-dev-dummy-secret} DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 PROMPT_LABEL_TTL_SECONDS=${PROMPT_LABEL_TTL_SECONDS:-3} /tmp/gw-dev/gateway >/tmp/gw-dev/gateway.log 2>&1 & echo $! >>/tmp/gw-dev/pids
 /tmp/gw-dev/logworker >/tmp/gw-dev/logworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids
 # ClickHouse request log (module 2.1): started if the binary exists; its own worker (own consumer group) writes there
