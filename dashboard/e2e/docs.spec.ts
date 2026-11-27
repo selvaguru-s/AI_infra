@@ -20,6 +20,7 @@ const DIAGRAMS: Record<string, string[]> = {
   "/docs/guides/save-money-safely": ["savings-loop", "weekly-timeline"],
   "/docs/guides/auto-routing": ["auto-pipeline", "goal-weights"],
   "/docs/guides/cheaper-first-and-experiments": ["cascade-flow", "canary-split"],
+  "/docs/guides/own-models": ["own-model-path"],
   "/docs/developers/quickstart": ["quickstart-change"],
   "/docs/developers/architecture": ["system-map", "request-sequence", "log-flow"],
   "/docs/developers/headers": ["headers-in-flow"],
@@ -29,6 +30,7 @@ const DIAGRAMS: Record<string, string[]> = {
   "/docs/developers/caching": ["cache-layers"],
   "/docs/developers/feedback-and-prompts": ["prompt-versions"],
   "/docs/developers/quality-data": ["score-blend", "recommendation-rules"],
+  "/docs/developers/own-models": ["rollout-order"],
   "/docs/developers/limits-and-failover": ["limit-checks", "budget-sequence", "failover-sequence", "breaker-states"],
 };
 

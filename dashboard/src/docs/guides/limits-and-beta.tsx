@@ -36,10 +36,17 @@ export default function LimitsAndBeta() {
         <li><strong>Usage and Logs</strong> are as fresh as the log pipeline: a request appears a few seconds after the answer.</li>
       </ul>
 
+      <h2>Own models: built, not yet run for real</h2>
+      <ul>
+        <li><strong>Everything is tested with stand-ins.</strong> Collection, masking, dataset building, the price and refund, delivery, the quality check, the shadow test, rollouts and new versions all work against a simulated server and a simulated judge. <strong>No model has been trained on a real GPU yet</strong>, so real quality, speed and cost are unknown until the first real run.</li>
+        <li><strong>Training is done by our team by hand.</strong> There is no automatic training job: a request waits for us, and the page shows its status.</li>
+        <li><strong>The masking step is basic.</strong> It hides emails, phone numbers, cards, IBANs, IPv4 addresses and keys, and can miss names, addresses and secrets written as sentences. See <Link href="/docs/guides/training-data">Training data</Link>.</li>
+        <li><strong>Savings and quality figures are estimates</strong> from your last 30 days and from a judge model. See <Link href="/docs/guides/own-models">Your own model</Link>.</li>
+      </ul>
+
       <h2>Does not exist yet</h2>
       <ul>
         <li><strong>Security guardrails:</strong> redacting personal data, detecting prompt injection, content rules. The hook where they will run exists; the checks do not.</li>
-        <li><strong>Own-model pipeline:</strong> collecting data and fine-tuning your own model.</li>
         <li><strong>Images, audio and other endpoints</strong> beyond chat, messages, responses, embeddings and models.</li>
       </ul>
 

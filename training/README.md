@@ -18,7 +18,7 @@ It turns the two files you download from a request into an adapter, and tells yo
    ```
    It lists any bad line (with its number), prints the plan (examples, tokens, steps, a rough GPU memory need) and the vLLM command. Nothing is downloaded or trained.
    `--name` is the **adapter name**: what vLLM serves it as and what you type in the Deliver dialog. Use letters, digits, `.` `_` `-`. The gateway shows it in answers, so
-   `<request name>-v1` (for a request called `support-bot`, `support-bot-v1`) is the best choice.
+   `<request name>-v<version>` (for a request called `support-bot`, `support-bot-v1`, and `support-bot-v2` for its next version) is the best choice.
 3. **Rent a GPU** (the host is not decided yet: choose with the owner, keep it cheap, one GPU is enough for small models). On it:
    ```bash
    python3 -m venv .venv && . .venv/bin/activate

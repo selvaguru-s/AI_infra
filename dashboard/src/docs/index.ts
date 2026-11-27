@@ -10,6 +10,8 @@ import QualityOverTime from "./guides/quality-over-time";
 import SaveMoneySafely from "./guides/save-money-safely";
 import AutoRouting from "./guides/auto-routing";
 import CheaperFirst from "./guides/cheaper-first-and-experiments";
+import TrainingData from "./guides/training-data";
+import OwnModels from "./guides/own-models";
 import LimitsAndBeta from "./guides/limits-and-beta";
 import Faq from "./guides/faq";
 import Quickstart from "./developers/quickstart";
@@ -22,6 +24,7 @@ import CascadeRef from "./developers/cascade-and-experiments";
 import CachingRef from "./developers/caching";
 import FeedbackAndPrompts from "./developers/feedback-and-prompts";
 import QualityData from "./developers/quality-data";
+import OwnModelsRef from "./developers/own-models";
 import LimitsAndFailover from "./developers/limits-and-failover";
 
 // slug -> content component, per audience. docs.test.ts checks that this and lib/docs.ts list the same pages.
@@ -38,6 +41,8 @@ export const CONTENT: Record<string, Record<string, ComponentType>> = {
     "save-money-safely": SaveMoneySafely,
     "auto-routing": AutoRouting,
     "cheaper-first-and-experiments": CheaperFirst,
+    "training-data": TrainingData,
+    "own-models": OwnModels,
     "limits-and-beta": LimitsAndBeta,
     faq: Faq,
   },
@@ -52,6 +57,7 @@ export const CONTENT: Record<string, Record<string, ComponentType>> = {
     caching: CachingRef,
     "feedback-and-prompts": FeedbackAndPrompts,
     "quality-data": QualityData,
+    "own-models": OwnModelsRef,
     "limits-and-failover": LimitsAndFailover,
   },
 };

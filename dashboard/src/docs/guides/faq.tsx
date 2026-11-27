@@ -20,6 +20,11 @@ export default function Faq() {
       <h3>Will it ever change my model without asking?</h3>
       <p>No. Recommendations, suggestions and trials only show you what they found. Changing what runs is always something you press: Apply, or a trial you start and end.</p>
 
+      <h3>Is my data used to train models?</h3>
+      <p>Only if you switch it on. Collection is off by default and is a switch per project that only owners and admins can change, with a record of who changed it. The copies are used to build training datasets for <strong>your</strong> organization, never for another customer. See <Link href="/docs/guides/training-data">Training data</Link>.</p>
+      <h3>Can I delete what was collected?</h3>
+      <p>Yes. Owners and admins can delete one saved copy or all of them on the Training data page, and switching collection off stops new copies within about a minute. Datasets you already built from the copies are separate and are not changed by a delete.</p>
+
       <h2>Cost</h2>
       <h3>What does it cost?</h3>
       <p>With our provider accounts you pay the provider&apos;s price plus a small markup, from prepaid credit. With your own keys the providers bill you and the gateway adds a small fee. Budgets and alerts let you cap and watch it: <Link href="/docs/guides/control-costs">Control costs</Link>.</p>
@@ -29,6 +34,8 @@ export default function Faq() {
       <p>No, it is a projection from your last 30 days. That is why the trial exists: run the cheaper model on 10% of real traffic and compare the judged quality before you commit.</p>
 
       <h2>Reliability</h2>
+      <h3>What does an own model cost, and what if it fails?</h3>
+      <p>You pay a training price once, taken from your credit when you accept our quote and refunded in full if the request ends before the model is live. After that you pay the quoted per-token prices, with nothing added. If your own model cannot answer, the public model it replaces does, at that model&apos;s normal price. See <Link href="/docs/guides/own-models">Your own model</Link>.</p>
       <h3>What if a provider is down?</h3>
       <p>The gateway tries another route for the same model when one exists (at most 3 routes per request, within 60 seconds), and pauses a route that keeps failing. The public <Link href="/status">status page</Link> shows provider health.</p>
       <h3>Does the gateway slow my requests down?</h3>
