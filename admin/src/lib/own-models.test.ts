@@ -125,3 +125,20 @@ describe("quality gate (F13)", () => {
     for (const v of ["", "x", "-0.1", "1.5"]) expect(toleranceProblem(v).ok, v).toBe(false);
   });
 });
+
+import { shadowLine, shadowProblem, type Shadow } from "./own-models";
+const sh = (o: Partial<Shadow> = {}): Shadow => ({ judged: 40, wins: 10, ties: 22, losses: 8, errors: 0, today: 12, cost_usd: 0.08, since: null, avg_score: 0.8, enabled: true, rate: 0.02, daily_cap: 100, active: true, judge_model: "m", source_model: "gpt-5-mini", ...o });
+describe("shadow settings (F14)", () => {
+  it("takes the share in percent and keeps it as a fraction", () => {
+    expect(shadowProblem("2", "100")).toEqual({ ok: true, rate: 0.02, cap: 100 });
+    expect(shadowProblem("12.5", "1")).toEqual({ ok: true, rate: 0.125, cap: 1 });
+    expect(shadowProblem("100", "5000")).toEqual({ ok: true, rate: 1, cap: 5000 });
+    for (const [r, c] of [["", "10"], ["0", "10"], ["101", "10"], ["x", "10"], ["2", ""], ["2", "0"], ["2", "5001"], ["2", "1.5"]]) expect(shadowProblem(r, c).ok, `${r} ${c}`).toBe(false);
+  });
+  it("the one-line state", () => {
+    expect(shadowLine(sh())).toBe("40 judged: 10 better, 22 about the same, 8 worse (80% as good or better).");
+    expect(shadowLine(sh({ judged: 5, wins: 5, ties: 0, losses: 0 }))).toContain("fewer than 20, so not much to go on");
+    expect(shadowLine(sh({ judged: 0, wins: 0, ties: 0, losses: 0 }))).toBe("Nothing replayed yet (2% of gpt-5-mini requests, up to 100 a day).");
+    expect(shadowLine(sh({ enabled: false }))).toBe("Switched off.");
+  });
+});

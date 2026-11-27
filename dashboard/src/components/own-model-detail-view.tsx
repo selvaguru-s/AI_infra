@@ -12,14 +12,14 @@ import { Badge } from "@gateway/ui/components/ui/badge";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { acceptOwnModelQuote, cancelOwnModelRequest } from "@/app/(app)/own-models-actions";
-import { affordability, canAccept, canCancel, GOALS, gateSentence, GATE_TITLE, hasQuote, isFinal, isPaid, paidSentence, quoteSentence, STATUS_NOTE, STATUS_WORD, timelineSteps } from "@/lib/own-models";
+import { affordability, canAccept, canCancel, GOALS, asGoodPercent, gateSentence, GATE_TITLE, hasQuote, isFinal, isPaid, paidSentence, quoteSentence, STATUS_NOTE, STATUS_WORD, timelineSteps } from "@/lib/own-models";
 import type { EventRow, RequestRow } from "@/lib/own-models-store";
-import type { Gate } from "@/lib/own-models";
+import { shadowSentence, shadowUsage, VERDICT_WORD, type Gate, type Shadow, type ShadowExample } from "@/lib/own-models";
 import { savingsDetail, savingsHeadline, type Savings } from "@/lib/savings-own-model";
 
 const WHO = { customer: "You", operator: "Our team", system: "System" } as const;
 
-export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, canCancel: mayCancel, savings, balanceMicro, gate }: { request: RequestRow; events: EventRow[]; canAccept: boolean; canCancel: boolean; savings: Savings; balanceMicro: number | null; gate: Gate | null }) {
+export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, canCancel: mayCancel, savings, balanceMicro, gate, shadow, examples }: { request: RequestRow; events: EventRow[]; canAccept: boolean; canCancel: boolean; savings: Savings; balanceMicro: number | null; gate: Gate | null; shadow: Shadow | null; examples: ShadowExample[] }) {
   const router = useRouter();
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
@@ -78,6 +78,32 @@ export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, c
           </CardContent>
         </Card>
       ) : null}
+
+      {shadow && (r.status === "delivered" || r.status === "live") && (
+        <Card data-testid="shadow">
+          <CardHeader><CardTitle>Shadow test</CardTitle><CardDescription>A small share of your real requests is replayed against your model after the fact, and a judge compares its answer with the one {r.source_model} gave. Your live traffic is never touched.</CardDescription></CardHeader>
+          <CardContent className="flex flex-col gap-3 text-sm">
+            <p data-testid="shadow-text">{shadowSentence(shadow)}</p>
+            {shadow.judged > 0 && <p className="font-medium" data-testid="shadow-rate">{asGoodPercent(shadow)}% as good or better · {shadow.wins} better · {shadow.ties} about the same · {shadow.losses} worse</p>}
+            {shadow.enabled && <p className="text-muted-foreground" data-testid="shadow-usage">{shadowUsage(shadow)}</p>}
+            {examples.length > 0 && (
+              <details>
+                <summary className="cursor-pointer font-medium">Latest examples ({examples.length})</summary>
+                <ul className="mt-2 flex flex-col gap-2" data-testid="shadow-examples">
+                  {examples.map((e) => (
+                    <li key={e.id} className="rounded-lg border p-3">
+                      <div><span className="text-muted-foreground">Question: </span>{(e.question ?? "").slice(0, 300)}</div>
+                      <div><span className="text-muted-foreground">{r.source_model} said: </span>{(e.original_answer ?? "").slice(0, 300)}</div>
+                      <div><span className="text-muted-foreground">Your model said: </span>{e.own_answer ? e.own_answer.slice(0, 300) : <em>no answer ({e.error ?? "unknown"})</em>}</div>
+                      <div><Badge variant="outline">{e.verdict ? VERDICT_WORD[e.verdict] : e.error ? "Not answered" : "Not judged"}</Badge></div>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {r.model_id && r.status === "live" && (
         <Card data-testid="own-model-live">

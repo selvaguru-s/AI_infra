@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { baseModelPatch, validateBaseModelForm, type BaseModelForm } from "@/lib/base-models";
 import { enableProblem } from "@/lib/teacher-models";
-import { ADAPTER_NAME, overrideProblem, quoteProblem, toleranceProblem, type MoveTo, type QuoteForm } from "@/lib/own-models";
+import { ADAPTER_NAME, overrideProblem, quoteProblem, shadowProblem, toleranceProblem, type MoveTo, type QuoteForm } from "@/lib/own-models";
 import {
   modelPatch, offerPatch, providerPatch, validateAliasForm, validateModelForm, validateOfferForm, validatePricePatch, validateProviderForm,
   type Change, type ModelForm, type OfferForm, type ProviderForm,
@@ -321,4 +321,16 @@ export async function setTeacherModel(model: string, enabled: boolean, termsChec
   if (error) return fail(error, "Could not change the model.");
   revalidatePath("/base-models");
   return { ok: true, message: enabled ? `${model} is offered to customers as a teacher now.` : `${model} is no longer offered as a teacher. Builds already queued with it will still run.` };
+}
+
+/** Switch the shadow test of an own model on or off and set how much of the collected traffic it replays (percent) and the daily cap. */
+export async function setOwnModelShadow(id: string, enabled: boolean, ratePct: string, cap: string): Promise<ActionResult> {
+  if (!UUID.test(id) || typeof enabled !== "boolean") return { ok: false, error: "Invalid request." };
+  const p = shadowProblem(ratePct, cap);
+  if (!p.ok) return p;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_set_own_model_shadow", { p_request: id, p_enabled: enabled, p_rate: p.rate, p_cap: p.cap });
+  if (error) return fail(error, "Could not save the shadow test settings.");
+  revalidatePath(`/own-models/${id}`);
+  return { ok: true, message: enabled ? "Saved. The replays are charged to the customer's credit, up to the daily cap." : "The shadow test is switched off." };
 }

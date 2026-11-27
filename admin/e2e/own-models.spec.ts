@@ -270,6 +270,22 @@ test.describe.serial("operator: own models", () => {
     const route = (await rows(`model_routes?provider=eq.selfhost-e2e-om&select=provider_model_id,input_price,output_price,enabled`)) as { provider_model_id: string; input_price: number; output_price: number }[];
     expect(route.map((r) => [r.provider_model_id, Number(r.input_price), Number(r.output_price)])).toEqual([["e2e-om-deliver-v1", 0.4, 1.2]]);
     await expect(page.getByRole("button", { name: "Deliver the model" })).toHaveCount(0);
+    // the shadow test: the operator sees it and sets how much is replayed; a mistake is explained inside the dialog
+    await expect(page.getByTestId("shadow-line")).toContainText("Nothing replayed yet (2% of gpt-5-mini requests, up to 100 a day).");
+    await page.getByRole("button", { name: "Shadow test settings" }).click();
+    const shd = page.getByRole("dialog", { name: "Shadow test settings" });
+    await expect(shd.getByRole("switch", { name: "Shadow test" })).toHaveAttribute("aria-checked", "true");
+    await shd.getByLabel("Share of requests to replay, in percent").fill("0");
+    await shd.getByRole("button", { name: "Save" }).click();
+    await expect(shd).toContainText("a percent above 0 and at most 100");
+    await shd.getByLabel("Share of requests to replay, in percent").fill("10");
+    await shd.getByLabel("Most replays a day").fill("20");
+    await shd.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    await axeClean(page, "shadow dialog");
+    await shd.getByRole("button", { name: "Save" }).click();
+    await expect(shd).toBeHidden();
+    await expect(page.getByTestId("shadow-line")).toContainText("Nothing replayed yet (10% of gpt-5-mini requests, up to 20 a day).");
+    expect((await rows(`own_model_requests?id=eq.${id}&select=shadow_enabled,shadow_rate,shadow_daily_cap`))[0]).toMatchObject({ shadow_enabled: true, shadow_daily_cap: 20 });
     // the quality check decides: no passing check, no Go live; the operator can release it by hand with a written reason
     await expect(page.getByTestId("gate")).toBeVisible();
     await expect(page.getByTestId("gate-status")).toHaveAttribute("data-status", /pending|error/);

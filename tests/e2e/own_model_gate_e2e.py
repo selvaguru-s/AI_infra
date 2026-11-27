@@ -3,7 +3,7 @@ the model it replaces, gate-weak by one that appends " [weak]" (the mock judge s
   create   before the gateway starts: two self-hosted providers (selfhost-gate-good / selfhost-gate-weak), a base model, a training dataset with 4 held-out examples
   run      needs GATEWAY_URL (a gateway with SELFHOST_GATE_GOOD_* / SELFHOST_GATE_WEAK_*), EVALWORKER (path of the evalworker binary)
   delete   removes everything again"""
-import os, subprocess, sys, time, json
+import os, subprocess, sys, time, json, urllib.request
 import openai
 import supa
 
@@ -139,6 +139,78 @@ def run():
     # the check was billed to the customer like any evaluation: the eval key's calls are in the request log (billing is posted by the worker, not asserted here)
     st, runs = supa.service("GET", f"/rest/v1/eval_runs?project_id=eq.{proj}&select=totals")
     check(all(float(r["totals"].get("cost_usd", 0)) >= 0 for r in runs) and len(runs) == 2, "each check recorded its cost")
+    shadow_section(GW, jwt, op_jwt, org, proj, good, weak, SRC)
+
+
+# ---- F14: the shadow test. A worker replays collected traffic of the replaced model against each own model after the fact and a judge compares the answers.
+CH = os.environ.get("CLICKHOUSE_URL", "http://localhost:8123")
+
+
+def ch(sql):
+    return urllib.request.urlopen(urllib.request.Request(CH + "/", data=sql.encode(), method="POST"), timeout=30).read().decode().strip()
+
+
+def shadow_section(GW, jwt, op_jwt, org, proj, good, weak, SRC):
+    other_jwt, _ = supa.ensure_user("own-gate-other-e2e@gateway.local")
+    rpc = lambda j, fn, body: supa.as_user(j, "POST", f"/rest/v1/rpc/{fn}", body)
+    WORKER = os.environ.get("SHADOWWORKER")
+    try:
+        ch("SELECT 1 FROM gateway.training_samples LIMIT 1")
+    except Exception:
+        print("skip: ClickHouse is not available - shadow test not run")
+        return
+    if not WORKER or not os.path.exists(WORKER):
+        print("skip: SHADOWWORKER is not set - shadow test not run")
+        return
+    now = time.time()
+    rows = []
+    for i in range(12):  # collected requests of the replaced model; the directive makes the mock judge score by the answer ([weak] answers get 0.3, the others 0.9)
+        ts = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(now - 3000 + i * 60)) + ".000"
+        rows.append(json.dumps({"request_id": f"req_{i + 1:024x}", "created_at": ts, "org_id": org, "project_id": proj, "api": "chat", "stream": False, "model": SRC, "provider": "azure-openai",
+                                "use_case": "support", "messages": json.dumps([{"role": "system", "content": "Be terse."}, {"role": "user", "content": f"[[mock:judge=weak]] shadow question {i}"}]),
+                                "answer": f"original answer {i}", "mask_counts": {}, "prompt_tokens": 10, "completion_tokens": 5}))
+    ch("INSERT INTO gateway.training_samples FORMAT JSONEachRow\n" + "\n".join(rows))
+    try:
+        # defaults: on, 2% of requests, 100 a day; a customer cannot change them
+        st, r = rpc(jwt, "platform_set_own_model_shadow", {"p_request": good, "p_enabled": True, "p_rate": 1, "p_cap": 100})
+        check(st in (401, 403), f"a customer cannot change the shadow settings ({st})")
+        for rid in (good, weak):
+            st, r = rpc(op_jwt, "platform_set_own_model_shadow", {"p_request": rid, "p_enabled": True, "p_rate": 1, "p_cap": 100})
+            check(st == 200 and float(r["shadow_rate"]) == 1 and r["shadow_daily_cap"] == 100, "the operator sets every request to be replayed (e2e only; the default is 2%)")
+        st, sm = rpc(jwt, "own_model_shadow", {"p_request": good})
+        check(st == 200 and sm["judged"] == 0 and sm["active"] and sm["daily_cap"] == 100, f"before the worker runs: nothing replayed, active: {sm}")
+        env = {**os.environ, "GATEWAY_URL": GW, "CLICKHOUSE_URL": CH}
+        r = subprocess.run([WORKER, "once"], env=env, capture_output=True, text=True, timeout=240)
+        check(r.returncode == 0, f"the shadow worker finished a cycle (exit {r.returncode}) {r.stderr[-200:] if r.returncode else ''}")
+        for rid, name, verdict, score in ((good, "gate-good-v1", "win", 0.9), (weak, "gate-weak-v1", "loss", 0.3)):
+            st, res = supa.service("GET", f"/rest/v1/own_model_shadow_results?request_id=eq.{rid}&select=sample_request_id,question,original_answer,own_answer,score,verdict,error,judge_error,own_cost_usd,judge_cost_usd")
+            check(len(res) == 12 and all(x["error"] is None and x["judge_error"] is None for x in res), f"{name}: all 12 collected requests were replayed ({len(res)})")
+            check(all(x["verdict"] == verdict and abs(float(x["score"]) - score) < 1e-6 for x in res), f"{name}: the judge said '{verdict}' every time (score {score})")
+            check(all(x["own_answer"].startswith("Mock reply to:") for x in res) and all(x["original_answer"].startswith("original answer") for x in res) and all(float(x["judge_cost_usd"]) > 0 for x in res), f"{name}: both answers and the judge cost are recorded")
+            st, sm = rpc(jwt, "own_model_shadow", {"p_request": rid})
+            check(sm["judged"] == 12 and sm["today"] == 12 and sm["wins" if verdict == "win" else "losses"] == 12 and float(sm["cost_usd"]) > 0, f"{name}: the customer's summary: {sm['judged']} judged, {sm['today']} today, cost {sm['cost_usd']}")
+        st, ex = supa.as_user(jwt, "GET", f"/rest/v1/own_model_shadow_results?request_id=eq.{good}&select=id&limit=5")
+        check(st == 200 and len(ex) == 5, "the customer reads examples (row-level security)")
+        st, other = supa.as_user(other_jwt, "GET", f"/rest/v1/own_model_shadow_results?request_id=eq.{good}&select=id")
+        check(other == [] or st in (401, 403), "another account sees none of it")
+        st, cur = supa.service("GET", f"/rest/v1/own_model_requests?id=eq.{good}&select=shadow_cursor")
+        check(cur[0]["shadow_cursor"] is not None, "the cursor moved past the replayed samples")
+        r = subprocess.run([WORKER, "once"], env=env, capture_output=True, text=True, timeout=240)
+        st, res = supa.service("GET", f"/rest/v1/own_model_shadow_results?request_id=eq.{good}&select=id")
+        check(r.returncode == 0 and len(res) == 12, f"a second cycle replays nothing again ({len(res)} rows)")
+        # (the tags shadow=<request id> on the calls are the same mechanism as relabel=<build id>, proven against the real log pipeline in relabel_e2e.py; this gateway has no log pipeline)
+        # a switched-off shadow test replays nothing more
+        st, r = rpc(op_jwt, "platform_set_own_model_shadow", {"p_request": weak, "p_enabled": False, "p_rate": 1, "p_cap": 100})
+        ch(f"INSERT INTO gateway.training_samples FORMAT JSONEachRow\n" + rows[0].replace("req_000000000000000000000001", "req_0000000000000000000000ff"))
+        subprocess.run([WORKER, "once"], env=env, capture_output=True, text=True, timeout=240)
+        st, res = supa.service("GET", f"/rest/v1/own_model_shadow_results?request_id=eq.{weak}&select=id")
+        check(len(res) == 12, f"with the shadow test switched off nothing more is replayed ({len(res)})")
+    finally:
+        for t in ("training_samples", "requests", "requests_hourly", "requests_hourly_by_tag"):
+            try:
+                ch(f"ALTER TABLE gateway.{t} DELETE WHERE project_id = '{proj}' SETTINGS mutations_sync = 2")
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

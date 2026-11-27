@@ -245,6 +245,25 @@ test.describe.serial("own models", () => {
     await page.reload();
     await expect(page.getByTestId("request-status")).toHaveText("Ready to check");
     await expect(page.getByTestId("own-model-live")).toHaveCount(0);
+    // the shadow test: nothing replayed yet, then two replayed requests (the worker is covered by its own e2e; here the rows are seeded)
+    await expect(page.getByTestId("shadow-text")).toContainText("No requests have been replayed yet. Once your model is delivered, about 2% of your collected gpt-5-mini requests");
+    await insertRows("own_model_shadow_results", [
+      { org_id: org, request_id: id, sample_request_id: "req_pw1", question: "Where is my order?", original_answer: "In the post.", own_answer: "It shipped yesterday.", score: 0.9, verdict: "win", error: null, own_cost_usd: 0.0001, judge_cost_usd: 0.002 },
+      { org_id: org, request_id: id, sample_request_id: "req_pw2", question: "Cancel my plan", original_answer: "Use settings.", own_answer: "I cannot help.", score: 0.2, verdict: "loss", error: null, own_cost_usd: 0.0001, judge_cost_usd: 0.002 },
+      { org_id: org, request_id: id, sample_request_id: "req_pw3", question: "Refund?", original_answer: "Yes.", own_answer: null, score: null, verdict: null, error: "503: the server is down", own_cost_usd: 0, judge_cost_usd: 0 },
+    ]);
+    await page.reload();
+    await expect(page.getByTestId("shadow-text")).toContainText("Out of 2 replayed requests your model was better in 1, about the same in 0 and worse in 1: 50% as good or better.");
+    await expect(page.getByTestId("shadow-text")).toContainText("too few to say much");
+    await expect(page.getByTestId("shadow-text")).toContainText("1 replays could not be answered or judged and are not counted.");
+    await expect(page.getByTestId("shadow-rate")).toHaveText("50% as good or better · 1 better · 0 about the same · 1 worse");
+    await expect(page.getByTestId("shadow-usage")).toContainText("Today 3 of 100 replays");
+    await page.getByText("Latest examples (3)").click();
+    await expect(page.getByTestId("shadow-examples").locator("li")).toHaveCount(3);
+    await expect(page.getByTestId("shadow-examples")).toContainText("no answer (503: the server is down)");
+    await expect(page.getByTestId("shadow-examples")).toContainText("Better");
+    await expect(page.getByTestId("shadow-examples")).toContainText("Worse");
+    expect(await axeSerious(page)).toEqual([]);
     await page.goto("/models");
     await expect(page.getByTestId("your-models")).toHaveCount(0); // delivered, not live: not shown, not callable
     // the quality check has not passed (no eval worker runs here): going live is refused until the operator overrides it with a reason

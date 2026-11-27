@@ -31,7 +31,7 @@ export type Detail = {
     train_price_usd: number | string | null; input_price_per_1m: number | string | null; output_price_per_1m: number | string | null; quote_note: string | null; note: string | null; base_model_repo: string; dataset_id: string | null;
     charged_micro: number | string | null; refunded_micro: number | string | null;
   };
-  selfhost_providers: { id: string; display_name: string; enabled: boolean }[]; judge_models: string[]; gate: Gate;
+  selfhost_providers: { id: string; display_name: string; enabled: boolean }[]; judge_models: string[]; gate: Gate; shadow: Shadow;
   suggested: { train_price_usd_per_1k: number | string; input_price_per_1m: number | string; output_price_per_1m: number | string } | null;
   events: EventRow[]; dataset_available: boolean; report: Record<string, unknown> | null; preview: { train: ExportExample[]; held_out: ExportExample[] }; can_export: boolean; exports: ExportRow[];
 };
@@ -142,3 +142,23 @@ export function paidLine(r: { charged_micro: number | string | null; refunded_mi
   if (c === 0) return "Accepted as a free quote: nothing charged.";
   return f > 0 ? `Charged ${usd(c)}, refunded ${usd(f)}.` : `Charged ${usd(c)} (held until the model is live).`;
 }
+
+// ---------------------------------------------------------------- the shadow test (F14)
+export type Shadow = {
+  judged: number; wins: number; ties: number; losses: number; errors: number; today: number; cost_usd: number | string; since: string | null; avg_score: number | string | null;
+  enabled: boolean; rate: number | string; daily_cap: number; active: boolean; judge_model: string | null; source_model: string;
+};
+export const SHADOW_ENOUGH = 20;
+export const asGoodPercent = (s: Pick<Shadow, "judged" | "wins" | "ties">): number | null => (s.judged > 0 ? Math.round(((s.wins + s.ties) / s.judged) * 100) : null);
+/** The shadow settings as typed: the share in percent ("2" = 2%), the daily cap as a whole number. */
+export function shadowProblem(ratePct: string, cap: string): { ok: true; rate: number; cap: number } | { ok: false; error: string } {
+  const r = Number(ratePct), c = Number(cap);
+  if (ratePct.trim() === "" || !Number.isFinite(r) || r <= 0 || r > 100) return { ok: false, error: "The share of requests to replay is a percent above 0 and at most 100, for example 2." };
+  if (cap.trim() === "" || !Number.isInteger(c) || c < 1 || c > 5000) return { ok: false, error: "The daily cap is a whole number from 1 to 5000." };
+  return { ok: true, rate: Math.round(r * 100) / 10_000, cap: c };
+}
+export const shadowLine = (s: Shadow): string => {
+  if (!s.enabled) return "Switched off.";
+  if (s.judged === 0) return `Nothing replayed yet (${(Number(s.rate) * 100).toFixed(2).replace(/\.?0+$/, "")}% of ${s.source_model} requests, up to ${s.daily_cap} a day).`;
+  return `${s.judged} judged: ${s.wins} better, ${s.ties} about the same, ${s.losses} worse (${asGoodPercent(s)}% as good or better)${s.judged < SHADOW_ENOUGH ? `; fewer than ${SHADOW_ENOUGH}, so not much to go on` : ""}.`;
+};

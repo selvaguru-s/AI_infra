@@ -2,15 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { deliverOwnModel, moveOwnModel, overrideOwnModelGate, quoteOwnModel, rerunOwnModelGate, setOwnModelTolerance } from "@/app/actions";
+import { deliverOwnModel, moveOwnModel, overrideOwnModelGate, quoteOwnModel, rerunOwnModelGate, setOwnModelShadow, setOwnModelTolerance } from "@/app/actions";
 import { Dialog } from "@gateway/ui/components/dialog";
 import { SimpleSelect, TextAreaInput, TextInput } from "@gateway/ui/components/form";
 import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
 import { Button } from "@gateway/ui/components/ui/button";
-import { canDeliver, canQuote, canRerun, deliverDefaults, deliverProblem, gateOpen, MOVES, overrideProblem, quoteProblem, toleranceProblem, type DeliverForm, type Gate, type MoveTo, type QuoteForm, type RequestStatus } from "@/lib/own-models";
+import { Switch } from "@gateway/ui/components/ui/switch";
+import { canDeliver, canQuote, canRerun, deliverDefaults, deliverProblem, gateOpen, MOVES, overrideProblem, quoteProblem, shadowProblem, toleranceProblem, type DeliverForm, type Gate, type MoveTo, type QuoteForm, type RequestStatus } from "@/lib/own-models";
 
 /** The operator's buttons on a request: price it, decline it, start training, mark it failed. Errors show inside the open dialog. */
-export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, judges, sourceModel, gate, tolerance }: { id: string; name: string; status: RequestStatus; prefill: QuoteForm; hasQuote: boolean; servers: { id: string; display_name: string; enabled: boolean }[]; judges: string[]; sourceModel: string; gate: Gate | null; tolerance: number }) {
+export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, judges, sourceModel, gate, tolerance, shadow }: { id: string; name: string; status: RequestStatus; prefill: QuoteForm; hasQuote: boolean; servers: { id: string; display_name: string; enabled: boolean }[]; judges: string[]; sourceModel: string; gate: Gate | null; tolerance: number; shadow: { enabled: boolean; rate: number | string; daily_cap: number } | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [flash, setFlash] = useState<Flash>(null);
@@ -18,6 +19,7 @@ export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, 
   const [move, setMove] = useState<{ to: MoveTo; label: string; refunds: boolean; note: string } | null>(null);
   const [deliver, setDeliver] = useState<DeliverForm | null>(null);
   const [override, setOverride] = useState<string | null>(null);   // the reason being typed
+  const [sh, setSh] = useState<{ enabled: boolean; rate: string; cap: string } | null>(null); // the shadow settings being edited
   const [tol, setTol] = useState<string | null>(null);              // the allowed difference being typed (positive)
   const [err, setErr] = useState<string | null>(null);
   const done = (message: string | undefined, close: () => void) => { close(); setFlash({ kind: "success", text: message ?? "Done." }); router.refresh(); };
@@ -44,6 +46,13 @@ export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, 
     const l = await moveOwnModel(id, "live", "");
     if (l.ok) done(l.message, () => setOverride(null)); else setErr(l.error);
   });
+  const sendShadow = () => sh && start(async () => {
+    setErr(null);
+    const bad = shadowProblem(sh.rate, sh.cap);
+    if (!bad.ok) { setErr(bad.error); return; }
+    const r = await setOwnModelShadow(id, sh.enabled, sh.rate, sh.cap);
+    if (r.ok) done(r.message, () => setSh(null)); else setErr(r.error);
+  });
   const sendTol = () => tol !== null && start(async () => {
     setErr(null);
     const t = toleranceProblem(tol);
@@ -59,7 +68,8 @@ export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, 
   const open = gateOpen(gate);
   const moves = MOVES[status].filter((m) => m.to !== "live" || open);   // Go live is only offered when the check passed or was released by hand
   const showGate = status === "delivered";
-  if (!canQuote(status) && !canDeliver(status) && moves.length === 0 && !showGate) return null;
+  const showShadow = shadow !== null && (status === "training" || status === "delivered" || status === "live");
+  if (!canQuote(status) && !canDeliver(status) && moves.length === 0 && !showGate && !showShadow) return null;
   return (
     <div className="flex flex-col gap-3" data-testid="operator-actions">
       <FlashAlert flash={flash} />
@@ -67,6 +77,7 @@ export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, 
         {canQuote(status) && <Button onClick={() => { setErr(null); setQuote(prefill); }}>{hasQuote ? "Change the price" : "Send a price"}</Button>}
         {showGate && !open && <Button onClick={() => { setErr(null); setOverride(""); }}>Release without a passing check</Button>}
         {showGate && canRerun(gate, status) && <Button variant="outline" disabled={pending} onClick={() => start(async () => { const r = await rerunOwnModelGate(id); setFlash(r.ok ? { kind: "success", text: r.message ?? "Done." } : { kind: "danger", text: r.error }); router.refresh(); })}>Run the check again</Button>}
+        {showShadow && <Button variant="outline" onClick={() => { setErr(null); setSh({ enabled: shadow!.enabled, rate: String(Number((Number(shadow!.rate) * 100).toFixed(2))), cap: String(shadow!.daily_cap) }); }}>Shadow test settings</Button>}
         {(showGate || status === "training") && <Button variant="outline" onClick={() => { setErr(null); setTol(String(Math.abs(tolerance))); }}>Change the allowed difference</Button>}
         {canDeliver(status) && <Button onClick={() => { setErr(null); setDeliver(deliverDefaults(name, servers)); }}>Deliver the model</Button>}
         {moves.map((m) => !m.needsNote
@@ -115,6 +126,22 @@ export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, 
             {err && <FlashAlert flash={{ kind: "danger", text: err }} />}
             <p>{gate ? `The check says: ${gate.reason}.` : "There is no check result."} The customer can use the model right away. Your reason is kept in the audit log; the customer only sees that it was released after a review.</p>
             <TextAreaInput label="Reason (at least 10 characters)" value={override} onChange={setOverride} />
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog isOpen={sh !== null} onClose={() => setSh(null)} title="Shadow test settings"
+        footer={<><Button variant="ghost" onClick={() => setSh(null)}>Cancel</Button><Button disabled={pending} onClick={sendShadow}>Save</Button></>}>
+        {sh && (
+          <div className="flex flex-col gap-3 text-sm">
+            {err && <FlashAlert flash={{ kind: "danger", text: err }} />}
+            <p>A background worker replays a share of the project&apos;s collected {sourceModel} requests against this model and has a judge compare the answers. It never touches live traffic. The calls are charged to the customer&apos;s credit, up to the daily cap.</p>
+            <div className="flex items-center gap-2">
+              <Switch checked={sh.enabled} aria-label="Shadow test" onCheckedChange={(v) => setSh({ ...sh, enabled: v })} />
+              <span>{sh.enabled ? "On" : "Off"}</span>
+            </div>
+            <TextInput label="Share of requests to replay, in percent" value={sh.rate} onChange={(v) => setSh({ ...sh, rate: v })} inputMode="decimal" className="w-40" />
+            <TextInput label="Most replays a day" value={sh.cap} onChange={(v) => setSh({ ...sh, cap: v.replace(/\D/g, "") })} inputMode="numeric" className="w-40" />
           </div>
         )}
       </Dialog>

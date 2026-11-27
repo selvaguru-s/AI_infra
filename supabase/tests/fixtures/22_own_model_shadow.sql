@@ -1,0 +1,1 @@
+insert into public.own_model_shadow_results (org_id, request_id, sample_request_id, verdict, score) select org_id, id, 'req_fixture', 'tie', 0.8 from public.own_model_requests where name = 'fixture-model';

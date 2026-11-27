@@ -125,3 +125,26 @@ describe("gateSentence (F13)", () => {
     expect(gateSentence(gate({ status: "overridden", reason: "quality is fine for this narrow use case" }))).not.toContain("narrow");
   });
 });
+
+import { asGoodPercent, shadowSentence, shadowUsage, type Shadow } from "./own-models";
+const shadow = (o: Partial<Shadow> = {}): Shadow => ({ judged: 40, wins: 10, ties: 22, losses: 8, errors: 0, today: 12, cost_usd: 0.0832, since: "2026-11-27T10:00:00Z", avg_score: 0.8, enabled: true, rate: 0.02, daily_cap: 100, active: true, judge_model: "gpt-5-mini", source_model: "gpt-5-mini", ...o });
+describe("shadow test words (F14)", () => {
+  it("as good or better is wins plus ties over the judged ones", () => {
+    expect(asGoodPercent(shadow())).toBe(80);
+    expect(asGoodPercent(shadow({ judged: 0, wins: 0, ties: 0 }))).toBeNull();
+    expect(asGoodPercent(shadow({ judged: 3, wins: 1, ties: 1 }))).toBe(67);
+  });
+  it("says the numbers, and warns when there are too few", () => {
+    expect(shadowSentence(shadow())).toBe("Out of 40 replayed requests your model was better in 10, about the same in 22 and worse in 8: 80% as good or better.");
+    expect(shadowSentence(shadow({ judged: 5, wins: 5, ties: 0, losses: 0 }))).toContain("too few to say much");
+    expect(shadowSentence(shadow({ errors: 3 }))).toContain("3 replays could not be answered or judged and are not counted.");
+  });
+  it("explains the waiting and the off states", () => {
+    expect(shadowSentence(shadow({ judged: 0, wins: 0, ties: 0, losses: 0 }))).toBe("No requests have been replayed yet. Once your model is delivered, about 2% of your collected gpt-5-mini requests are replayed against it, up to 100 a day.");
+    expect(shadowSentence(shadow({ enabled: false }))).toBe("The shadow test is switched off for this model.");
+  });
+  it("says today's use and the cost", () => {
+    expect(shadowUsage(shadow())).toBe("Today 12 of 100 replays. All replays so far cost $0.0832, charged to your credit.");
+    expect(shadowUsage(shadow({ cost_usd: "1.5" }))).toContain("$1.50");
+  });
+});

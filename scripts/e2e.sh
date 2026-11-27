@@ -11,7 +11,7 @@ VENV=$E2E_DIR/.venv
 parked() { echo "PARKED: $1 (until module $2)"; }
 [ -d $VENV ] || { python3 -m venv $VENV && $VENV/bin/pip install -q -r $E2E_DIR/requirements.txt; }
 redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
-(cd "$GATEWAY_DIR" && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/monitorworker-bin ./cmd/monitorworker && go build -o /tmp/scoreworker-bin ./cmd/scoreworker && go build -o /tmp/suggestionworker-bin ./cmd/suggestionworker && go build -o /tmp/collectorworker-bin ./cmd/collectorworker && go build -o /tmp/builderworker-bin ./cmd/builderworker)
+(cd "$GATEWAY_DIR" && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/shadowworker-bin ./cmd/shadowworker && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/monitorworker-bin ./cmd/monitorworker && go build -o /tmp/scoreworker-bin ./cmd/scoreworker && go build -o /tmp/suggestionworker-bin ./cmd/suggestionworker && go build -o /tmp/collectorworker-bin ./cmd/collectorworker && go build -o /tmp/builderworker-bin ./cmd/builderworker)
 pkill -x gateway-bin 2>/dev/null || true; pkill -x mockllm-bin 2>/dev/null || true
 rm -f /tmp/otlp-e2e.jsonl
 pkill -f otlp_collector.py 2>/dev/null || true
@@ -156,7 +156,7 @@ GATEWAY_ADDR=:8102 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 CATALOG_REFR
   /tmp/gateway-bin >/tmp/gateway-gate.log 2>&1 &
 sleep 2
 wait_up 8102
-GATEWAY_URL=http://localhost:8102 EVALWORKER=/tmp/evalworker-bin $VENV/bin/python $E2E_DIR/own_model_gate_e2e.py
+GATEWAY_URL=http://localhost:8102 EVALWORKER=/tmp/evalworker-bin SHADOWWORKER=/tmp/shadowworker-bin $VENV/bin/python $E2E_DIR/own_model_gate_e2e.py
 
 # Intelligence foundations (3.1a + 3.1b): eval system key, new log columns, mock embeddings similarity (ClickHouse part skipped if not running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/intel_foundations_e2e.py

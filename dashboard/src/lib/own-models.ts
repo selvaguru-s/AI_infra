@@ -170,3 +170,38 @@ export function gateSentence(g: Gate): string {
     default: return "There were no held-back examples, so our team checked your model by hand before releasing it.";
   }
 }
+
+// ---------------------------------------------------------------- the shadow test (F14)
+// A background worker replays a small share of your collected requests against your own model after the fact, and a judge compares its answer with the one the model it
+// replaces gave. It never touches live traffic. The calls are charged to your credit, up to a daily cap.
+
+export type Shadow = {
+  judged: number; wins: number; ties: number; losses: number; errors: number; today: number; cost_usd: number | string; since: string | null; avg_score: number | string | null;
+  enabled: boolean; rate: number | string; daily_cap: number; active: boolean; judge_model: string | null; source_model: string;
+};
+export type ShadowExample = { id: number; question: string | null; original_answer: string | null; own_answer: string | null; verdict: "win" | "tie" | "loss" | null; error: string | null; judge_error: string | null; created_at: string };
+export const SHADOW_ENOUGH = 20; // results from which a rate means something
+export const VERDICT_WORD = { win: "Better", tie: "About the same", loss: "Worse" } as const;
+
+/** The share of judged replays where the own model was as good as or better than the original answer, as a whole percent; null with nothing judged. */
+export function asGoodPercent(s: Pick<Shadow, "judged" | "wins" | "ties">): number | null {
+  return s.judged > 0 ? Math.round(((s.wins + s.ties) / s.judged) * 100) : null;
+}
+const usd = (v: number | string) => `$${Number(v) < 0.1 ? Number(v).toFixed(4) : Number(v).toFixed(2)}`;
+const pct = (v: number | string) => `${Number((Number(v) * 100).toFixed(2))}%`;
+
+/** The state of the shadow test in plain words. */
+export function shadowSentence(s: Shadow): string {
+  if (!s.enabled) return "The shadow test is switched off for this model.";
+  if (s.judged === 0) {
+    return `No requests have been replayed yet. Once your model is delivered, about ${pct(s.rate)} of your collected ${s.source_model} requests are replayed against it, up to ${s.daily_cap.toLocaleString("en-US")} a day.${s.errors > 0 ? ` ${s.errors} could not be answered or judged.` : ""}`;
+  }
+  const good = asGoodPercent(s);
+  const few = s.judged < SHADOW_ENOUGH ? ` That is too few to say much: ${SHADOW_ENOUGH} or more is better.` : "";
+  const errs = s.errors > 0 ? ` ${s.errors} replays could not be answered or judged and are not counted.` : "";
+  return `Out of ${s.judged.toLocaleString("en-US")} replayed requests your model was better in ${s.wins}, about the same in ${s.ties} and worse in ${s.losses}: ${good}% as good or better.${few}${errs}`;
+}
+/** Today's use against the cap, and what it cost. */
+export function shadowUsage(s: Shadow): string {
+  return `Today ${s.today.toLocaleString("en-US")} of ${s.daily_cap.toLocaleString("en-US")} replays. All replays so far cost ${usd(s.cost_usd)}, charged to your credit.`;
+}

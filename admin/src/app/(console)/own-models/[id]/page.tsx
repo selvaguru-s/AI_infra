@@ -6,7 +6,7 @@ import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { requireOperator } from "@/lib/operator";
 import { OwnModelActions } from "@/components/admin/own-model-actions";
-import { GATE_WORD, paidLine, scoreLine, STATUS_WORD, suggestedQuote, type Detail, type ExportExample } from "@/lib/own-models";
+import { asGoodPercent, GATE_WORD, paidLine, shadowLine, scoreLine, STATUS_WORD, suggestedQuote, type Detail, type ExportExample } from "@/lib/own-models";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const WHO = { customer: "Customer", operator: "Operator", system: "System" } as const;
@@ -52,7 +52,7 @@ export default async function OwnModelDetailPage({ params }: { params: Promise<{
         </CardContent>
       </Card>
 
-      <OwnModelActions id={r.id} name={r.name} status={r.status} hasQuote={r.train_price_usd !== null} servers={d.selfhost_providers} judges={d.judge_models} sourceModel={r.source_model} gate={d.gate} tolerance={Number(r.gate_tolerance)}
+      <OwnModelActions id={r.id} name={r.name} status={r.status} hasQuote={r.train_price_usd !== null} servers={d.selfhost_providers} judges={d.judge_models} sourceModel={r.source_model} gate={d.gate} tolerance={Number(r.gate_tolerance)} shadow={d.shadow ?? null}
         prefill={r.train_price_usd !== null ? { train: String(Number(r.train_price_usd)), input: String(Number(r.input_price_per_1m)), output: String(Number(r.output_price_per_1m)), note: r.quote_note ?? "" } : suggestedQuote(d.suggested, r.train_examples)} />
 
       {(r.model_id || d.gate.status !== "none") && (
@@ -63,6 +63,17 @@ export default async function OwnModelDetailPage({ params }: { params: Promise<{
             {d.gate.own_scored > 0 && <p data-testid="gate-scores">{scoreLine(d.gate)} · scored {d.gate.own_scored} of {d.gate.own_rows} answers</p>}
             {d.gate.status === "pending" && d.gate.run_total ? <p className="text-muted-foreground">{d.gate.run_done ?? 0} of {d.gate.run_total} answers done.</p> : null}
             {d.gate.overridden_at && <p data-testid="gate-override">Released by hand{d.gate.overridden_by_email ? ` by ${d.gate.overridden_by_email}` : ""} on {d.gate.overridden_at.slice(0, 10)}: <em>{d.gate.override_reason}</em></p>}
+          </CardContent>
+        </Card>
+      )}
+
+      {d.shadow && (r.status === "training" || r.status === "delivered" || r.status === "live") && (
+        <Card data-testid="shadow">
+          <CardHeader><CardTitle>Shadow test</CardTitle><CardDescription>Replays a share of the project&apos;s collected {r.source_model} requests against the model and has a judge compare the answers. Charged to the customer&apos;s credit, up to {d.shadow.daily_cap.toLocaleString("en-US")} a day.</CardDescription></CardHeader>
+          <CardContent className="flex flex-col gap-1 text-sm">
+            <p data-testid="shadow-line">{shadowLine(d.shadow)}</p>
+            {d.shadow.judged > 0 && <p data-testid="shadow-good" className="font-medium">{asGoodPercent(d.shadow)}% as good or better</p>}
+            <p className="text-muted-foreground">Today {d.shadow.today} of {d.shadow.daily_cap} replays; {d.shadow.errors} could not be answered or judged; cost so far ${Number(d.shadow.cost_usd).toFixed(4)} (the customer pays); {d.shadow.active ? "running" : "not running"}.</p>
           </CardContent>
         </Card>
       )}

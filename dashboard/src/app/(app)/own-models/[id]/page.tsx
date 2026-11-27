@@ -4,7 +4,7 @@ import { requireCap } from "@/lib/data";
 import { loadTrafficByModel } from "@/lib/own-model-traffic";
 import { estimateSavings } from "@/lib/savings-own-model";
 import { loadBaseModels, loadRequest } from "@/lib/own-models-store";
-import { hasQuote, trainingEstimate, type Gate } from "@/lib/own-models";
+import { hasQuote, trainingEstimate, type Gate, type Shadow, type ShadowExample } from "@/lib/own-models";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,8 +23,13 @@ export default async function OwnModelPage({ params }: { params: Promise<{ id: s
   const [traffic, bases] = await Promise.all([loadTrafficByModel(ctx.org.id, ctx.project.id), loadBaseModels(supabase)]);
   const { data: gateData } = r.model_id ? await supabase.rpc("own_model_gate", { p_request: r.id }) : { data: null };
   const gate = (gateData ?? null) as Gate | null;
+  const [{ data: shadowData }, { data: exampleRows }] = r.model_id
+    ? await Promise.all([supabase.rpc("own_model_shadow", { p_request: r.id }), supabase.from("own_model_shadow_results").select("id, question, original_answer, own_answer, verdict, error, judge_error, created_at").eq("request_id", r.id).order("id", { ascending: false }).limit(5)])
+    : [{ data: null }, { data: [] }];
+  const shadow = (shadowData ?? null) as Shadow | null;
+  const examples = (exampleRows ?? []) as ShadowExample[];
   const base = bases.find((b) => b.hf_repo === r.base_model_repo);
   const prices = hasQuote(r) ? r : { input_price_per_1m: base?.input_price_per_1m ?? null, output_price_per_1m: base?.output_price_per_1m ?? null };
   const savings = estimateSavings(traffic[r.source_model], { input: prices.input_price_per_1m, output: prices.output_price_per_1m }, hasQuote(r) ? r.train_price_usd : base ? trainingEstimate(base, r.train_examples) : null);
-  return <OwnModelDetailView gate={gate} balanceMicro={bal ? Number(bal.balance_micro) : null} savings={savings} request={found.request} events={found.events} canAccept={can(ctx.role, "projects.manage")} canCancel={can(ctx.role, "keys.manage")} />;
+  return <OwnModelDetailView shadow={shadow} examples={examples} gate={gate} balanceMicro={bal ? Number(bal.balance_micro) : null} savings={savings} request={found.request} events={found.events} canAccept={can(ctx.role, "projects.manage")} canCancel={can(ctx.role, "keys.manage")} />;
 }
