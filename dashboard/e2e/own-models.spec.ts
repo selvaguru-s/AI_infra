@@ -232,6 +232,7 @@ test.describe.serial("own models", () => {
   });
 
   test("a delivered model stays hidden until it goes live; then the request page, Models page and billing history show it, at the quoted price with nothing added", async ({ page }) => {
+    test.setTimeout(300_000);   // a long test on purpose: delivery, the shadow test, the quality gate, the whole rollout and the retire (about 90 s on a quiet machine; the default 120 s is too close)
     await open(page, "/own-models/new");
     await page.getByLabel("Name of your model").fill("pw-live");
     await page.getByRole("button", { name: "Send request" }).click();

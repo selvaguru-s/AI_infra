@@ -6,6 +6,7 @@ import supa
 
 CH = os.environ.get("CLICKHOUSE_URL", "http://localhost:8123")
 BIN = os.environ.get("BUILDER_BIN", "/tmp/builderworker-bin")
+LOGBIN = os.environ.get("LOGWORKER_BIN", "/tmp/logworker-bin")   # the request log is written by the logworker: this test reads the teacher calls from it
 GW = os.environ.get("GATEWAY_URL", "http://localhost:8086")
 TEACHER = "gpt-5-mini"
 fails = 0
@@ -120,6 +121,9 @@ def logged_calls(build_id, expect, timeout=40):
 
 
 w = None
+
+
+lw = None
 op_admin = False
 cleanup()
 try:
@@ -157,6 +161,7 @@ try:
         check(st == 400, f"{label}: the database refuses the build ({st})")
 
     w = subprocess.Popen([BIN], env={**os.environ, "WORKER_ID": "relabel-e2e", "CLICKHOUSE_URL": CH, "GATEWAY_URL": GW}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    lw = subprocess.Popen([LOGBIN], env={**os.environ, "WORKER_ID": "relabel-e2e-log", "CLICKHOUSE_URL": CH}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     # ---- a build WITHOUT rewriting drops the weak answers, as before (and calls no model)
     st, b0 = queue("plain", W)
@@ -215,6 +220,8 @@ try:
 finally:
     if w:
         w.terminate()
+    if lw:
+        lw.terminate()
     if op_admin:
         supa.as_user(op_jwt, "POST", "/rest/v1/rpc/platform_set_teacher_model", {"p_model": TEACHER, "p_enabled": False})
     cleanup()
