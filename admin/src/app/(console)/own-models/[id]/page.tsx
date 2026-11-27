@@ -5,7 +5,8 @@ import { Badge } from "@gateway/ui/components/ui/badge";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { requireOperator } from "@/lib/operator";
-import { STATUS_WORD, type Detail, type ExportExample } from "@/lib/own-models";
+import { OwnModelActions } from "@/components/admin/own-model-actions";
+import { paidLine, STATUS_WORD, suggestedQuote, type Detail, type ExportExample } from "@/lib/own-models";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const WHO = { customer: "Customer", operator: "Operator", system: "System" } as const;
@@ -44,10 +45,14 @@ export default async function OwnModelDetailPage({ params }: { params: Promise<{
             <div><dt className="text-muted-foreground">Goal · replaces</dt><dd>{r.goal} · {r.source_model}</dd></div>
             <div><dt className="text-muted-foreground">Dataset</dt><dd>{r.dataset_name} v{r.dataset_version}: {r.train_examples.toLocaleString("en-US")} for training, {r.held_out_examples.toLocaleString("en-US")} held out</dd></div>
             <div><dt className="text-muted-foreground">Quote</dt><dd>{r.train_price_usd === null ? "None yet" : `Training ${usd(r.train_price_usd)} · ${usd(r.input_price_per_1m)} in / ${usd(r.output_price_per_1m)} out per 1M`}</dd></div>
+            <div><dt className="text-muted-foreground">Payment</dt><dd data-testid="paid-line">{paidLine(r)}</dd></div>
             {r.note && <div className="sm:col-span-2"><dt className="text-muted-foreground">Customer's note</dt><dd>{r.note}</dd></div>}
           </dl>
         </CardContent>
       </Card>
+
+      <OwnModelActions id={r.id} name={r.name} status={r.status} hasQuote={r.train_price_usd !== null}
+        prefill={r.train_price_usd !== null ? { train: String(Number(r.train_price_usd)), input: String(Number(r.input_price_per_1m)), output: String(Number(r.output_price_per_1m)), note: r.quote_note ?? "" } : suggestedQuote(d.suggested, r.train_examples)} />
 
       <Card data-testid="health">
         <CardHeader><CardTitle>Dataset health</CardTitle><CardDescription>What the dataset builder found when it made this dataset.</CardDescription></CardHeader>

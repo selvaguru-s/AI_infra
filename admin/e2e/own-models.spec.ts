@@ -10,6 +10,7 @@ const SB = process.env.SUPABASE_URL!.replace(/\/$/, "");
 const SEC = process.env.SUPABASE_SECRET_KEY!;
 const PUB = process.env.SUPABASE_PUBLISHABLE_KEY!;
 const REPO = "e2e-om/Tiny-1B";
+let startBalance = 0;
 let operatorId = "", customerId = "", org = "", project = "", dataset = "", base = "", quoted = "", fresh = "";
 
 async function svc(method: string, path: string, body?: unknown) {
@@ -21,6 +22,11 @@ async function svc(method: string, path: string, body?: unknown) {
 async function customerToken() {
   const t = await fetch(`${SB}/auth/v1/token?grant_type=password`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: JSON.stringify({ email: CUSTOMER, password: PASSWORD }) });
   return (await t.json()).access_token as string;
+}
+const balance = async () => Number(((await rows(`org_balances?org_id=eq.${org}&select=balance_micro`))[0] as { balance_micro: number } | undefined)?.balance_micro ?? 0);
+async function setBalance(micro: number) {
+  const diff = micro - (await balance());
+  if (diff) await svc("POST", "rpc/billing_apply", { p_org: org, p_kind: "adjustment", p_amount: diff, p_idem: `adm-om-${Date.now()}-${Math.random()}`, p_ref: "operator own models e2e", p_meta: {} });
 }
 async function cleanup() {
   if (project) await svc("DELETE", `own_model_requests?project_id=eq.${project}`);
@@ -51,6 +57,7 @@ test.beforeAll(async () => {
   customerId = await ensureUser(CUSTOMER);
   org = ((await rows(`org_members?user_id=eq.${customerId}&role=eq.owner&select=org_id`))[0] as { org_id: string }).org_id;
   await svc("DELETE", `platform_admins?user_id=eq.${operatorId}`);
+  startBalance = await balance();
   const old = (await rows(`projects?org_id=eq.${org}&name=eq.e2e-own-models-admin&select=id`)) as { id: string }[];
   if (old[0]) { project = old[0].id; await cleanup(); project = ""; }
   await svc("POST", "platform_admins", { user_id: operatorId });
@@ -69,7 +76,7 @@ test.beforeAll(async () => {
   fresh = (await svc("POST", "own_model_requests", req("e2e-om-fresh", { status: "requested" })))[0].id;
   await svc("POST", "own_model_events", [{ request_id: quoted, org_id: org, to_status: "requested", actor_kind: "customer" }, { request_id: fresh, org_id: org, to_status: "requested", actor_kind: "customer" }]);
 });
-test.afterAll(async () => { await cleanup(); });
+test.afterAll(async () => { await cleanup(); if (org) await setBalance(startBalance); });
 
 test.describe.serial("operator: own models", () => {
   test("a customer is refused by every operator function and cannot read the export log", async () => {
@@ -168,5 +175,62 @@ test.describe.serial("operator: own models", () => {
     expect((await request.post(`/own-models/${quoted}/export`, { form: { part: "train" }, maxRedirects: 0 })).status()).not.toBe(200);
     await page.goto("/own-models");
     await expect(page).toHaveURL(/\/login/);
+  });
+
+  test("the operator sends a price; the customer pays by accepting; training starts; a failure refunds the whole price", async ({ page }) => {
+    await setBalance(100_000_000);
+    const id = (await svc("POST", "own_model_requests", { org_id: org, project_id: project, name: "e2e-om-pay", dataset_id: dataset, dataset_name: "e2e-om-set", dataset_version: 1, train_examples: 2, held_out_examples: 1,
+      base_model_id: base, base_model_repo: REPO, base_model_label: "E2E Tiny 1B", source_model: "gpt-5-mini", goal: "cheaper", created_by: customerId, status: "requested" }))[0].id as string;
+    await svc("POST", "own_model_events", { request_id: id, org_id: org, to_status: "requested", actor_kind: "customer" });
+    await signIn(page);
+    await page.goto(`/own-models/${id}`);
+    await expect(page.getByTestId("paid-line")).toHaveText("Not charged (the customer has not accepted a price).");
+    // a mistake is explained inside the dialog; nothing is sent
+    await page.getByRole("button", { name: "Send a price" }).click();
+    const dlg = page.getByRole("dialog", { name: "Price for e2e-om-pay" });
+    await dlg.getByLabel("Training price, USD (charged once)").fill("");
+    await dlg.getByRole("button", { name: "Send price" }).click();
+    await expect(dlg).toContainText("Fill in the training price and both token prices with numbers.");
+    await dlg.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    await axeClean(page, "quote dialog");
+    await dlg.getByLabel("Training price, USD (charged once)").fill("25");
+    await dlg.getByLabel("Input, USD per 1M tokens").fill("0.4");
+    await dlg.getByLabel("Output, USD per 1M tokens").fill("1.2");
+    await dlg.getByLabel("Note for the customer (optional)").fill("Fixed price.");
+    await dlg.getByRole("button", { name: "Send price" }).click();
+    await expect(page.getByTestId("request-status")).toHaveText("Waiting for the customer");
+    const q = (await rows(`own_model_requests?id=eq.${id}&select=status,train_price_usd,quote_note,charged_micro`))[0] as { status: string; train_price_usd: number; quote_note: string; charged_micro: number | null };
+    expect(q).toMatchObject({ status: "quoted", quote_note: "Fixed price.", charged_micro: null });
+    expect(Number(q.train_price_usd)).toBe(25);
+    expect(await balance()).toBe(100_000_000);
+    // the customer accepts (a real customer session): the price is charged
+    const token = await customerToken();
+    const acc = await fetch(`${SB}/rest/v1/rpc/own_model_accept_quote`, { method: "POST", headers: { apikey: PUB, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ p_request: id }) });
+    expect(acc.status).toBe(200);
+    expect(await balance()).toBe(75_000_000);
+    await page.reload();
+    await expect(page.getByTestId("request-status")).toHaveText("Ready to train");
+    await expect(page.getByTestId("paid-line")).toHaveText("Charged $25.00 (held until the model is live).");
+    await expect(page.getByRole("button", { name: "Send a price" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Start training" }).click();
+    await expect(page.getByTestId("request-status")).toHaveText("Training");
+    await expect(page.getByTestId("history")).toContainText("Operator: Training");
+    // marking it failed needs a reason, says it refunds, and refunds once
+    await page.getByRole("button", { name: "Mark as failed" }).click();
+    const fail = page.getByRole("dialog", { name: "Mark as failed: e2e-om-pay" });
+    await expect(fail).toContainText("the whole training price goes back to their credit now");
+    await expect(fail.getByRole("button", { name: "Mark as failed" })).toBeDisabled();
+    await fail.getByLabel("Reason (the customer reads this)").fill("The GPU ran out of memory.");
+    await fail.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    await axeClean(page, "fail dialog");
+    await fail.getByRole("button", { name: "Mark as failed" }).click();
+    await expect(page.getByTestId("request-status")).toHaveText("Failed");
+    await expect(page.getByTestId("paid-line")).toHaveText("Charged $25.00, refunded $25.00.");
+    await expect(page.getByTestId("history")).toContainText("The GPU ran out of memory.");
+    expect(await balance()).toBe(100_000_000);
+    await expect(page.getByTestId("operator-actions")).toHaveCount(0);
+    const lines = (await rows(`credit_ledger?org_id=eq.${org}&idem=in.(train:${id},train_refund:${id})&select=kind,amount_micro&order=id`)) as { kind: string; amount_micro: number }[];
+    expect(lines.map((l) => [l.kind, Number(l.amount_micro)])).toEqual([["training", -25_000_000], ["training_refund", 25_000_000]]);
+    await axeClean(page, "failed request");
   });
 });

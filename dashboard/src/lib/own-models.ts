@@ -120,3 +120,28 @@ export function quoteSentence(q: Quote): string {
   const usd = (v: number | string | null, d: number) => `$${Number(v).toFixed(d)}`;
   return `Training ${usd(q.train_price_usd, 2)} once, then ${usd(q.input_price_per_1m, 2)} per 1M input tokens and ${usd(q.output_price_per_1m, 2)} per 1M output tokens.`;
 }
+
+// ---------------------------------------------------------------- paying for the quote (F10b)
+// Accepting a quote charges the training price from the org's credit at once; a request that ends before the model is live is refunded in full.
+// The database does both inside the status change (and refuses an accept the balance cannot cover); these helpers only say it in plain words.
+
+export type Paid = { charged_micro: number | string | null; refunded_micro: number | string | null };
+const usd2 = (micro: number) => `$${(micro / 1e6).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const priceMicro = (usd: number | string | null): number => (usd === null || usd === "" ? 0 : Math.round(Number(usd) * 1e6));
+
+/** Can the org pay this price? `enough` is null when the person may not see the balance (only owners, admins and billing can). */
+export function affordability(priceUsd: number | string | null, balanceMicro: number | null): { enough: boolean | null; price: string; balance: string | null } {
+  const p = priceMicro(priceUsd);
+  return { enough: balanceMicro === null ? null : balanceMicro >= p, price: usd2(p), balance: balanceMicro === null ? null : usd2(balanceMicro) };
+}
+
+/** "Charged $100.00 when you accepted. Refunded $100.00." or "" while nothing was charged. */
+export function paidSentence(p: Paid): string {
+  const c = p.charged_micro === null ? null : Number(p.charged_micro);
+  if (c === null) return "";
+  if (c === 0) return "This price was free: nothing was charged.";
+  const r = p.refunded_micro === null ? 0 : Number(p.refunded_micro);
+  return r > 0 ? `Charged ${usd2(c)} when you accepted. Refunded ${usd2(r)} in full.` : `Charged ${usd2(c)} when you accepted.`;
+}
+/** True while the customer has paid and not been refunded. */
+export const isPaid = (p: Paid) => Number(p.charged_micro ?? 0) > 0 && Number(p.refunded_micro ?? 0) === 0;

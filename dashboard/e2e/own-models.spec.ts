@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { chExec, chUp, deleteRows, ensureUser, insertRows, PASSWORD, rows } from "./helpers";
+import { chExec, chUp, deleteRows, ensureUser, insertRows, PASSWORD, rows, rpc } from "./helpers";
 
 // Phase 5 F8: the own-model wizard, the request page and the list. Works on its OWN project ("pw-own-model"); the base models, the dataset and the
 // operator are created here and removed afterwards. The operator quotes through the real database function.
@@ -12,6 +12,13 @@ let org = "";
 let project = "";
 let opId = "";
 let datasetId = "";
+let startBalance = 0;
+const balance = async () => Number(((await rows(`org_balances?org_id=eq.${org}&select=balance_micro`))[0] as { balance_micro: number } | undefined)?.balance_micro ?? 0);
+/** Puts the org's credit at exactly this amount (a ledger adjustment; the ledger is append-only, so the lines stay). */
+async function setBalance(micro: number) {
+  const diff = micro - (await balance());
+  if (diff) await rpc("billing_apply", { p_org: org, p_kind: "adjustment", p_amount: diff, p_idem: `pw-om-${Date.now()}-${Math.random()}`, p_ref: "own models e2e", p_meta: {} });
+}
 
 async function operatorRpc(fn: string, body: unknown) {
   const t = await fetch(`${SB}/auth/v1/token?grant_type=password`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: JSON.stringify({ email: OPERATOR, password: PASSWORD }) });
@@ -35,6 +42,8 @@ test.beforeAll(async () => {
   const existing = (await rows(`projects?org_id=eq.${org}&name=eq.pw-own-model&select=id`)) as { id: string }[];
   project = existing[0]?.id ?? ((await insertRows("projects", { org_id: org, name: "pw-own-model" }))[0].id as string);
   await wipe();
+  startBalance = await balance();
+  await setBalance(150_000_000);
   const lic = { license: "MIT", license_url: "https://example.com/license", license_checked_at: "2026-11-26", enabled: true };
   await insertRows("tunable_base_models", [
     { hf_repo: "pw-om/Tiny-1B", display_name: "PW Tiny 1B", params_b: 1.5, context_length: 8192, good_for: ["support"], min_examples: 3, max_examples: 100, train_price_usd_per_1k: 2, input_price_per_1m: 0.4, output_price_per_1m: 1.2, ...lic },
@@ -54,7 +63,7 @@ test.beforeAll(async () => {
     await chExec("INSERT INTO gateway.requests SETTINGS date_time_input_format='best_effort' FORMAT JSONEachRow", [...good, ...ignored].join("\n"));
   }
 });
-test.afterAll(async () => { if (project) await wipe(); });
+test.afterAll(async () => { if (project) await wipe(); if (org) await setBalance(startBalance); });
 
 async function open(page: Page, path: string, theme: "light" | "dark" = "light") {
   await page.addInitScript((t) => localStorage.setItem("gw-theme", t), theme);
@@ -141,10 +150,14 @@ test.describe.serial("own models", () => {
     await quote.getByRole("button", { name: "Accept this price" }).click();
     const dlg = page.getByRole("dialog", { name: "Accept this price?" });
     await expect(dlg).toContainText("ask us to start training");
+    await expect(dlg.getByTestId("charge-note")).toContainText("$100.00 is taken from your credit now (your balance is $150.00)");
+    await expect(dlg.getByTestId("charge-note")).toContainText("You get all of it back if you cancel before training starts");
     await dlg.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
     expect(await axeSerious(page)).toEqual([]);
     await dlg.getByRole("button", { name: "Accept price" }).click();
     await expect(page.getByTestId("request-status")).toHaveText("Accepted");
+    await expect(page.getByTestId("paid")).toHaveText("Charged $100.00 when you accepted.");
+    expect(await balance()).toBe(50_000_000);
     await expect(page.getByTestId("timeline").locator("[data-state=done]")).toHaveCount(2);
     await expect(page.getByTestId("history")).toContainText("You: Accepted");
     await operatorRpc("platform_own_model_move", { p_request: id, p_to: "training" });
@@ -175,5 +188,38 @@ test.describe.serial("own models", () => {
     await expect(page.getByTestId("history")).toContainText("changed my mind");
     await page.goto("/own-models");
     await expect(page.getByTestId("own-model-row")).toHaveCount(2);
+  });
+
+  test("a price above the balance cannot be accepted; after a price change it can, and cancelling refunds it; the credit history shows both lines", async ({ page }) => {
+    await open(page, "/own-models/new");
+    await page.getByLabel("Name of your model").fill("pw-pay");
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(page.getByTestId("request-status")).toHaveText("Waiting for a price");
+    const id = page.url().split("/").pop()!;
+    await operatorRpc("platform_own_model_quote", { p_request: id, p_train: 500, p_input: 0.4, p_output: 1.2 });
+    await page.reload();
+    await expect(page.getByTestId("short-of-credit")).toContainText("You need $500.00 of credit to accept this price and your balance is $50.00");
+    await expect(page.getByRole("button", { name: "Accept this price" })).toBeDisabled();
+    await expect(page.getByRole("link", { name: "Top up on the Billing page" })).toHaveAttribute("href", "/billing");
+    expect(await axeSerious(page)).toEqual([]);
+    await operatorRpc("platform_own_model_quote", { p_request: id, p_train: 20, p_input: 0.4, p_output: 1.2 });
+    await page.reload();
+    await expect(page.getByTestId("short-of-credit")).toHaveCount(0);
+    await page.getByRole("button", { name: "Accept this price" }).click();
+    await page.getByRole("dialog", { name: "Accept this price?" }).getByRole("button", { name: "Accept price" }).click();
+    await expect(page.getByTestId("paid")).toHaveText("Charged $20.00 when you accepted.");
+    expect(await balance()).toBe(30_000_000);
+    await page.getByRole("button", { name: "Cancel request" }).click();
+    const dlg = page.getByRole("dialog", { name: "Cancel this request?" });
+    await expect(dlg).toContainText("The $20.00 you paid is refunded to your credit in full.");
+    await dlg.getByRole("button", { name: "Cancel request" }).click();
+    await expect(page.getByTestId("request-status")).toHaveText("Cancelled");
+    await expect(page.getByTestId("paid")).toHaveText("Charged $20.00 when you accepted. Refunded $20.00 in full.");
+    expect(await balance()).toBe(50_000_000);
+    await page.goto("/billing");
+    const ledger = page.getByRole("main");
+    await expect(ledger).toContainText("Own-model training refund");
+    await expect(ledger).toContainText("Own-model training");
+    expect(await axeSerious(page)).toEqual([]);
   });
 });

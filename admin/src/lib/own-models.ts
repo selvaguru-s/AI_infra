@@ -28,7 +28,9 @@ export type EventRow = { id: number; from_status: RequestStatus | null; to_statu
 export type Detail = {
   request: Omit<QueueRow, "train_price_usd"> & {
     train_price_usd: number | string | null; input_price_per_1m: number | string | null; output_price_per_1m: number | string | null; quote_note: string | null; note: string | null; base_model_repo: string; dataset_id: string | null;
+    charged_micro: number | string | null; refunded_micro: number | string | null;
   };
+  suggested: { train_price_usd_per_1k: number | string; input_price_per_1m: number | string; output_price_per_1m: number | string } | null;
   events: EventRow[]; dataset_available: boolean; report: Record<string, unknown> | null; preview: { train: ExportExample[]; held_out: ExportExample[] }; can_export: boolean; exports: ExportRow[];
 };
 
@@ -55,4 +57,46 @@ export function toJsonl(rows: ExportExample[]): { text: string; lines: number; s
 /** "support-bot-train.jsonl": a safe file name for a download. */
 export function exportFileName(name: string, part: "train" | "held_out"): string {
   return `${name.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60) || "dataset"}-${part === "train" ? "train" : "held-out"}.jsonl`;
+}
+
+// ---------------------------------------------------------------- quote form and operator moves (F10b)
+
+export type QuoteForm = { train: string; input: string; output: string; note: string };
+
+const money = (v: string) => (v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+
+/** The form prefilled from the base model's suggested prices: training price per 1,000 examples times the examples to train on. */
+export function suggestedQuote(s: { train_price_usd_per_1k: number | string; input_price_per_1m: number | string; output_price_per_1m: number | string } | null, trainExamples: number): QuoteForm {
+  if (!s) return { train: "", input: "", output: "", note: "" };
+  return { train: (Math.round(Number(s.train_price_usd_per_1k) * trainExamples / 1000 * 100) / 100).toFixed(2), input: String(Number(s.input_price_per_1m)), output: String(Number(s.output_price_per_1m)), note: "" };
+}
+/** The form turned into what the database function takes, or the problem in plain words. */
+export function quoteProblem(f: QuoteForm): { ok: true; train: number; input: number; output: number; note: string | null } | { ok: false; error: string } {
+  const train = money(f.train), input = money(f.input), output = money(f.output);
+  if (train === null || input === null || output === null) return { ok: false, error: "Fill in the training price and both token prices with numbers." };
+  if (train < 0 || input < 0 || output < 0) return { ok: false, error: "Prices cannot be negative." };
+  if (train > 1_000_000 || input > 100_000 || output > 100_000) return { ok: false, error: "That price looks too high. Check the numbers." };
+  if (f.note.length > 1000) return { ok: false, error: "The note can be up to 1,000 characters." };
+  return { ok: true, train, input, output, note: f.note.trim() || null };
+}
+
+export type MoveTo = "rejected" | "training" | "failed";
+/** The moves the operator can make on this page, by status (the database allows only legal moves; this only decides which buttons to show). */
+export const MOVES: Record<RequestStatus, readonly { to: MoveTo; label: string; refunds: boolean; needsNote: boolean }[]> = {
+  requested: [{ to: "rejected", label: "Decline", refunds: false, needsNote: true }],
+  quoted: [{ to: "rejected", label: "Decline", refunds: false, needsNote: true }],
+  accepted: [{ to: "training", label: "Start training", refunds: false, needsNote: false }, { to: "rejected", label: "Decline", refunds: true, needsNote: true }],
+  training: [{ to: "failed", label: "Mark as failed", refunds: true, needsNote: true }],
+  delivered: [{ to: "failed", label: "Mark as failed", refunds: true, needsNote: true }],
+  live: [], retired: [], rejected: [], failed: [], cancelled: [],
+};
+export const canQuote = (s: RequestStatus) => s === "requested" || s === "quoted";
+
+/** What the customer paid and got back, for the operator. */
+export function paidLine(r: { charged_micro: number | string | null; refunded_micro: number | string | null }): string {
+  const usd = (m: number) => `$${(m / 1e6).toFixed(2)}`;
+  if (r.charged_micro === null) return "Not charged (the customer has not accepted a price).";
+  const c = Number(r.charged_micro), f = r.refunded_micro === null ? 0 : Number(r.refunded_micro);
+  if (c === 0) return "Accepted as a free quote: nothing charged.";
+  return f > 0 ? `Charged ${usd(c)}, refunded ${usd(f)}.` : `Charged ${usd(c)} (held until the model is live).`;
 }

@@ -18,7 +18,7 @@ export type LedgerRow = { id: number; kind: string; amount_micro: number; balanc
 export type PaymentRow = { id: string; amount_cents: number; status: string; provider_ref: string; receipt_no: number; created_at: string; completed_at: string | null; failure_reason: string | null };
 
 export const money = (micro: number) => `${micro < 0 ? "-" : ""}$${(Math.abs(micro) / 1e6).toFixed(Math.abs(micro) >= 10_000 || micro === 0 ? 2 : 6)}`;
-const KIND: Record<string, string> = { free_credit: "Welcome credit", topup: "Top-up", usage: "Usage", refund: "Refund", adjustment: "Adjustment" };
+const KIND: Record<string, string> = { free_credit: "Welcome credit", topup: "Top-up", usage: "Usage", refund: "Refund", adjustment: "Adjustment", training: "Own-model training", training_refund: "Own-model training refund" };
 const STATUS: Record<string, "good" | "bad" | "warn" | "neutral"> = { succeeded: "good", failed: "bad", pending: "warn", refunded: "neutral" };
 const when = (s: string) => new Date(s).toISOString().slice(0, 16).replace("T", " ");
 

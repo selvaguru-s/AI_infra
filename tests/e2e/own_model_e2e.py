@@ -1,5 +1,5 @@
-"""Own-model requests (Phase 5, F8): a real customer submits, a real operator quotes and moves it, the customer accepts and cancels, another org sees
-nothing. Real Supabase (RLS, the status machine). The base models and the dataset are created by this script and removed afterwards."""
+"""Own-model requests (Phase 5, F8 + F10b): a real customer submits, a real operator quotes and moves it, the customer accepts (and is charged) and cancels
+(and is refunded), another org sees nothing. Real Supabase (RLS, the status machine). The base models and the dataset are created by this script and removed afterwards."""
 import sys, time
 import supa
 
@@ -28,6 +28,18 @@ _, src_rows = supa.service("GET", "/rest/v1/models?owner_org_id=is.null&enabled=
 SRC = src_rows[0]["public_name"]
 
 
+def balance():
+    st, b = supa.service("GET", f"/rest/v1/org_balances?org_id=eq.{org}&select=balance_micro")
+    return int(b[0]["balance_micro"]) if b else 0
+
+
+def set_balance(micro):
+    """Put the org's credit at exactly this amount (a ledger adjustment; the ledger is append-only so the lines stay)."""
+    diff = micro - balance()
+    if diff:
+        supa.service("POST", "/rest/v1/rpc/billing_apply", {"p_org": org, "p_kind": "adjustment", "p_amount": diff, "p_idem": f"om-e2e-{time.time_ns()}", "p_ref": "own model e2e", "p_meta": {}})
+
+
 def cleanup():
     supa.service("DELETE", f"/rest/v1/own_model_requests?project_id=eq.{proj}")
     supa.service("DELETE", f"/rest/v1/datasets?project_id=eq.{proj}")
@@ -36,6 +48,7 @@ def cleanup():
 
 
 cleanup()
+start_balance = balance()
 try:
     lic = {"license": "MIT", "license_url": "https://example.com/l", "license_checked_at": "2026-11-26", "enabled": True}
     st, bm = supa.service("POST", "/rest/v1/tunable_base_models", [
@@ -81,11 +94,22 @@ try:
     st, b = rpc(op_jwt, "platform_own_model_move", {"p_request": rid, "p_to": "accepted"})
     check(st in (401, 403), f"the operator cannot accept for the customer ({st})")
 
-    # ---- the customer accepts; training; cancelling is no longer possible
+    # ---- not enough credit: refused in plain words, nothing changes
+    set_balance(40_000_000)
+    st, b = rpc(jwt, "own_model_accept_quote", {"p_request": rid})
+    check(st == 400 and "$100.00" in msg(b) and "$40.00" in msg(b) and "Top up" in msg(b), f"accepting with too little credit is refused with the numbers ({st}: {msg(b)[:90]})")
+    st, r = supa.as_user(jwt, "GET", f"/rest/v1/own_model_requests?id=eq.{rid}&select=status,charged_micro")
+    check(r[0]["status"] == "quoted" and r[0]["charged_micro"] is None and balance() == 40_000_000, "the refused accept changed nothing")
+
+    # ---- the customer accepts and is charged; training; cancelling is no longer possible
+    set_balance(150_000_000)
     st, a = rpc(jwt, "own_model_accept_quote", {"p_request": rid})
     check(st == 200 and a["status"] == "accepted" and a["accepted_at"], f"the customer accepts the price ({st})")
+    check(a["charged_micro"] == 100_000_000 and a["refunded_micro"] is None and balance() == 50_000_000, "accepting charged $100.00 of the $150.00")
+    st, led = supa.as_user(jwt, "GET", f"/rest/v1/credit_ledger?kind=eq.training&idem=eq.train:{rid}&select=kind,amount_micro,balance_after_micro")
+    check(led == [{"kind": "training", "amount_micro": -100_000_000, "balance_after_micro": 50_000_000}], "the owner sees one training line in the credit history")
     st, b = rpc(jwt, "own_model_accept_quote", {"p_request": rid})
-    check(st == 400 and "cannot become" in msg(b), "a price cannot be accepted twice")
+    check(st == 400 and "cannot become" in msg(b) and balance() == 50_000_000, "a price cannot be accepted twice, and nothing more is charged")
     st, t = rpc(op_jwt, "platform_own_model_move", {"p_request": rid, "p_to": "training", "p_note": "training started"})
     check(st == 200 and t["status"] == "training", "the operator starts training")
     st, b = rpc(jwt, "own_model_cancel", {"p_request": rid})
@@ -104,14 +128,38 @@ try:
     # ---- cancel before training, and the name can be reused after a final state
     st, b = rpc(op_jwt, "platform_own_model_move", {"p_request": rid, "p_to": "retired"})
     check(st == 200, "a live model can be retired")
+    check(balance() == 50_000_000, "a retired live model keeps its charge (no refund)")
     st, r2 = rpc(jwt, "request_own_model", {"p_project": proj, "p_name": "support-bot", "p_dataset": ds_id, "p_base": b_ok, "p_source": SRC, "p_goal": "faster"})
     check(st == 200, f"after the first request was retired its name is free again ({st})")
     st, c = rpc(jwt, "own_model_cancel", {"p_request": r2, "p_note": "changed my mind"})
     check(st == 200 and c["status"] == "cancelled", "a customer cancels before a price")
     st, ev2 = supa.as_user(jwt, "GET", f"/rest/v1/own_model_events?request_id=eq.{r2}&select=to_status,note&order=id")
     check([e["to_status"] for e in ev2] == ["requested", "cancelled"] and ev2[1]["note"] == "changed my mind", "the cancel note is in the history")
+    check(balance() == 50_000_000, "cancelling before a price refunds nothing (nothing was charged)")
+
+    # ---- accept, then cancel before training: the whole price comes back, once
+    st, r3 = rpc(jwt, "request_own_model", {"p_project": proj, "p_name": "refund-bot", "p_dataset": ds_id, "p_base": b_ok, "p_source": SRC, "p_goal": "better"})
+    st, _ = rpc(op_jwt, "platform_own_model_quote", {"p_request": r3, "p_train": 20, "p_input": 0.4, "p_output": 1.2})
+    st, a3 = rpc(jwt, "own_model_accept_quote", {"p_request": r3})
+    check(st == 200 and balance() == 30_000_000, "the second price ($20.00) was charged")
+    st, c3 = rpc(jwt, "own_model_cancel", {"p_request": r3})
+    check(st == 200 and c3["status"] == "cancelled" and c3["refunded_micro"] == 20_000_000 and balance() == 50_000_000, "cancelling after paying refunds the whole $20.00")
+    st, b = rpc(jwt, "own_model_cancel", {"p_request": r3})
+    check(st == 400 and balance() == 50_000_000, "a second cancel refunds nothing more")
+    st, led = supa.as_user(jwt, "GET", f"/rest/v1/credit_ledger?kind=eq.training_refund&idem=eq.train_refund:{r3}&select=amount_micro")
+    check(led == [{"amount_micro": 20_000_000}], "the credit history shows one refund line")
+
+    # ---- the operator declines an accepted request: refunded; another org cannot read these ledger lines
+    st, r4 = rpc(jwt, "request_own_model", {"p_project": proj, "p_name": "decline-bot", "p_dataset": ds_id, "p_base": b_ok, "p_source": SRC, "p_goal": "faster"})
+    rpc(op_jwt, "platform_own_model_quote", {"p_request": r4, "p_train": 10, "p_input": 0.4, "p_output": 1.2})
+    rpc(jwt, "own_model_accept_quote", {"p_request": r4})
+    st, x = rpc(op_jwt, "platform_own_model_move", {"p_request": r4, "p_to": "rejected", "p_note": "we cannot train this"})
+    check(st == 200 and x["refunded_micro"] == 10_000_000 and balance() == 50_000_000, "the operator declining an accepted request refunds it")
+    st, led = supa.as_user(other_jwt, "GET", f"/rest/v1/credit_ledger?org_id=eq.{org}&select=id")
+    check(led == [], "another org cannot read this org's credit history")
 finally:
     cleanup()
+    set_balance(start_balance)
 
 print("own model e2e:", "ALL PASSED" if fails == 0 else f"{fails} FAILED")
 sys.exit(1 if fails else 0)

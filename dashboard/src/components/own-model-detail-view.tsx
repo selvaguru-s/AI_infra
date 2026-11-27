@@ -12,13 +12,13 @@ import { Badge } from "@gateway/ui/components/ui/badge";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { acceptOwnModelQuote, cancelOwnModelRequest } from "@/app/(app)/own-models-actions";
-import { canAccept, canCancel, GOALS, hasQuote, isFinal, quoteSentence, STATUS_NOTE, STATUS_WORD, timelineSteps } from "@/lib/own-models";
+import { affordability, canAccept, canCancel, GOALS, hasQuote, isFinal, isPaid, paidSentence, quoteSentence, STATUS_NOTE, STATUS_WORD, timelineSteps } from "@/lib/own-models";
 import type { EventRow, RequestRow } from "@/lib/own-models-store";
 import { savingsDetail, savingsHeadline, type Savings } from "@/lib/savings-own-model";
 
 const WHO = { customer: "You", operator: "Our team", system: "System" } as const;
 
-export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, canCancel: mayCancel, savings }: { request: RequestRow; events: EventRow[]; canAccept: boolean; canCancel: boolean; savings: Savings }) {
+export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, canCancel: mayCancel, savings, balanceMicro }: { request: RequestRow; events: EventRow[]; canAccept: boolean; canCancel: boolean; savings: Savings; balanceMicro: number | null }) {
   const router = useRouter();
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
@@ -27,6 +27,8 @@ export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, c
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const steps = timelineSteps(r.status, events.map((e) => e.to_status));
+  const afford = affordability(r.train_price_usd, balanceMicro);
+  const paid = paidSentence(r);
   const goal = GOALS.find((g) => g[0] === r.goal)?.[1] ?? r.goal;
   const act = (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>, close: () => void) => start(async () => {
     const res = await fn();
@@ -51,11 +53,15 @@ export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, c
       {hasQuote(r) && (
         <Card data-testid="quote-card">
           <CardHeader><CardTitle>Our price</CardTitle><CardDescription>{quoteSentence(r)}</CardDescription></CardHeader>
-          {(r.quote_note || (mayAccept && canAccept(r.status))) && (
+          {(r.quote_note || paid || (mayAccept && canAccept(r.status))) && (
             <CardContent className="flex flex-col gap-3 text-sm">
               {r.quote_note && <p>{r.quote_note}</p>}
+              {paid && <p data-testid="paid">{paid}</p>}
               {canAccept(r.status) && (mayAccept
-                ? <div><Button onClick={() => { setErr(null); setAccept(true); }}>Accept this price</Button></div>
+                ? <div className="flex flex-col gap-2">
+                  {afford.enough === false && <p data-testid="short-of-credit">You need {afford.price} of credit to accept this price and your balance is {afford.balance}. <Link className="underline" href="/billing">Top up on the Billing page</Link>, then come back.</p>}
+                  <div><Button disabled={afford.enough === false} onClick={() => { setErr(null); setAccept(true); }}>Accept this price</Button></div>
+                </div>
                 : <p className="text-muted-foreground">Only owners and admins can accept a price.</p>)}
             </CardContent>
           )}
@@ -98,14 +104,15 @@ export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, c
         <div className="flex flex-col gap-3 text-sm">
           {err && <FlashAlert flash={{ kind: "danger", text: err }} />}
           <p>{quoteSentence(r)}</p>
-          <p>By accepting you agree to this price and ask us to start training <strong>{r.name}</strong>. You can still cancel until training starts.</p>
+          <p>By accepting you agree to this price and ask us to start training <strong>{r.name}</strong>.</p>
+          <p data-testid="charge-note"><strong>{afford.price} is taken from your credit now</strong>{afford.balance ? ` (your balance is ${afford.balance})` : ""}. You get all of it back if you cancel before training starts, or if we decline the request or the training does not work out.</p>
         </div>
       </Dialog>
       <Dialog isOpen={cancel} onClose={() => setCancel(false)} title="Cancel this request?"
         footer={<><Button variant="ghost" onClick={() => setCancel(false)}>Keep it</Button><Button variant="destructive" disabled={pending} onClick={() => act(() => cancelOwnModelRequest(r.id, note), () => setCancel(false))}>Cancel request</Button></>}>
         <div className="flex flex-col gap-3 text-sm">
           {err && <FlashAlert flash={{ kind: "danger", text: err }} />}
-          <p>Nothing has been trained yet, so nothing is lost. Your dataset stays as it is (it was locked when you asked; make a new version of it to change it).</p>
+          <p>{isPaid(r) ? `The ${afford.price} you paid is refunded to your credit in full. ` : ""}Nothing has been trained yet, so nothing is lost. Your dataset stays as it is (it was locked when you asked; make a new version of it to change it).</p>
           <TextAreaInput label="Why? (optional)" value={note} onChange={setNote} />
         </div>
       </Dialog>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAccept, canCancel, evaluateModel, isFinal, ownModelFormProblem, quoteSentence, rankModels, suggestName, timelineSteps, trainingEstimate, type BaseModelOption, type DatasetStats } from "./own-models";
+import { affordability, canAccept, canCancel, evaluateModel, isFinal, isPaid, ownModelFormProblem, paidSentence, priceMicro, quoteSentence, rankModels, suggestName, timelineSteps, trainingEstimate, type BaseModelOption, type DatasetStats } from "./own-models";
 
 const m = (o: Partial<BaseModelOption> & { id: string }): BaseModelOption => ({ display_name: o.id, hf_repo: `x/${o.id}`, family: null, params_b: 7, context_length: 32768, good_for: [], min_examples: 100, max_examples: 20000,
   license: "MIT", license_url: "https://x.com/l", train_price_usd_per_1k: 2, input_price_per_1m: 0.2, output_price_per_1m: 0.4, ...o });
@@ -83,5 +83,27 @@ describe("status helpers", () => {
   it("writes the quote in words", () => {
     expect(quoteSentence({ train_price_usd: "100", input_price_per_1m: "0.4", output_price_per_1m: 1.2 })).toBe("Training $100.00 once, then $0.40 per 1M input tokens and $1.20 per 1M output tokens.");
     expect(quoteSentence({ train_price_usd: null, input_price_per_1m: null, output_price_per_1m: null })).toBe("");
+  });
+});
+
+describe("paying for the quote", () => {
+  it("compares the price with the balance (and says when the balance is hidden)", () => {
+    expect(affordability("100", 100_000_000)).toEqual({ enough: true, price: "$100.00", balance: "$100.00" });
+    expect(affordability(100.5, 100_000_000)).toMatchObject({ enough: false, price: "$100.50" });
+    expect(affordability(0, 0).enough).toBe(true);
+    expect(affordability(10, -5_000_000)).toMatchObject({ enough: false, balance: "$-5.00" });
+    expect(affordability("10", null)).toEqual({ enough: null, price: "$10.00", balance: null });
+  });
+  it("turns dollars into micro-dollars without float drift", () => {
+    expect(priceMicro("0.1")).toBe(100_000); expect(priceMicro(19.99)).toBe(19_990_000); expect(priceMicro(null)).toBe(0);
+  });
+  it("says what was charged and refunded", () => {
+    expect(paidSentence({ charged_micro: null, refunded_micro: null })).toBe("");
+    expect(paidSentence({ charged_micro: 0, refunded_micro: null })).toBe("This price was free: nothing was charged.");
+    expect(paidSentence({ charged_micro: "100000000", refunded_micro: null })).toBe("Charged $100.00 when you accepted.");
+    expect(paidSentence({ charged_micro: 100_000_000, refunded_micro: 100_000_000 })).toBe("Charged $100.00 when you accepted. Refunded $100.00 in full.");
+    expect(isPaid({ charged_micro: 5, refunded_micro: null })).toBe(true);
+    expect(isPaid({ charged_micro: 5, refunded_micro: 5 })).toBe(false);
+    expect(isPaid({ charged_micro: 0, refunded_micro: null })).toBe(false);
   });
 });

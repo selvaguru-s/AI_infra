@@ -18,9 +18,11 @@ export default async function OwnModelPage({ params }: { params: Promise<{ id: s
   const found = await loadRequest(supabase, ctx.project.id, id);
   if (!found) notFound();
   const r = found.request;
+  // owners, admins and billing may read the balance; for everyone else the database returns no row and the dialog simply does not compare
+  const { data: bal } = await supabase.from("org_balances").select("balance_micro").eq("org_id", ctx.org.id).maybeSingle();
   const [traffic, bases] = await Promise.all([loadTrafficByModel(ctx.org.id, ctx.project.id), loadBaseModels(supabase)]);
   const base = bases.find((b) => b.hf_repo === r.base_model_repo);
   const prices = hasQuote(r) ? r : { input_price_per_1m: base?.input_price_per_1m ?? null, output_price_per_1m: base?.output_price_per_1m ?? null };
   const savings = estimateSavings(traffic[r.source_model], { input: prices.input_price_per_1m, output: prices.output_price_per_1m }, hasQuote(r) ? r.train_price_usd : base ? trainingEstimate(base, r.train_examples) : null);
-  return <OwnModelDetailView savings={savings} request={found.request} events={found.events} canAccept={can(ctx.role, "projects.manage")} canCancel={can(ctx.role, "keys.manage")} />;
+  return <OwnModelDetailView balanceMicro={bal ? Number(bal.balance_micro) : null} savings={savings} request={found.request} events={found.events} canAccept={can(ctx.role, "projects.manage")} canCancel={can(ctx.role, "keys.manage")} />;
 }

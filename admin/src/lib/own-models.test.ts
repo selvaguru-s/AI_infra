@@ -40,3 +40,33 @@ describe("exportFileName", () => {
     expect(exportFileName("", "train")).toBe("dataset-train.jsonl");
   });
 });
+
+import { MOVES, canQuote, paidLine, quoteProblem, suggestedQuote } from "./own-models";
+describe("quote form and moves", () => {
+  it("prefills from the base model's suggested prices", () => {
+    expect(suggestedQuote({ train_price_usd_per_1k: "5", input_price_per_1m: "0.40", output_price_per_1m: 1.2 }, 300)).toEqual({ train: "1.50", input: "0.4", output: "1.2", note: "" });
+    expect(suggestedQuote(null, 300).train).toBe("");
+  });
+  it("checks the numbers and trims the note", () => {
+    expect(quoteProblem({ train: "100", input: "0.4", output: "1.2", note: "  hi " })).toEqual({ ok: true, train: 100, input: 0.4, output: 1.2, note: "hi" });
+    expect(quoteProblem({ train: "0", input: "0", output: "0", note: "" })).toMatchObject({ ok: true, note: null });
+    for (const f of [{ train: "", input: "1", output: "1" }, { train: "x", input: "1", output: "1" }, { train: "-1", input: "1", output: "1" }, { train: "9999999", input: "1", output: "1" }, { train: "1", input: "1", output: "1000000" }])
+      expect(quoteProblem({ ...f, note: "" }).ok).toBe(false);
+    expect(quoteProblem({ train: "1", input: "1", output: "1", note: "x".repeat(1001) }).ok).toBe(false);
+  });
+  it("offers only moves the status machine allows, and says which refund", () => {
+    expect(MOVES.requested.map((m) => m.to)).toEqual(["rejected"]);
+    expect(MOVES.accepted.map((m) => m.to)).toEqual(["training", "rejected"]);
+    expect(MOVES.accepted.find((m) => m.to === "rejected")!.refunds).toBe(true);
+    expect(MOVES.quoted.find((m) => m.to === "rejected")!.refunds).toBe(false);
+    expect(MOVES.training.map((m) => m.to)).toEqual(["failed"]);
+    expect(["live", "retired", "rejected", "failed", "cancelled"].every((s) => MOVES[s as keyof typeof MOVES].length === 0)).toBe(true);
+    expect(canQuote("quoted")).toBe(true); expect(canQuote("accepted")).toBe(false);
+  });
+  it("says what was charged", () => {
+    expect(paidLine({ charged_micro: null, refunded_micro: null })).toContain("Not charged");
+    expect(paidLine({ charged_micro: 0, refunded_micro: null })).toContain("free quote");
+    expect(paidLine({ charged_micro: 100_000_000, refunded_micro: null })).toBe("Charged $100.00 (held until the model is live).");
+    expect(paidLine({ charged_micro: "100000000", refunded_micro: "100000000" })).toBe("Charged $100.00, refunded $100.00.");
+  });
+});

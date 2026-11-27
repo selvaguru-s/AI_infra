@@ -98,6 +98,8 @@ select public.platform_own_model_quote(:'r1', 120, 0.5, 1.5, 'first quote');
 select public.platform_own_model_quote(:'r1', 100, 0.4, 1.2, 'better price');
 select pg_temp.check((select status = 'quoted' and train_price_usd = 100 and input_price_per_1m = 0.4 and quote_note = 'better price' and quoted_at is not null from public.own_model_requests where id = :'r1'), 'a quote can be replaced while it is open');
 reset role;
+-- accepting a quote now charges it (F10b): give the org enough credit (the charge itself is tested in own_model_charge_f10b.sql)
+select private.billing_apply(:'org', 'adjustment', 1000000000, 'f8-test-credit', 'test', '{}', null);
 select pg_temp.as_user('00000000-0000-0000-0000-0000004800a3');
 select pg_temp.denied(format($f$select public.own_model_accept_quote(%L)$f$, :'r1'), 'a developer cannot accept a quote (it spends money)');
 reset role;
