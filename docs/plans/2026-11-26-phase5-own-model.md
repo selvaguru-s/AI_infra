@@ -195,6 +195,11 @@ Rules for every module (CLAUDE.md): one module per sitting; read PROGRESS.md fir
 - Full suites; update `PROGRESS.md`, `DEVELOPMENT.md` "Where things stand", `CLAUDE.md` short state, and memory.
 - Accept: all suites green (or known flakes named).
 
+### F21 Own models as its own sidebar section (added 2026-11-28 at the owner's request; frontend only)
+- The customer sidebar listed Training data and Own models inside Intelligence. They now form their own section **Own models** (Training data, Datasets, Own models, in the order of the workflow) between Intelligence and Monitor. The two features keep sharing code and the **Datasets** page, which is listed under both sections (the owner's choice); the command menu and the Help page list each page once. No database, gateway, API or URL change; the operator app has its own menu and is unchanged.
+- Done in `dashboard/src/lib/roles.ts` (`NavGroup`, `NAV`, `navSections`, `navFor`), `lib/help.ts` (one sentence on Datasets), `lib/roles.test.ts` and a new `e2e/sidebar.spec.ts`.
+- Accept: the sidebar shows the section and Datasets under both; the command menu and Help list Datasets once; the accessibility spec still passes.
+
 ## Order summary
 F0 → F1 → F2 → F3 → F4 → F5 → F7 → F8 → F9 → F10a → F10b → F11 → F12 → F13 → F17 → F6 → F14 → F15 → F16 → F18 → F19 (ask) → F20. Phase 4 Security comes after Phase 5; its G2 masker replaces F2.
 

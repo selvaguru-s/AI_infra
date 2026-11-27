@@ -880,3 +880,8 @@
 - The docs are honest about the state: the public pages and the limits page say that everything was tested with stand-ins and that no model has been trained on a real GPU yet. That line must be removed or changed when F19 is done.
 - The operator runbook is a team-guide file, not a public page: it names buttons, environment variables and incident steps. It links to the training kit's README instead of copying it, and marks the training and serving steps unverified until F19.
 - Checked as written: numbers and labels were taken from the decisions, the code and the real button text, not from memory. Three claims written from memory were wrong or too strong and were corrected before testing (a minimum number of examples that does not exist, a refund that only follows Mark as failed, the licence wording).
+
+## 2026-11-28: F21 own models as its own sidebar section
+- The own-model feature (Training data, Own models) was inside Intelligence. The owner wants it to read as a feature of its own that shares code with Intelligence, so it is a separate sidebar section; only the menu changed (URLs, pages, data and the operator app are untouched).
+- Datasets is used by both features (evaluation datasets and training datasets), so it is listed under both sections (the owner's choice) instead of being moved. The menu data model allows the same page twice; `navFor` (command menu and Help) lists each page once, `navSections` (the sidebar) lists every entry.
+- Intelligence is back to the nine pages that `docs/guides/intelligence-overview` describes.

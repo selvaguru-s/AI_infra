@@ -59,7 +59,7 @@ export function canManageMember(actor: Role | null | undefined, target: Role): b
   return target !== "owner" || can(actor, "members.manageOwners");
 }
 
-export type NavGroup = "Build" | "Intelligence" | "Monitor" | "Account";
+export type NavGroup = "Build" | "Intelligence" | "Own models" | "Monitor" | "Account";
 export type NavItem = { href: string; label: string; cap: Capability; group?: NavGroup };
 
 /** Sidebar entries, in order. Items without a group sit at the top; a group with no visible item is not shown at all. */
@@ -72,8 +72,6 @@ export const NAV: NavItem[] = [
   { href: "/models", label: "Models", cap: "projects.view", group: "Build" },
   { href: "/agents", label: "Agents", cap: "logs.view", group: "Intelligence" },
   { href: "/prompts", label: "Prompts", cap: "logs.view", group: "Intelligence" },
-  { href: "/training", label: "Training data", cap: "logs.view", group: "Intelligence" },
-  { href: "/own-models", label: "Own models", cap: "logs.view", group: "Intelligence" },
   { href: "/datasets", label: "Datasets", cap: "logs.view", group: "Intelligence" },
   { href: "/evals", label: "Evaluations", cap: "logs.view", group: "Intelligence" },
   { href: "/quality", label: "Quality", cap: "logs.view", group: "Intelligence" },
@@ -81,6 +79,10 @@ export const NAV: NavItem[] = [
   { href: "/routing", label: "Auto routing", cap: "logs.view", group: "Intelligence" },
   { href: "/savings", label: "Savings", cap: "logs.view", group: "Intelligence" },
   { href: "/advisor", label: "Recommendations", cap: "logs.view", group: "Intelligence" },
+  // the own-model feature has its own section; it shares the Datasets page with Evaluations, so that page is listed under both (navFor lists each page once)
+  { href: "/training", label: "Training data", cap: "logs.view", group: "Own models" },
+  { href: "/datasets", label: "Datasets", cap: "logs.view", group: "Own models" },
+  { href: "/own-models", label: "Own models", cap: "logs.view", group: "Own models" },
   { href: "/usage", label: "Usage", cap: "logs.view", group: "Monitor" },
   { href: "/logs", label: "Logs", cap: "logs.view", group: "Monitor" },
   { href: "/alerts", label: "Alerts", cap: "logs.view", group: "Monitor" },
@@ -91,15 +93,17 @@ export const NAV: NavItem[] = [
 
 /** Visible entries grouped for the sidebar: [undefined, top items], then each group that has something to show. */
 export function navSections(role: Role | null | undefined): { title: NavGroup | null; items: NavItem[] }[] {
-  const items = navFor(role);
+  const items = NAV.filter((n) => can(role, n.cap));   // every entry: a page may sit under two sections
   const out: { title: NavGroup | null; items: NavItem[] }[] = [{ title: null, items: items.filter((n) => !n.group) }];
-  for (const g of ["Build", "Intelligence", "Monitor", "Account"] as const) {
+  for (const g of ["Build", "Intelligence", "Own models", "Monitor", "Account"] as const) {
     const list = items.filter((n) => n.group === g);
     if (list.length) out.push({ title: g, items: list });
   }
   return out.filter((s) => s.items.length > 0);
 }
 
+/** Every page the role may open, each once (a page listed under two sections, like Datasets, appears once here: the command menu and Help use this). */
 export function navFor(role: Role | null | undefined): NavItem[] {
-  return NAV.filter((n) => can(role, n.cap));
+  const seen = new Set<string>();
+  return NAV.filter((n) => can(role, n.cap) && !seen.has(n.href) && !!seen.add(n.href));
 }
