@@ -42,6 +42,9 @@ def set_balance(micro):
 
 def cleanup():
     supa.service("DELETE", f"/rest/v1/own_model_requests?project_id=eq.{proj}")
+    supa.service("DELETE", f"/rest/v1/models?owner_org_id=eq.{org}&public_name=eq.support-bot-v1")   # the private models made by delivery (their routes go with them)
+    supa.service("DELETE", "/rest/v1/providers?id=eq.selfhost-om-e2e")
+    supa.service("DELETE", "/rest/v1/catalog_changes?label=like.*support-bot-v1*")
     supa.service("DELETE", f"/rest/v1/datasets?project_id=eq.{proj}")
     supa.service("DELETE", "/rest/v1/tunable_base_models?hf_repo=like.om-e2e/*")
     supa.service("DELETE", f"/rest/v1/platform_admins?user_id=eq.{op_uid}")
@@ -60,6 +63,8 @@ try:
     st, _ = supa.service("POST", "/rest/v1/dataset_items", [{"org_id": org, "dataset_id": ds_id, "input_messages": [{"role": "user", "content": f"q{i}"}], "original_answer": f"a{i}", "expected_answer": f"a{i}", "held_out": i > 4} for i in range(1, 7)])
     check(st in (200, 201), "seeded a training dataset (4 train + 2 held out) and two base models")
     supa.service("POST", "/rest/v1/platform_admins", {"user_id": op_uid})
+    st, _ = supa.service("POST", "/rest/v1/providers", {"id": "selfhost-om-e2e", "display_name": "Own model e2e server", "badge": "OM", "kind": "built-in", "adapter": "selfhost", "enabled": True, "sort": 95})
+    check(st in (200, 201), "seeded a self-hosted server")
 
     # ---- the customer submits
     st, rid = rpc(jwt, "request_own_model", {"p_project": proj, "p_name": "support-bot", "p_dataset": ds_id, "p_base": b_ok, "p_source": SRC, "p_goal": "cheaper", "p_note": "hello"})
@@ -116,9 +121,28 @@ try:
     check(st == 400 and "cannot become" in msg(b), "a customer cannot cancel once training has started")
     st, b = rpc(op_jwt, "platform_own_model_move", {"p_request": rid, "p_to": "live"})
     check(st == 400, "training cannot jump to live")
-    for to in ("delivered", "live"):
-        st, x = rpc(op_jwt, "platform_own_model_move", {"p_request": rid, "p_to": to})
-        check(st == 200 and x["status"] == to, f"the operator moves it to {to}")
+    st, b = rpc(op_jwt, "platform_own_model_move", {"p_request": rid, "p_to": "delivered"})
+    check(st == 400 and "platform_deliver_own_model" in msg(b), "the generic move cannot deliver")
+    st, b = rpc(jwt, "platform_deliver_own_model", {"p_request": rid, "p_provider": "selfhost-om-e2e", "p_adapter": "x"})
+    check(st in (401, 403), f"a customer cannot deliver ({st})")
+    st, b = rpc(op_jwt, "platform_deliver_own_model", {"p_request": rid, "p_provider": "azure-openai", "p_adapter": "om-e2e-support-bot-v1"})
+    check(st == 400 and "self-hosted" in msg(b), f"an Azure provider cannot serve an own model ({st}: {msg(b)[:60]})")
+    st, x = rpc(op_jwt, "platform_deliver_own_model", {"p_request": rid, "p_provider": "selfhost-om-e2e", "p_adapter": "support-bot-v1", "p_note": "trained"})
+    check(st == 200 and x["status"] == "delivered" and x["adapter_name"] == "support-bot-v1" and x["model_id"], f"the operator delivers it ({st})")
+    mid = x["model_id"]
+    st, mrows = supa.service("GET", f"/rest/v1/models?id=eq.{mid}&select=public_name,owner_org_id,enabled,fallback_model,family")
+    check(mrows and mrows[0]["public_name"] == "support-bot-v1" and mrows[0]["owner_org_id"] == org and mrows[0]["enabled"] is False and mrows[0]["fallback_model"] == SRC,
+          f"the customer's own model exists, is switched off and falls back to {SRC}")
+    st, rrows = supa.service("GET", f"/rest/v1/model_routes?model_id=eq.{mid}&select=provider,provider_model_id,input_price,output_price,enabled")
+    check(rrows == [{"provider": "selfhost-om-e2e", "provider_model_id": "support-bot-v1", "input_price": 0.4, "output_price": 1.2, "enabled": True}], f"one route at the quoted prices: {rrows}")
+    st, seen = supa.as_user(jwt, "GET", f"/rest/v1/models?id=eq.{mid}&select=id")
+    check(seen == [], "the customer does not see the model before it is live")
+    st, x = rpc(op_jwt, "platform_own_model_move", {"p_request": rid, "p_to": "live"})
+    check(st == 200 and x["status"] == "live", "the operator moves it to live")
+    st, seen = supa.as_user(jwt, "GET", f"/rest/v1/models?id=eq.{mid}&select=public_name,enabled,fallback_model")
+    check(len(seen) == 1 and seen[0]["enabled"] is True, "going live switches the model on: the customer sees it")
+    st, seen = supa.as_user(other_jwt, "GET", f"/rest/v1/models?id=eq.{mid}&select=id")
+    check(seen == [], "another org does not see it")
     st, ev = supa.as_user(jwt, "GET", f"/rest/v1/own_model_events?request_id=eq.{rid}&select=from_status,to_status,actor_kind,note&order=id")
     got = [f"{e['from_status'] or '-'}>{e['to_status']}:{e['actor_kind']}" for e in ev]
     want = ["-" + ">requested:customer", "requested>quoted:operator", "quoted>quoted:operator", "quoted>accepted:customer", "accepted>training:operator", "training>delivered:operator", "delivered>live:operator"]
@@ -128,6 +152,8 @@ try:
     # ---- cancel before training, and the name can be reused after a final state
     st, b = rpc(op_jwt, "platform_own_model_move", {"p_request": rid, "p_to": "retired"})
     check(st == 200, "a live model can be retired")
+    st, mrows = supa.service("GET", f"/rest/v1/models?id=eq.{mid}&select=enabled")
+    check(mrows[0]["enabled"] is False, "retiring switches the model off")
     check(balance() == 50_000_000, "a retired live model keeps its charge (no refund)")
     st, r2 = rpc(jwt, "request_own_model", {"p_project": proj, "p_name": "support-bot", "p_dataset": ds_id, "p_base": b_ok, "p_source": SRC, "p_goal": "faster"})
     check(st == 200, f"after the first request was retired its name is free again ({st})")

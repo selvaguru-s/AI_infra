@@ -30,6 +30,7 @@ insert into public.platform_admins (user_id) values ('00000000-0000-0000-0000-00
 select org_id as org from public.org_members where user_id = '00000000-0000-0000-0000-0000005200a1' \gset
 select org_id as other from public.org_members where user_id = '00000000-0000-0000-0000-0000005200b1' \gset
 insert into public.projects (org_id, name) values (:'org', 'ch-proj') returning id as proj \gset
+insert into public.providers (id, display_name, badge, kind, adapter) values ('selfhost-ch', 'Ch server', 'CH', 'built-in', 'selfhost');
 insert into public.tunable_base_models (hf_repo, display_name, min_examples, max_examples, license, license_url, license_checked_at, enabled)
   values ('ch-test/Ok-1B', 'Ch Ok 1B', 1, 100, 'MIT', 'https://example.com/l', current_date, true) returning id as b_ok \gset
 select public_name as src from public.models where owner_org_id is null and enabled order by public_name limit 1 \gset
@@ -130,7 +131,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000005200a1');
 select public.own_model_accept_quote(:'r4');
 reset role;
 select pg_temp.as_admin('00000000-0000-0000-0000-0000005200c1');
-select public.platform_own_model_move(:'r4', 'training'); select public.platform_own_model_move(:'r4', 'delivered');
+select public.platform_own_model_move(:'r4', 'training'); select public.platform_deliver_own_model(:'r4', 'selfhost-ch', 'ch-three-v1');
 select pg_temp.check((select refunded_micro = 10000000 from public.platform_own_model_move(:'r4', 'failed', 'did not pass the checks')), 'a delivered model that fails its checks is refunded');
 reset role;
 select pg_temp.mk('ch-four', 10) as r5 \gset
@@ -139,7 +140,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000005200a1');
 select public.own_model_accept_quote(:'r5');
 reset role;
 select pg_temp.as_admin('00000000-0000-0000-0000-0000005200c1');
-select public.platform_own_model_move(:'r5', 'training'); select public.platform_own_model_move(:'r5', 'delivered'); select public.platform_own_model_move(:'r5', 'live');
+select public.platform_own_model_move(:'r5', 'training'); select public.platform_deliver_own_model(:'r5', 'selfhost-ch', 'ch-four-v1'); select public.platform_own_model_move(:'r5', 'live');
 select pg_temp.check((select status = 'retired' and refunded_micro is null from public.platform_own_model_move(:'r5', 'retired')), 'a live model that is retired keeps its charge (no refund)');
 reset role;
 select pg_temp.check(pg_temp.bal(:'org') = 90000000, 'the balance is $90.00: only the live model stays paid');

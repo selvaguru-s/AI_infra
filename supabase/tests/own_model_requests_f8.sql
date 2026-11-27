@@ -38,6 +38,7 @@ insert into public.projects (org_id, name) values (:'other', 'om-other-proj') re
 select public_name as src from public.models where owner_org_id is null and enabled order by public_name limit 1 \gset
 
 -- base models: ok (3..10 examples), big (needs 10), small (takes at most 2), off (switched off)
+insert into public.providers (id, display_name, badge, kind, adapter) values ('selfhost-f8', 'F8 server', 'F8', 'built-in', 'selfhost');
 insert into public.tunable_base_models (hf_repo, display_name, min_examples, max_examples, license, license_url, license_checked_at, enabled) values
   ('om-test/Ok-1B', 'Ok 1B', 3, 10, 'MIT', 'https://example.com/l', current_date, true), ('om-test/Big-7B', 'Big 7B', 10, 100, 'MIT', 'https://example.com/l', current_date, true),
   ('om-test/Small-1B', 'Small 1B', 1, 2, 'MIT', 'https://example.com/l', current_date, true), ('om-test/Off-1B', 'Off 1B', 1, 100, null, null, null, false);
@@ -116,7 +117,9 @@ select pg_temp.denied(format($f$select public.own_model_cancel(%L)$f$, :'r1'), '
 reset role;
 select pg_temp.as_admin('00000000-0000-0000-0000-0000004800c1');
 select pg_temp.denied(format($f$select public.platform_own_model_move(%L, 'live')$f$, :'r1'), 'training cannot jump to live', 'P0001');
-select public.platform_own_model_move(:'r1', 'delivered');
+select pg_temp.denied(format($f$select public.platform_own_model_move(%L, 'delivered')$f$, :'r1'), 'delivering goes through the deliver function', '22023');
+select pg_temp.denied(format($f$select public.platform_own_model_move(%L, 'live')$f$, :'r1'), 'a request cannot go live before it is delivered', 'P0001');
+select public.platform_deliver_own_model(:'r1', 'selfhost-f8', 'support-bot-v1');
 select public.platform_own_model_move(:'r1', 'live');
 select public.platform_own_model_move(:'r1', 'retired');
 select pg_temp.denied(format($f$select public.platform_own_model_move(%L, 'live')$f$, :'r1'), 'a retired request is final', 'P0001');

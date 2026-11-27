@@ -43,6 +43,7 @@ type Model struct {
 	Kind            string       `json:"kind"` // chat, audio, embeddings, image, stt, tts, realtime, rerank, ocr, video; "" in an older row
 	ContextLength   int          `json:"context_length"`
 	MaxOutputTokens *int         `json:"max_output_tokens"`
+	FallbackModel   string       `json:"fallback_model"` // a customer's own model: the public model that answers when every route of this one fails ("" = none)
 	Enabled         bool         `json:"enabled"`
 	CreatedAt       time.Time    `json:"created_at"`
 	Aliases         []aliasRow   `json:"model_aliases"`

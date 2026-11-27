@@ -36,7 +36,7 @@ def create():
     jwt, org, _ = supa.owner_setup(email=ORG_A_EMAIL, project="selfhost-e2e")
     st, _ = supa.service("POST", "/rest/v1/providers", {"id": PROV, "display_name": "Self-hosted mock", "badge": "SH", "kind": "built-in", "adapter": "selfhost", "enabled": True, "sort": 90})
     assert st in (200, 201), f"provider: {st}"
-    st, rows = supa.service("POST", "/rest/v1/models", {"public_name": MODEL, "owner_org_id": org, "display_name": "Selfhost bot", "family": "e2e", "capabilities": {"chat": True, "streaming": True},
+    st, rows = supa.service("POST", "/rest/v1/models", {"public_name": MODEL, "owner_org_id": org, "display_name": "Selfhost bot", "family": "e2e", "capabilities": {"chat": True, "streaming": True}, "fallback_model": "gpt-5-mini",
                                                          "context_length": 8192, "max_output_tokens": 1024, "enabled": True, "kind": "chat"}, {"Prefer": "return=representation"})
     assert st in (200, 201), f"model: {st} {rows}"
     st, rr = supa.service("POST", "/rest/v1/model_routes", {"model_id": rows[0]["id"], "provider": PROV, "provider_model_id": LORA, "priority": 1, "input_price": 0.1, "output_price": 0.2, "enabled": True, "verified_at": "2026-11-27T00:00:00Z"})
@@ -118,15 +118,29 @@ def run():
     st, b = supa.as_user(jwt_a, "POST", "/rest/v1/rpc/create_provider_credential", {"p_org": org_a, "p_provider": PROV, "p_label": "x", "p_secret": "sk-x", "p_base_url": None})
     check(st >= 400, f"a customer cannot store a key for a self-hosted provider ({st})")
 
-    # switching the provider off stops serving the own model (a plain 5xx/4xx, never a call to a wrong place)
+    # the server is down: the public model it replaces answers instead (a second gateway whose self-hosted server is a mock that always answers 500)
+    DEAD = os.environ.get("GATEWAY_DEAD_URL")
+    if DEAD:
+        D = openai.OpenAI(base_url=DEAD + "/v1", api_key=key_a, max_retries=0)
+        r, h = ask(D, MODEL)
+        check(h["x-model-used"] == "gpt-5-mini" and h["x-gateway-provider"].startswith("azure") and "selfhost-mock=server_error" in h["x-gateway-route-trail"],
+              f"with the server down the model it replaces answers ({h['x-model-used']}, trail {h['x-gateway-route-trail']})")
+        r2 = D.chat.completions.create(model=MODEL, messages=[{"role": "user", "content": "hi"}], stream=True, stream_options={"include_usage": True})
+        chunks = list(r2)
+        check(len(chunks) > 2 and chunks[-1].usage is not None, "a stream falls back too")
+        try:
+            ask(openai.OpenAI(base_url=DEAD + "/v1", api_key=key_b, max_retries=0), MODEL)
+            check(False, "another org still cannot reach the model, with the server down")
+        except openai.NotFoundError:
+            check(True, "another org still gets 404 for the private model, with the server down (no fallback leak)")
+
+    # switching the provider off takes the own model's route away: the model it replaces answers, and the self-hosted server is never called
     supa.service("PATCH", f"/rest/v1/providers?id=eq.{PROV}", {"enabled": False})
     time.sleep(2.5)
     before = stats(MOCK)["requests"]
-    try:
-        ask(A, MODEL)
-        check(False, "a switched-off provider must not serve")
-    except openai.APIStatusError as e:
-        check(e.status_code >= 400 and stats(MOCK)["requests"] == before, f"with the provider off the own model is refused ({e.status_code}) and the server is not called")
+    r, h = ask(A, MODEL)
+    check(h["x-model-used"] == "gpt-5-mini" and stats(MOCK)["requests"] == before,
+          f"with the provider switched off the model it replaces answers ({h['x-model-used']}) and the server is not called")
     supa.service("PATCH", f"/rest/v1/providers?id=eq.{PROV}", {"enabled": True})
 
 

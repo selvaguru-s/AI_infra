@@ -52,7 +52,7 @@ export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, c
 
       {hasQuote(r) && (
         <Card data-testid="quote-card">
-          <CardHeader><CardTitle>Our price</CardTitle><CardDescription>{quoteSentence(r)}</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Our price</CardTitle><CardDescription>{quoteSentence(r)} <span data-testid="prices-final">These prices are final: nothing is added on top.</span></CardDescription></CardHeader>
           {(r.quote_note || paid || (mayAccept && canAccept(r.status))) && (
             <CardContent className="flex flex-col gap-3 text-sm">
               {r.quote_note && <p>{r.quote_note}</p>}
@@ -65,6 +65,16 @@ export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, c
                 : <p className="text-muted-foreground">Only owners and admins can accept a price.</p>)}
             </CardContent>
           )}
+        </Card>
+      )}
+
+      {r.model_id && r.status === "live" && (
+        <Card data-testid="own-model-live">
+          <CardHeader><CardTitle>Your model is live</CardTitle><CardDescription>Call it by name from the API, the Playground and your apps, like any other model.</CardDescription></CardHeader>
+          <CardContent className="flex flex-col gap-2 text-sm">
+            <p><Link className="font-mono underline" href={`/models/${r.name}-v1`}>{r.name}-v1</Link></p>
+            <p className="text-muted-foreground">If it cannot answer, <strong>{r.source_model}</strong> answers instead and that request is charged at {r.source_model}&apos;s normal price.</p>
+          </CardContent>
         </Card>
       )}
 

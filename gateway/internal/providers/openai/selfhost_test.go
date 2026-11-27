@@ -85,3 +85,10 @@ func TestSelfHostValidateKey(t *testing.T) {
 		t.Error("a rejected key must fail")
 	}
 }
+
+// An own model is sold at the price on the customer's quote: only the self-hosted adapter says its route prices are final (no platform markup on top).
+func TestOnlySelfHostPricesAreFinal(t *testing.T) {
+	if !NewSelfHost("selfhost-gpu1").FinalPrice() || NewAzure("").FinalPrice() || NewAzureNamed("azure-eastus2", "").FinalPrice() {
+		t.Error("self-hosted routes are final-priced; Azure routes carry the markup")
+	}
+}

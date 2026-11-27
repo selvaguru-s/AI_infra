@@ -134,8 +134,13 @@ MOCK_ADDR=:9014 /tmp/mockllm-bin >/tmp/mockllm-selfhost.log 2>&1 &
 GATEWAY_ADDR=:8099 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 CATALOG_REFRESH_SECONDS=1 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 \
   SELFHOST_MOCK_API_KEY=key-vllm1 SELFHOST_MOCK_BASE_URL=http://127.0.0.1:9014 /tmp/gateway-bin >/tmp/gateway-selfhost.log 2>&1 &
 sleep 2
-wait_up 8099
-GATEWAY_URL=http://localhost:8099 MOCK_SELFHOST=http://127.0.0.1:9014 SELFHOST_KEY_TAIL=key-vllm1 $VENV/bin/python $E2E_DIR/selfhost_e2e.py
+# a second gateway whose self-hosted server is dead (always 500): the own model falls back to the public model it replaces
+MOCK_ADDR=:9015 MOCK_FAIL=500 /tmp/mockllm-bin >/tmp/mockllm-selfhost-dead.log 2>&1 &
+GATEWAY_ADDR=:8100 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 CATALOG_REFRESH_SECONDS=1 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 \
+  SELFHOST_MOCK_API_KEY=key-vllm1 SELFHOST_MOCK_BASE_URL=http://127.0.0.1:9015 /tmp/gateway-bin >/tmp/gateway-selfhost-dead.log 2>&1 &
+sleep 2
+wait_up 8099 8100
+GATEWAY_URL=http://localhost:8099 GATEWAY_DEAD_URL=http://localhost:8100 MOCK_SELFHOST=http://127.0.0.1:9014 SELFHOST_KEY_TAIL=key-vllm1 $VENV/bin/python $E2E_DIR/selfhost_e2e.py
 $VENV/bin/python $E2E_DIR/selfhost_e2e.py delete
 
 # Intelligence foundations (3.1a + 3.1b): eval system key, new log columns, mock embeddings similarity (ClickHouse part skipped if not running).

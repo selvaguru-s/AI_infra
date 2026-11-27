@@ -46,12 +46,13 @@ export default async function OwnModelDetailPage({ params }: { params: Promise<{
             <div><dt className="text-muted-foreground">Dataset</dt><dd>{r.dataset_name} v{r.dataset_version}: {r.train_examples.toLocaleString("en-US")} for training, {r.held_out_examples.toLocaleString("en-US")} held out</dd></div>
             <div><dt className="text-muted-foreground">Quote</dt><dd>{r.train_price_usd === null ? "None yet" : `Training ${usd(r.train_price_usd)} · ${usd(r.input_price_per_1m)} in / ${usd(r.output_price_per_1m)} out per 1M`}</dd></div>
             <div><dt className="text-muted-foreground">Payment</dt><dd data-testid="paid-line">{paidLine(r)}</dd></div>
+            {r.model_id && <div><dt className="text-muted-foreground">Model</dt><dd data-testid="model-line">{r.name}-v1 on the server as <code>{r.adapter_name}</code></dd></div>}
             {r.note && <div className="sm:col-span-2"><dt className="text-muted-foreground">Customer's note</dt><dd>{r.note}</dd></div>}
           </dl>
         </CardContent>
       </Card>
 
-      <OwnModelActions id={r.id} name={r.name} status={r.status} hasQuote={r.train_price_usd !== null}
+      <OwnModelActions id={r.id} name={r.name} status={r.status} hasQuote={r.train_price_usd !== null} servers={d.selfhost_providers}
         prefill={r.train_price_usd !== null ? { train: String(Number(r.train_price_usd)), input: String(Number(r.input_price_per_1m)), output: String(Number(r.output_price_per_1m)), note: r.quote_note ?? "" } : suggestedQuote(d.suggested, r.train_examples)} />
 
       <Card data-testid="health">

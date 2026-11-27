@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { baseModelPatch, validateBaseModelForm, type BaseModelForm } from "@/lib/base-models";
-import { quoteProblem, type MoveTo, type QuoteForm } from "@/lib/own-models";
+import { ADAPTER_NAME, quoteProblem, type MoveTo, type QuoteForm } from "@/lib/own-models";
 import {
   modelPatch, offerPatch, providerPatch, validateAliasForm, validateModelForm, validateOfferForm, validatePricePatch, validateProviderForm,
   type Change, type ModelForm, type OfferForm, type ProviderForm,
@@ -256,11 +256,23 @@ export async function quoteOwnModel(id: string, form: QuoteForm): Promise<Action
 
 /** Decline, start training or mark as failed. A decline or failure after the customer paid refunds the whole price (the database does it). */
 export async function moveOwnModel(id: string, to: MoveTo, note: string): Promise<ActionResult> {
-  if (!UUID.test(id) || !["rejected", "training", "failed"].includes(to) || note.length > 1000) return { ok: false, error: "Invalid request." };
+  if (!UUID.test(id) || !["rejected", "training", "failed", "live", "retired"].includes(to) || note.length > 1000) return { ok: false, error: "Invalid request." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("platform_own_model_move", { p_request: id, p_to: to, p_note: note.trim() || null });
   if (error) return fail(error, "Could not change the request.");
   revalidatePath("/own-models");
   revalidatePath(`/own-models/${id}`);
-  return { ok: true, message: to === "training" ? "Training started." : to === "rejected" ? "Declined. If the customer had paid, the price was refunded." : "Marked as failed. If the customer had paid, the price was refunded." };
+  return { ok: true, message: to === "live" ? "The model is live: the customer can call it now." : to === "retired" ? "Retired: the model is switched off." : to === "training" ? "Training started." : to === "rejected" ? "Declined. If the customer had paid, the price was refunded." : "Marked as failed. If the customer had paid, the price was refunded." };
+}
+
+/** Deliver a trained model: creates the customer's private model and its route on the chosen self-hosted server at the quoted prices. The model stays
+ *  switched off until it goes live. The database checks everything again (operators only, status, server, name). */
+export async function deliverOwnModel(id: string, provider: string, adapter: string, note: string): Promise<ActionResult> {
+  if (!UUID.test(id) || !/^[a-z0-9_-]{1,40}$/.test(provider) || !ADAPTER_NAME.test(adapter.trim()) || note.length > 1000) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_deliver_own_model", { p_request: id, p_provider: provider, p_adapter: adapter.trim(), p_note: note.trim() || null });
+  if (error) return fail(error, "Could not deliver the model.");
+  revalidatePath("/own-models");
+  revalidatePath(`/own-models/${id}`);
+  return { ok: true, message: "Delivered. The model exists but is switched off until you press Go live." };
 }

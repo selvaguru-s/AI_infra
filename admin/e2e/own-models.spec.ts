@@ -29,6 +29,9 @@ async function setBalance(micro: number) {
   if (diff) await svc("POST", "rpc/billing_apply", { p_org: org, p_kind: "adjustment", p_amount: diff, p_idem: `adm-om-${Date.now()}-${Math.random()}`, p_ref: "operator own models e2e", p_meta: {} });
 }
 async function cleanup() {
+  if (org) await svc("DELETE", `models?owner_org_id=eq.${org}&public_name=in.(e2e-om-deliver-v1)`);
+  await svc("DELETE", "providers?id=eq.selfhost-e2e-om");
+  await svc("DELETE", "catalog_changes?label=like.*e2e-om-deliver*");
   if (project) await svc("DELETE", `own_model_requests?project_id=eq.${project}`);
   if (project) await svc("DELETE", `datasets?project_id=eq.${project}`);
   await svc("DELETE", `tunable_base_models?hf_repo=eq.${encodeURIComponent(REPO)}`);
@@ -61,6 +64,7 @@ test.beforeAll(async () => {
   const old = (await rows(`projects?org_id=eq.${org}&name=eq.e2e-own-models-admin&select=id`)) as { id: string }[];
   if (old[0]) { project = old[0].id; await cleanup(); project = ""; }
   await svc("POST", "platform_admins", { user_id: operatorId });
+  await svc("POST", "providers", { id: "selfhost-e2e-om", display_name: "E2E vLLM server", badge: "EV", kind: "built-in", adapter: "selfhost", enabled: true, sort: 97 });
   project = (await svc("POST", "projects", { org_id: org, name: "e2e-own-models-admin" }))[0].id;
   base = (await svc("POST", "tunable_base_models", { hf_repo: REPO, display_name: "E2E Tiny 1B", min_examples: 1, max_examples: 100, license: "MIT", license_url: "https://example.com/l", license_checked_at: "2026-11-27", enabled: true }))[0].id;
   dataset = (await svc("POST", "datasets", { org_id: org, project_id: project, name: "e2e-om-set", purpose: "training",
@@ -232,5 +236,51 @@ test.describe.serial("operator: own models", () => {
     const lines = (await rows(`credit_ledger?org_id=eq.${org}&idem=in.(train:${id},train_refund:${id})&select=kind,amount_micro&order=id`)) as { kind: string; amount_micro: number }[];
     expect(lines.map((l) => [l.kind, Number(l.amount_micro)])).toEqual([["training", -25_000_000], ["training_refund", 25_000_000]]);
     await axeClean(page, "failed request");
+  });
+
+  test("the operator delivers a trained model to a self-hosted server, switches it on with Go live, and retires it", async ({ page }) => {
+    await setBalance(100_000_000);
+    const id = (await svc("POST", "own_model_requests", { org_id: org, project_id: project, name: "e2e-om-deliver", dataset_id: dataset, dataset_name: "e2e-om-set", dataset_version: 1, train_examples: 2, held_out_examples: 1,
+      base_model_id: base, base_model_repo: REPO, base_model_label: "E2E Tiny 1B", source_model: "gpt-5-mini", goal: "cheaper", created_by: customerId, status: "training",
+      train_price_usd: 10, input_price_per_1m: 0.4, output_price_per_1m: 1.2, charged_micro: 0 }))[0].id as string;
+    await svc("POST", "own_model_events", { request_id: id, org_id: org, to_status: "requested", actor_kind: "customer" });
+    const model = async () => (await rows(`models?owner_org_id=eq.${org}&public_name=eq.e2e-om-deliver-v1&select=enabled,fallback_model,family`))[0] as { enabled: boolean; fallback_model: string } | undefined;
+    await signIn(page);
+    await page.goto(`/own-models/${id}`);
+    await expect(page.getByRole("button", { name: "Go live" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Deliver the model" }).click();
+    const dlg = page.getByRole("dialog", { name: "Deliver e2e-om-deliver" });
+    await expect(dlg).toContainText("e2e-om-deliver-v1");
+    await expect(dlg.getByLabel("Name the server uses for this model")).toHaveValue("e2e-om-deliver-v1");
+    // a mistake is explained inside the dialog; nothing is created
+    await dlg.getByLabel("Name the server uses for this model").fill("has space");
+    await dlg.getByRole("button", { name: "Deliver", exact: true }).click();
+    await expect(dlg).toContainText("Enter the name your server uses for this model");
+    expect(await model()).toBeUndefined();
+    await dlg.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    await axeClean(page, "deliver dialog");
+    await dlg.getByLabel("Name the server uses for this model").fill("e2e-om-deliver-v1");
+    await dlg.getByRole("combobox", { name: "Self-hosted server" }).click();
+    await page.getByRole("option", { name: /E2E vLLM server/ }).click();
+    await dlg.getByRole("button", { name: "Deliver", exact: true }).click();
+    await expect(page.getByTestId("request-status")).toHaveText("Delivered");
+    await expect(page.getByTestId("model-line")).toContainText("e2e-om-deliver-v1 on the server as e2e-om-deliver-v1");
+    expect(await model()).toMatchObject({ enabled: false, fallback_model: "gpt-5-mini" });
+    const route = (await rows(`model_routes?provider=eq.selfhost-e2e-om&select=provider_model_id,input_price,output_price,enabled`)) as { provider_model_id: string; input_price: number; output_price: number }[];
+    expect(route.map((r) => [r.provider_model_id, Number(r.input_price), Number(r.output_price)])).toEqual([["e2e-om-deliver-v1", 0.4, 1.2]]);
+    await expect(page.getByRole("button", { name: "Deliver the model" })).toHaveCount(0);
+    // go live switches it on; retire switches it off (with a reason)
+    await page.getByRole("button", { name: "Go live" }).click();
+    await expect(page.getByTestId("request-status")).toHaveText("Live");
+    expect((await model())!.enabled).toBe(true);
+    await page.getByRole("button", { name: "Retire" }).click();
+    const ret = page.getByRole("dialog", { name: "Retire: e2e-om-deliver" });
+    await expect(ret.getByRole("button", { name: "Retire" })).toBeDisabled();
+    await ret.getByLabel("Reason (the customer reads this)").fill("replaced by v2");
+    await ret.getByRole("button", { name: "Retire" }).click();
+    await expect(page.getByTestId("request-status")).toHaveText("Retired");
+    expect((await model())!.enabled).toBe(false);
+    await expect(page.getByTestId("history")).toContainText("replaced by v2");
+    await axeClean(page, "retired request");
   });
 });

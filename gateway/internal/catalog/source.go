@@ -17,7 +17,7 @@ type Source interface {
 	FetchAll(ctx context.Context) ([]Model, error)
 }
 
-const selectCols = "id,public_name,owner_org_id,display_name,family,capabilities,kind,context_length,max_output_tokens,enabled,created_at," +
+const selectCols = "id,public_name,owner_org_id,display_name,family,capabilities,kind,context_length,max_output_tokens,fallback_model,enabled,created_at," +
 	"model_aliases(alias,enabled)," +
 	"model_routes(provider,provider_model_id,priority,input_price,output_price,cached_input_price,region,trains_on_data,enabled,verified_at)"
 

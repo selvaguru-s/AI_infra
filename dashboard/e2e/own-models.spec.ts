@@ -30,6 +30,9 @@ async function operatorRpc(fn: string, body: unknown) {
 async function wipe() {
   await deleteRows(`own_model_requests?project_id=eq.${project}`);
   await deleteRows(`datasets?project_id=eq.${project}`);
+  await deleteRows(`models?owner_org_id=eq.${org}&public_name=eq.pw-live-v1`);
+  await deleteRows("providers?id=eq.selfhost-pw-om");
+  await deleteRows("catalog_changes?label=like.*pw-live-v1*");
   await deleteRows("tunable_base_models?hf_repo=like.pw-om/*");
   if (project && (await chUp())) await chExec(`ALTER TABLE gateway.requests DELETE WHERE project_id = '${project}' SETTINGS mutations_sync = 2`).catch(() => {});
   if (opId) await deleteRows(`platform_admins?user_id=eq.${opId}`);
@@ -44,6 +47,7 @@ test.beforeAll(async () => {
   await wipe();
   startBalance = await balance();
   await setBalance(150_000_000);
+  await insertRows("providers", { id: "selfhost-pw-om", display_name: "PW server", badge: "PW", kind: "built-in", adapter: "selfhost", enabled: true, sort: 96 });
   const lic = { license: "MIT", license_url: "https://example.com/license", license_checked_at: "2026-11-26", enabled: true };
   await insertRows("tunable_base_models", [
     { hf_repo: "pw-om/Tiny-1B", display_name: "PW Tiny 1B", params_b: 1.5, context_length: 8192, good_for: ["support"], min_examples: 3, max_examples: 100, train_price_usd_per_1k: 2, input_price_per_1m: 0.4, output_price_per_1m: 1.2, ...lic },
@@ -221,5 +225,49 @@ test.describe.serial("own models", () => {
     await expect(ledger).toContainText("Own-model training refund");
     await expect(ledger).toContainText("Own-model training");
     expect(await axeSerious(page)).toEqual([]);
+  });
+
+  test("a delivered model stays hidden until it goes live; then the request page, Models page and billing history show it, at the quoted price with nothing added", async ({ page }) => {
+    await open(page, "/own-models/new");
+    await page.getByLabel("Name of your model").fill("pw-live");
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(page.getByTestId("request-status")).toHaveText("Waiting for a price");
+    const id = page.url().split("/").pop()!;
+    await operatorRpc("platform_own_model_quote", { p_request: id, p_train: 20, p_input: 0.4, p_output: 1.2 });
+    await page.reload();
+    await expect(page.getByTestId("prices-final")).toHaveText("These prices are final: nothing is added on top.");
+    await page.getByRole("button", { name: "Accept this price" }).click();
+    await page.getByRole("dialog", { name: "Accept this price?" }).getByRole("button", { name: "Accept price" }).click();
+    await expect(page.getByTestId("request-status")).toHaveText("Accepted");
+    await operatorRpc("platform_own_model_move", { p_request: id, p_to: "training" });
+    await operatorRpc("platform_deliver_own_model", { p_request: id, p_provider: "selfhost-pw-om", p_adapter: "pw-live-v1", p_note: "trained" });
+    await page.reload();
+    await expect(page.getByTestId("request-status")).toHaveText("Ready to check");
+    await expect(page.getByTestId("own-model-live")).toHaveCount(0);
+    await page.goto("/models");
+    await expect(page.getByTestId("your-models")).toHaveCount(0); // delivered, not live: not shown, not callable
+    await operatorRpc("platform_own_model_move", { p_request: id, p_to: "live" });
+    await page.goto(`/own-models/${id}`);
+    await expect(page.getByTestId("request-status")).toHaveText("Live");
+    const live = page.getByTestId("own-model-live");
+    await expect(live).toContainText("pw-live-v1");
+    await expect(live).toContainText("gpt-5-mini");   // the model it falls back to
+    await expect(live).toContainText("normal price");
+    expect(await axeSerious(page)).toEqual([]);
+    await page.goto("/models");
+    const mine = page.getByTestId("your-model").filter({ hasText: "pw-live-v1" });
+    await expect(mine).toBeVisible();
+    await expect(mine).toContainText("$0.40 per 1M input tokens");   // the quoted price, not $0.42 (5% markup)
+    await expect(mine).toContainText("$1.20 per 1M output tokens");
+    await expect(mine).toContainText("Live");
+    expect(await axeSerious(page)).toEqual([]);
+    await page.setViewportSize({ width: 390, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await page.goto(`/models/pw-live-v1`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("pw-live-v1");
+    // retiring switches it off again: it leaves the Models page
+    await operatorRpc("platform_own_model_move", { p_request: id, p_to: "retired" });
+    await page.goto("/models");
+    await expect(page.getByTestId("your-models")).toHaveCount(0);
   });
 });

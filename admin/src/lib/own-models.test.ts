@@ -60,7 +60,7 @@ describe("quote form and moves", () => {
     expect(MOVES.accepted.find((m) => m.to === "rejected")!.refunds).toBe(true);
     expect(MOVES.quoted.find((m) => m.to === "rejected")!.refunds).toBe(false);
     expect(MOVES.training.map((m) => m.to)).toEqual(["failed"]);
-    expect(["live", "retired", "rejected", "failed", "cancelled"].every((s) => MOVES[s as keyof typeof MOVES].length === 0)).toBe(true);
+    expect(["retired", "rejected", "failed", "cancelled"].every((s) => MOVES[s as keyof typeof MOVES].length === 0)).toBe(true);
     expect(canQuote("quoted")).toBe(true); expect(canQuote("accepted")).toBe(false);
   });
   it("says what was charged", () => {
@@ -68,5 +68,27 @@ describe("quote form and moves", () => {
     expect(paidLine({ charged_micro: 0, refunded_micro: null })).toContain("free quote");
     expect(paidLine({ charged_micro: 100_000_000, refunded_micro: null })).toBe("Charged $100.00 (held until the model is live).");
     expect(paidLine({ charged_micro: "100000000", refunded_micro: "100000000" })).toBe("Charged $100.00, refunded $100.00.");
+  });
+});
+
+import { canDeliver, deliverDefaults, deliverProblem } from "./own-models";
+describe("deliver form (F12)", () => {
+  const servers = [{ id: "selfhost-off", enabled: false }, { id: "selfhost-gpu1", enabled: true }];
+  it("starts with the first server that is on and the model's own name", () => {
+    expect(deliverDefaults("support-bot", servers)).toEqual({ provider: "selfhost-gpu1", adapter: "support-bot-v1", note: "" });
+    expect(deliverDefaults("x", []).provider).toBe("");
+  });
+  it("needs a server that is on and a safe name", () => {
+    const ok = { provider: "selfhost-gpu1", adapter: "support-bot-v1", note: "" };
+    expect(deliverProblem(ok, servers)).toBeNull();
+    expect(deliverProblem({ ...ok, provider: "selfhost-off" }, servers)).toMatch(/switched on/);
+    expect(deliverProblem({ ...ok, provider: "" }, [])).toMatch(/Catalog/);
+    for (const adapter of ["", "has space", "-lead", "x".repeat(201)]) expect(deliverProblem({ ...ok, adapter }, servers), adapter).toMatch(/name your server/);
+    expect(deliverProblem({ ...ok, note: "x".repeat(1001) }, servers)).toMatch(/1,000/);
+  });
+  it("only a request in training is delivered; a delivered one can go live or fail; a live one can be retired", () => {
+    expect(canDeliver("training")).toBe(true); expect(canDeliver("accepted")).toBe(false); expect(canDeliver("delivered")).toBe(false);
+    expect(MOVES.delivered.map((m) => m.to)).toEqual(["live", "failed"]);
+    expect(MOVES.live.map((m) => m.to)).toEqual(["retired"]);
   });
 });

@@ -34,6 +34,8 @@ type Adapter struct {
 	urlFor func(base, model, endpoint string) string
 	// noEmbeddings / noResponses: the provider does not offer that API
 	noEmbeddings, noResponses bool
+	// finalPrice: the route's price is what the customer pays (an own model's quoted price), so the platform markup is not added on top
+	finalPrice bool
 }
 
 // NewAzure: Azure OpenAI. Each customer resource has its own endpoint (credential BaseURL, e.g.
@@ -69,8 +71,12 @@ func NewAzureNamed(name, apiVersion string) *Adapter {
 // which is the route's provider_model_id. vLLM takes max_tokens as it is, and its embeddings and Responses APIs are not used (the Responses API
 // is served through chat completions).
 func NewSelfHost(name string) *Adapter {
-	return &Adapter{hc: providers.NewHTTPClient(), name: name, prefix: "/v1", noEmbeddings: true, noResponses: true}
+	return &Adapter{hc: providers.NewHTTPClient(), name: name, prefix: "/v1", noEmbeddings: true, noResponses: true, finalPrice: true}
 }
+
+// FinalPrice reports that this provider's route prices are the customer's final prices (no markup on top): a customer's own model is sold at
+// the price on their accepted quote.
+func (a *Adapter) FinalPrice() bool { return a.finalPrice }
 
 func (a *Adapter) Name() string { return a.name }
 

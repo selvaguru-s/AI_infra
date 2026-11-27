@@ -27,9 +27,11 @@ export type ExportRow = { id: number; at: string; actor_email: string | null; pa
 export type EventRow = { id: number; from_status: RequestStatus | null; to_status: RequestStatus; actor_kind: "customer" | "operator" | "system"; note: string | null; created_at: string };
 export type Detail = {
   request: Omit<QueueRow, "train_price_usd"> & {
+    model_id: string | null; adapter_name: string | null;
     train_price_usd: number | string | null; input_price_per_1m: number | string | null; output_price_per_1m: number | string | null; quote_note: string | null; note: string | null; base_model_repo: string; dataset_id: string | null;
     charged_micro: number | string | null; refunded_micro: number | string | null;
   };
+  selfhost_providers: { id: string; display_name: string; enabled: boolean }[];
   suggested: { train_price_usd_per_1k: number | string; input_price_per_1m: number | string; output_price_per_1m: number | string } | null;
   events: EventRow[]; dataset_available: boolean; report: Record<string, unknown> | null; preview: { train: ExportExample[]; held_out: ExportExample[] }; can_export: boolean; exports: ExportRow[];
 };
@@ -80,16 +82,29 @@ export function quoteProblem(f: QuoteForm): { ok: true; train: number; input: nu
   return { ok: true, train, input, output, note: f.note.trim() || null };
 }
 
-export type MoveTo = "rejected" | "training" | "failed";
+export type MoveTo = "rejected" | "training" | "failed" | "live" | "retired";
 /** The moves the operator can make on this page, by status (the database allows only legal moves; this only decides which buttons to show). */
 export const MOVES: Record<RequestStatus, readonly { to: MoveTo; label: string; refunds: boolean; needsNote: boolean }[]> = {
   requested: [{ to: "rejected", label: "Decline", refunds: false, needsNote: true }],
   quoted: [{ to: "rejected", label: "Decline", refunds: false, needsNote: true }],
   accepted: [{ to: "training", label: "Start training", refunds: false, needsNote: false }, { to: "rejected", label: "Decline", refunds: true, needsNote: true }],
   training: [{ to: "failed", label: "Mark as failed", refunds: true, needsNote: true }],
-  delivered: [{ to: "failed", label: "Mark as failed", refunds: true, needsNote: true }],
-  live: [], retired: [], rejected: [], failed: [], cancelled: [],
+  delivered: [{ to: "live", label: "Go live", refunds: false, needsNote: false }, { to: "failed", label: "Mark as failed", refunds: true, needsNote: true }],
+  live: [{ to: "retired", label: "Retire", refunds: false, needsNote: true }],
+  retired: [], rejected: [], failed: [], cancelled: [],
 };
+/** Delivering (making the model and its route) is its own dialog: only a request in training can be delivered. */
+export const canDeliver = (s: RequestStatus) => s === "training";
+export type DeliverForm = { provider: string; adapter: string; note: string };
+export const ADAPTER_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/;
+/** The name vLLM serves the model under (the --lora-modules name): by default the model's own name, so a response names the model the customer called. */
+export const deliverDefaults = (name: string, servers: { id: string; enabled: boolean }[]): DeliverForm => ({ provider: servers.find((p) => p.enabled)?.id ?? "", adapter: `${name}-v1`, note: "" });
+export function deliverProblem(f: DeliverForm, servers: { id: string; enabled: boolean }[]): string | null {
+  if (!servers.some((p) => p.id === f.provider && p.enabled)) return "Choose a self-hosted server that is switched on. Add one on the Catalog page if there is none.";
+  if (!ADAPTER_NAME.test(f.adapter.trim())) return "Enter the name your server uses for this model (letters, digits and . _ : / @ + -, no spaces).";
+  if (f.note.length > 1000) return "The note can be up to 1,000 characters.";
+  return null;
+}
 export const canQuote = (s: RequestStatus) => s === "requested" || s === "quoted";
 
 /** What the customer paid and got back, for the operator. */

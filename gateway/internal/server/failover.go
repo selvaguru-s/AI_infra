@@ -73,6 +73,11 @@ func (d Deps) candidates(ctx context.Context, key *keystore.KeyInfo, m *catalog.
 			}
 		}
 	}
+	if m.FallbackModel != "" { // an own model: when its routes fail, the public model it replaces answers (billed at that model's price)
+		if fm, found := d.Models.Resolve(key.OrgID, m.FallbackModel); found && fm != m && sameKind(m, fm) {
+			models = append(models, fm)
+		}
+	}
 	for _, mm := range models {
 		out = append(out, d.attemptsOf(ctx, key, mm, ok)...)
 	}

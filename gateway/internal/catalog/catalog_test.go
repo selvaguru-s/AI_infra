@@ -425,3 +425,15 @@ func TestEffectiveKind(t *testing.T) {
 		}
 	}
 }
+
+func TestModelReadsItsFallbackModel(t *testing.T) {
+	var m Model
+	if err := json.Unmarshal([]byte(`{"id":"1","public_name":"my-bot-v1","fallback_model":"gpt-5-mini","context_length":8192}`), &m); err != nil || m.FallbackModel != "gpt-5-mini" {
+		t.Fatalf("%v %+v", err, m)
+	}
+	var plain Model
+	json.Unmarshal([]byte(`{"id":"2","public_name":"gpt-5-mini","fallback_model":null}`), &plain)
+	if plain.FallbackModel != "" {
+		t.Errorf("a public model has no fallback: %q", plain.FallbackModel)
+	}
+}

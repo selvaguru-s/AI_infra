@@ -32,6 +32,21 @@ func (d Deps) pricing(ctx context.Context, key *keystore.KeyInfo) billing.Pricin
 	return s.Effective(key.Billing.MarkupPct, key.Billing.ByokFeePct)
 }
 
+// finalPriced says the attempt's route price is the customer's final price: an own model on a self-hosted server is sold at the price on the customer's
+// accepted quote, with no markup on top (decision 2026-11-27, F12). The fallback model's routes are normal public routes and keep the markup.
+func finalPriced(a routeAttempt) bool {
+	f, ok := a.prov.(interface{ FinalPrice() bool })
+	return ok && f.FinalPrice()
+}
+
+// billedFor is what this attempt costs the customer given the provider cost: the price as it is for a final-priced route, else markup or platform fee.
+func billedFor(pr billing.Pricing, a routeAttempt, cost int64) int64 {
+	if finalPriced(a) {
+		return max(cost, 0)
+	}
+	return pr.Billed(cost, a.source == providers.SourceBYOK)
+}
+
 // reserveCredits holds the worst-case CHARGE of this request (provider cost x markup on our keys, the platform fee on the
 // customer's own key, whichever candidate route costs most) against the org's balance. false = it already wrote the 402.
 func (d Deps) reserveCredits(w http.ResponseWriter, r *http.Request, cands []routeAttempt, inTok, outTok int64) bool {
@@ -44,7 +59,7 @@ func (d Deps) reserveCredits(w http.ResponseWriter, r *http.Request, cands []rou
 	var est int64
 	for _, a := range cands {
 		cost := microsOf((float64(inTok)*a.route.InputPrice + float64(outTok)*a.route.OutputPrice) / 1e6)
-		est = max(est, pr.Billed(cost, a.source == providers.SourceBYOK))
+		est = max(est, billedFor(pr, a, cost))
 	}
 	if est == 0 { // nothing billable (e.g. only BYOK keys with a 0% platform fee)
 		return true
@@ -80,7 +95,7 @@ func (d Deps) reserveCredits(w http.ResponseWriter, r *http.Request, cands []rou
 // settleCredits replaces the reservation with the real charge.
 func (d Deps) settleCredits(r *http.Request, won routeAttempt, u chat.Usage) {
 	if st := limitsOf(r); st != nil && st.credit != nil {
-		d.finishCredit(r, st.credit.pricing.Billed(microsOf(providers.Cost(won.route, u)), won.source == providers.SourceBYOK)+st.carry.billed)
+		d.finishCredit(r, billedFor(st.credit.pricing, won, microsOf(providers.Cost(won.route, u)))+st.carry.billed)
 	}
 }
 
@@ -88,7 +103,7 @@ func (d Deps) settleCredits(r *http.Request, won routeAttempt, u chat.Usage) {
 func (d Deps) settleCreditsApprox(r *http.Request, won routeAttempt, chunks int) {
 	if st := limitsOf(r); st != nil && st.credit != nil {
 		cost := microsOf((float64(st.credit.inputTokens)*won.route.InputPrice + float64(chunks)*won.route.OutputPrice) / 1e6)
-		d.finishCredit(r, min(st.credit.pricing.Billed(cost, won.source == providers.SourceBYOK), st.credit.est))
+		d.finishCredit(r, min(billedFor(st.credit.pricing, won, cost), st.credit.est))
 	}
 }
 
