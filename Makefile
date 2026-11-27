@@ -1,7 +1,7 @@
 # Where things live comes from scripts/paths.sh (one place, overridable: REPOS_DIR or single *_DIR variables, see that file).
 $(foreach v,ROOT SCRIPTS_DIR DASHBOARD_DIR ADMIN_DIR GATEWAY_DIR SUPABASE_DIR INFRA_DIR E2E_DIR ENV_FILE,$(eval $(v) := $(shell ./scripts/paths.sh --get $(v))))
 LOAD_ENV = set -a; [ -f "$(ENV_FILE)" ] && . "$(ENV_FILE)"; set +a
-.PHONY: up down test test-go db-migrate test-rls test-rls-selftest db-seed e2e
+.PHONY: up down test test-go db-migrate test-rls test-rls-selftest db-seed e2e training-test
 up:            ## local Redis + gateway (Supabase is hosted; reads .env)
 	@redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
 	@($(LOAD_ENV); cd $(GATEWAY_DIR) && go build -o /tmp/gateway-bin . && /tmp/gateway-bin >/tmp/gateway.log 2>&1 &) ; sleep 2
@@ -17,6 +17,10 @@ test-rls:
 	$(SCRIPTS_DIR)/test-rls.sh
 test-rls-selftest:
 	$(SCRIPTS_DIR)/test-rls.sh --selftest
+
+# Training kit (Phase 5, F17): the data, settings and plan checks. Python standard library only, no GPU.
+training-test:
+	cd training && python3 -m unittest discover -s tests -t . -v
 
 db-seed:
 	$(SCRIPTS_DIR)/seed-catalog.sh

@@ -1,0 +1,10 @@
+# For the GPU machine that TRAINS (not for this repo's tests, which need nothing). Versions are minimums that the kit's options were written against;
+# if a newer release changes an option name, the error message names it: see README "If a library complains".
+torch>=2.3
+transformers>=4.46
+datasets>=2.20
+peft>=0.13
+trl>=0.19
+accelerate>=0.34
+# only for --load-in-4bit
+bitsandbytes>=0.44

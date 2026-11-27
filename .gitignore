@@ -11,3 +11,7 @@ infra/clickhouse/*.log
 infra/jaeger/bin/
 infra/jaeger/sums.txt
 infra/jaeger/*.log
+__pycache__/
+# training kit output (adapters, reports) and the customers' files are never committed
+training/out/
+training/*.jsonl

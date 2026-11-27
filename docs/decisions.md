@@ -830,3 +830,11 @@
 - The gate is computed from the run's results when read (nothing is stored), so it always matches the results. Pass means own average minus the replaced model's average is at least the tolerance (default -0.05, per request, the operator can change it until live; the edge passes). The gate never passes on little evidence: it is an error when the reference model was scored on under half of the examples, and a fail when the own model was scored on under 90%.
 - Override: a reason of at least 10 characters, only while delivered, kept in the audit log with the gate as it was. The customer sees only that it was released after a review, not the reason. Running the check again replaces the old run and clears an override.
 - The judge is chosen at delivery (default the replaced model); it must be a public chat model that is on.
+
+## 2026-11-27: F17 training kit (design choices)
+- TRL + PEFT, not Unsloth: the standard Hugging Face stack runs on any CUDA GPU the operator rents and has no custom kernels tying it to a GPU or library version. Unsloth is faster and lighter and can be added later as an option. 4-bit (QLoRA) is a flag for bigger models on small GPUs.
+- Everything that does not need a GPU uses only the Python standard library, so the checks, the dry run and the tests need no installs and no downloads; the heavy libraries load only in kit/trainer.py, and a test proves a dry run imports none of them. Nothing was downloaded or installed to build this module.
+- The model learns only the last assistant answer: each example becomes a prompt (everything before) and a completion (the last answer) and TRL puts the loss on the completion.
+- The adapter name is narrower than the gateway's provider-model-id rule (letters, digits, . _ -): vLLM splits --lora-modules on '=' and the name becomes a folder. The Deliver dialog's default (<request name>-v1) already fits it.
+- The numbers in the dry run (tokens, steps, GPU memory) are estimates and are labelled so: about 4 characters per token, memory from the size in the model name; the real tokenizer is used only while training.
+- UNVERIFIED on purpose and said so in the code header and the README: the training run and the vLLM flags could not be exercised here (no GPU). They are checked in F19, the first real GPU run, which the owner must approve first.
