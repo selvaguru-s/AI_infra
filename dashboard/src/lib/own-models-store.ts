@@ -6,13 +6,13 @@ import type { BuildReport } from "@/lib/training-build";
 type Supa = Awaited<ReturnType<typeof createClient>>;
 
 export type RequestRow = Quote & Paid & {
-  id: string; name: string; status: RequestStatus; dataset_id: string | null; dataset_name: string; dataset_version: number; train_examples: number; held_out_examples: number;
+  id: string; name: string; version: number; parent_id: string | null; status: RequestStatus; dataset_id: string | null; dataset_name: string; dataset_version: number; train_examples: number; held_out_examples: number;
   base_model_label: string; base_model_repo: string; source_model: string; goal: "cheaper" | "faster" | "better"; note: string | null; quote_note: string | null;
   quoted_at: string | null; accepted_at: string | null; model_id: string | null; created_at: string; updated_at: string;
 };
 export type EventRow = { id: number; from_status: RequestStatus | null; to_status: RequestStatus; actor_kind: "customer" | "operator" | "system"; note: string | null; created_at: string };
 
-export const REQUEST_COLS = "id, name, status, dataset_id, dataset_name, dataset_version, train_examples, held_out_examples, base_model_label, base_model_repo, source_model, goal, note, train_price_usd, input_price_per_1m, output_price_per_1m, quote_note, quoted_at, accepted_at, model_id, charged_micro, refunded_micro, created_at, updated_at";
+export const REQUEST_COLS = "id, name, version, parent_id, status, dataset_id, dataset_name, dataset_version, train_examples, held_out_examples, base_model_label, base_model_repo, source_model, goal, note, train_price_usd, input_price_per_1m, output_price_per_1m, quote_note, quoted_at, accepted_at, model_id, charged_micro, refunded_micro, created_at, updated_at";
 
 export async function listRequests(supabase: Supa, projectId: string): Promise<RequestRow[]> {
   const { data } = await supabase.from("own_model_requests").select(REQUEST_COLS).eq("project_id", projectId).order("created_at", { ascending: false }).limit(100);

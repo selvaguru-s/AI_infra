@@ -16,7 +16,7 @@ export const canExport = (s: RequestStatus) => s === "quoted" || s === "accepted
 export const isStatus = (v: string | undefined): v is RequestStatus => !!v && (STATUSES as readonly string[]).includes(v);
 
 export type QueueRow = {
-  id: string; name: string; status: RequestStatus; org_id: string; org_name: string; project_name: string; customer_email: string | null; base_model_label: string; source_model: string;
+  id: string; name: string; version: number; status: RequestStatus; org_id: string; org_name: string; project_name: string; customer_email: string | null; base_model_label: string; source_model: string;
   goal: "cheaper" | "faster" | "better"; dataset_name: string; dataset_version: number; train_examples: number; held_out_examples: number; train_price_usd: number | string | null;
   created_at: string; updated_at: string;
 };
@@ -98,7 +98,7 @@ export const canDeliver = (s: RequestStatus) => s === "training";
 export type DeliverForm = { provider: string; adapter: string; note: string; judge: string };
 export const ADAPTER_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/;
 /** The name vLLM serves the model under (the --lora-modules name): by default the model's own name, so a response names the model the customer called. */
-export const deliverDefaults = (name: string, servers: { id: string; enabled: boolean }[]): DeliverForm => ({ provider: servers.find((p) => p.enabled)?.id ?? "", adapter: `${name}-v1`, note: "", judge: "" });
+export const deliverDefaults = (name: string, servers: { id: string; enabled: boolean }[], version = 1): DeliverForm => ({ provider: servers.find((p) => p.enabled)?.id ?? "", adapter: `${name}-v${version}`, note: "", judge: "" });
 export function deliverProblem(f: DeliverForm, servers: { id: string; enabled: boolean }[]): string | null {
   if (!servers.some((p) => p.id === f.provider && p.enabled)) return "Choose a self-hosted server that is switched on. Add one on the Catalog page if there is none.";
   if (!ADAPTER_NAME.test(f.adapter.trim())) return "Enter the name your server uses for this model (letters, digits and . _ : / @ + -, no spaces).";
@@ -177,3 +177,20 @@ export function rolloutLine(r: Rollout): string {
   }
 }
 export const canStopRollout = (r: Rollout | null) => r !== null && r.state !== "none";
+
+// ---- Versions of an own model (F16)
+export const modelNameOf = (r: { name: string; version: number }) => `${r.name}-v${r.version}`;
+export const titleOf = (r: { name: string; version: number }) => (r.version > 1 ? `${r.name} (version ${r.version})` : r.name);
+export type VersionRow = {
+  id: string; version: number; status: RequestStatus; parent_id: string | null; model: string | null; parent_model: string | null; dataset_name: string; dataset_version: number; train_examples: number;
+  created_at: string; live_since: string | null; gate_status: GateStatus | null; own_avg: number | string | null; source_avg: number | string | null; source_model: string;
+  parent_avg: number | string | null; parent_scored: number; shadow_judged: number; shadow_wins: number; shadow_ties: number; rollout_state: Rollout["state"] | null; rollout_pct: number;
+};
+const two = (v: number | string | null) => (v === null || v === undefined ? "no score" : Number(v).toFixed(2));
+/** One line per version for the operator's table. */
+export function versionLine(v: VersionRow): string {
+  const check = v.own_avg === null ? "no check" : `check ${two(v.own_avg)} vs ${v.source_model} ${two(v.source_avg)}${v.parent_scored > 0 && v.parent_model ? `, ${v.parent_model} ${two(v.parent_avg)}` : ""}`;
+  const shadow = v.shadow_judged > 0 ? `shadow ${Math.round(((v.shadow_wins + v.shadow_ties) / v.shadow_judged) * 100)}% as good or better (${v.shadow_judged})` : "shadow: none yet";
+  const serving = v.rollout_state === "running" ? `${v.rollout_pct}% of requests` : v.rollout_state === "full" ? "all requests" : v.rollout_state === "rules" ? "by the customer's rule" : v.rollout_state === "paused" ? "rule switched off" : "no rule";
+  return `${check} · ${shadow} · serving: ${serving}`;
+}

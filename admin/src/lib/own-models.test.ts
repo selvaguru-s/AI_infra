@@ -158,3 +158,23 @@ describe("rollout, operator view (F15)", () => {
     for (const state of ["running", "full", "paused", "rules"] as const) expect(canStopRollout(ro({ state }))).toBe(true);
   });
 });
+
+import { modelNameOf, titleOf, versionLine, type VersionRow } from "./own-models";
+describe("versions, operator view (F16)", () => {
+  const vr = (o: Partial<VersionRow> = {}): VersionRow => ({ id: "x", version: 2, status: "live", parent_id: "p", model: "bot-v2", parent_model: "bot-v1", dataset_name: "set", dataset_version: 3, train_examples: 10, created_at: "2026-11-27T10:00:00Z",
+    live_since: null, gate_status: "passed", own_avg: 0.95, source_avg: 0.9, source_model: "gpt-5-mini", parent_avg: 0.85, parent_scored: 6, shadow_judged: 40, shadow_wins: 10, shadow_ties: 22, rollout_state: "running", rollout_pct: 25, ...o });
+  it("names the model by its version", () => {
+    expect(modelNameOf({ name: "bot", version: 2 })).toBe("bot-v2");
+    expect(titleOf({ name: "bot", version: 1 })).toBe("bot");
+    expect(titleOf({ name: "bot", version: 3 })).toBe("bot (version 3)");
+  });
+  it("the server name proposed at delivery follows the version", () => {
+    expect(deliverDefaults("bot", [{ id: "s", enabled: true }]).adapter).toBe("bot-v1");
+    expect(deliverDefaults("bot", [{ id: "s", enabled: true }], 2).adapter).toBe("bot-v2");
+  });
+  it("one line per version", () => {
+    expect(versionLine(vr())).toBe("check 0.95 vs gpt-5-mini 0.90, bot-v1 0.85 · shadow 80% as good or better (40) · serving: 25% of requests");
+    expect(versionLine(vr({ own_avg: null, shadow_judged: 0, rollout_state: null, parent_scored: 0 }))).toBe("no check · shadow: none yet · serving: no rule");
+    expect(versionLine(vr({ rollout_state: "full" }))).toContain("serving: all requests");
+  });
+});

@@ -387,7 +387,7 @@ func TestPostgRESTStoreAsksForDeliveredAndLiveOnlyAndWritesIdempotently(t *testi
 		case http.MethodGet:
 			gets = append(gets, r.URL.Path+"?"+r.URL.RawQuery)
 			if strings.Contains(r.URL.Path, "own_model_requests") {
-				w.Write([]byte(`[{"id":"r1","org_id":"o","project_id":"p","name":"bot","source_model":"gpt-5-mini","judge_model":"gpt-5-mini","status":"live","shadow_rate":0.02,"shadow_daily_cap":100,"shadow_cursor":null}]`))
+				w.Write([]byte(`[{"id":"r1","org_id":"o","project_id":"p","name":"bot","version":3,"source_model":"gpt-5-mini","judge_model":"gpt-5-mini","status":"live","shadow_rate":0.02,"shadow_daily_cap":100,"shadow_cursor":null}]`))
 			} else {
 				w.Write([]byte(`[{},{},{}]`))
 			}
@@ -401,7 +401,7 @@ func TestPostgRESTStoreAsksForDeliveredAndLiveOnlyAndWritesIdempotently(t *testi
 	defer srv.Close()
 	p := &PostgREST{URL: srv.URL, ServiceKey: "svc"}
 	reqs, err := p.Eligible(context.Background())
-	if err != nil || len(reqs) != 1 || reqs[0].Name != "bot" || reqs[0].DailyCap != 100 || reqs[0].Cursor != nil || reqs[0].ModelName() != "bot-v1" {
+	if err != nil || len(reqs) != 1 || reqs[0].Name != "bot" || reqs[0].Version != 3 || reqs[0].DailyCap != 100 || reqs[0].Cursor != nil || reqs[0].ModelName() != "bot-v3" {
 		t.Fatalf("%+v %v", reqs, err)
 	}
 	if !strings.Contains(gets[0], "status=in.(delivered,live)") || !strings.Contains(gets[0], "shadow_enabled=eq.true") {
@@ -419,5 +419,17 @@ func TestPostgRESTStoreAsksForDeliveredAndLiveOnlyAndWritesIdempotently(t *testi
 	}
 	if err := p.SetCursor(context.Background(), "r1", t0); err != nil || !strings.Contains(patches[0], "id=eq.r1") || !strings.Contains(patches[0], "shadow_cursor") {
 		t.Fatalf("%v %v", err, patches)
+	}
+}
+
+// A new version of an own model (F16) is a model of its own: the shadow test calls <name>-v<version>, and a row without a version is version 1.
+func TestModelNameFollowsTheVersion(t *testing.T) {
+	for _, c := range []struct {
+		version int
+		want    string
+	}{{0, "bot-v1"}, {1, "bot-v1"}, {2, "bot-v2"}, {12, "bot-v12"}} {
+		if got := (Request{Name: "bot", Version: c.version}).ModelName(); got != c.want {
+			t.Errorf("version %d: got %s want %s", c.version, got, c.want)
+		}
 	}
 }

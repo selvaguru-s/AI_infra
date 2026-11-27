@@ -11,7 +11,8 @@ import { Switch } from "@gateway/ui/components/ui/switch";
 import { canDeliver, canQuote, canRerun, deliverDefaults, deliverProblem, gateOpen, MOVES, overrideProblem, quoteProblem, shadowProblem, toleranceProblem, type DeliverForm, type Gate, type MoveTo, type QuoteForm, type RequestStatus } from "@/lib/own-models";
 
 /** The operator's buttons on a request: price it, decline it, start training, mark it failed. Errors show inside the open dialog. */
-export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, judges, sourceModel, gate, tolerance, shadow, rolloutOn }: { id: string; name: string; status: RequestStatus; prefill: QuoteForm; hasQuote: boolean; servers: { id: string; display_name: string; enabled: boolean }[]; judges: string[]; sourceModel: string; gate: Gate | null; tolerance: number; shadow: { enabled: boolean; rate: number | string; daily_cap: number } | null; rolloutOn: boolean }) {
+export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, judges, sourceModel, gate, tolerance, shadow, rolloutOn, version }: { id: string; name: string; status: RequestStatus; prefill: QuoteForm; hasQuote: boolean; servers: { id: string; display_name: string; enabled: boolean }[]; judges: string[]; sourceModel: string; gate: Gate | null; tolerance: number; shadow: { enabled: boolean; rate: number | string; daily_cap: number } | null; rolloutOn: boolean; version: number }) {
+  const modelName = `${name}-v${version}`;
   const router = useRouter();
   const [pending, start] = useTransition();
   const [flash, setFlash] = useState<Flash>(null);
@@ -87,7 +88,7 @@ export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, 
         {showShadow && <Button variant="outline" onClick={() => { setErr(null); setSh({ enabled: shadow!.enabled, rate: String(Number((Number(shadow!.rate) * 100).toFixed(2))), cap: String(shadow!.daily_cap) }); }}>Shadow test settings</Button>}
         {rolloutOn && <Button variant="outline" onClick={() => { setErr(null); setStopNote(""); }}>Stop the rollout</Button>}
         {(showGate || status === "training") && <Button variant="outline" onClick={() => { setErr(null); setTol(String(Math.abs(tolerance))); }}>Change the allowed difference</Button>}
-        {canDeliver(status) && <Button onClick={() => { setErr(null); setDeliver(deliverDefaults(name, servers)); }}>Deliver the model</Button>}
+        {canDeliver(status) && <Button onClick={() => { setErr(null); setDeliver(deliverDefaults(name, servers, version)); }}>Deliver the model</Button>}
         {moves.map((m) => !m.needsNote
           ? <Button key={m.to} variant="outline" disabled={pending} onClick={() => start(async () => { const r = await moveOwnModel(id, m.to, ""); setFlash(r.ok ? { kind: "success", text: r.message ?? "Done." } : { kind: "danger", text: r.error }); router.refresh(); })}>{m.label}</Button>
           : <Button key={m.to} variant="outline" onClick={() => { setErr(null); setMove({ to: m.to, label: m.label, refunds: m.refunds, note: "" }); }}>{m.label}</Button>)}
@@ -114,7 +115,7 @@ export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, 
         {deliver && (
           <div className="flex flex-col gap-4 text-sm">
             {err && <FlashAlert flash={{ kind: "danger", text: err }} />}
-            <p>This creates the customer&apos;s model <strong>{name}-v1</strong> with one route on your server, at the prices of the accepted quote. The model stays switched off until you press Go live.</p>
+            <p>This creates the customer&apos;s model <strong>{modelName}</strong> with one route on your server, at the prices of the accepted quote. The model stays switched off until you press Go live.</p>
             <SimpleSelect label="Self-hosted server" showLabel value={deliver.provider} onChange={(v) => setDeliver({ ...deliver, provider: v })}
               items={[["", "Choose a server"], ...servers.filter((p) => p.enabled).map((p) => [p.id, `${p.display_name} (${p.id})`] as const)]} />
             <TextInput label="Name the server uses for this model" value={deliver.adapter} onChange={(v) => setDeliver({ ...deliver, adapter: v })} autoComplete="off" spellCheck={false}
@@ -159,7 +160,7 @@ export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, 
         {stopNote !== null && (
           <div className="flex flex-col gap-3 text-sm">
             {err && <FlashAlert flash={{ kind: "danger", text: err }} />}
-            <p>Every rule that sends requests to {name}-v1 is deleted, including any the customer made by hand, and their trial is closed. Requests go back to {sourceModel} within about a minute. The model itself stays live.</p>
+            <p>Every rule that sends requests to {modelName} is deleted, including any the customer made by hand, and their trial is closed. Requests go back to {sourceModel} within about a minute. The model itself stays live.</p>
             <TextAreaInput label="Note for the customer's records (optional, at most 300 characters)" value={stopNote} onChange={setStopNote} />
           </div>
         )}

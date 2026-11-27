@@ -7,6 +7,7 @@ package shadow
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"hash/fnv"
 	"log/slog"
 	"strings"
@@ -20,7 +21,8 @@ type Request struct {
 	ID          string     `json:"id"`
 	OrgID       string     `json:"org_id"`
 	ProjectID   string     `json:"project_id"`
-	Name        string     `json:"name"` // the model is <name>-v1
+	Name        string     `json:"name"`    // the model is <name>-v<version>
+	Version     int        `json:"version"` // 1 for a first request, 2 for a new version of it, ...
 	SourceModel string     `json:"source_model"`
 	JudgeModel  string     `json:"judge_model"`
 	Status      string     `json:"status"`
@@ -30,7 +32,13 @@ type Request struct {
 }
 
 // ModelName is the model the shadow test calls.
-func (r Request) ModelName() string { return r.Name + "-v1" }
+func (r Request) ModelName() string {
+	v := r.Version
+	if v < 1 {
+		v = 1 // a row read before versions existed
+	}
+	return fmt.Sprintf("%s-v%d", r.Name, v)
+}
 
 // Sample is one collected request of the replaced model: the conversation (masked) and the answer it gave.
 type Sample struct {

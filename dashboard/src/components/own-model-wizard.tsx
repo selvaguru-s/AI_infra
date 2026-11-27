@@ -129,7 +129,7 @@ export function OwnModelWizard({ projectName, datasets, baseModels, sourceModels
         <CardHeader><CardTitle>4. Details</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-4">
           <SimpleSelect label="The model it will replace (it also answers if the new model is unavailable)" value={f.sourceModel} onChange={(v) => set({ sourceModel: v })} items={sourceModels.map((m) => [m, m] as const)} />
-          <TextInput label="Name of your model" value={f.name} onChange={(v) => { setNameManual(true); set({ name: v.toLowerCase() }); }} hint="Lowercase letters, digits, . _ - (it becomes the model name, with -v1 added)." className="max-w-md" />
+          <TextInput label="Name of your model" value={f.name} onChange={(v) => { setNameManual(true); set({ name: v.toLowerCase() }); }} hint="Lowercase letters, digits, . _ - (it becomes the model name, with -v1 added; a new version later becomes -v2)." className="max-w-md" />
           <TextAreaInput label="Anything we should know? (optional)" value={f.note} onChange={(v) => set({ note: v })} />
         </CardContent>
       </Card>

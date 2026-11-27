@@ -6,7 +6,7 @@ import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { requireOperator } from "@/lib/operator";
 import { OwnModelActions } from "@/components/admin/own-model-actions";
-import { asGoodPercent, canStopRollout, GATE_WORD, rolloutLine, paidLine, shadowLine, scoreLine, STATUS_WORD, suggestedQuote, type Detail, type ExportExample, type Rollout } from "@/lib/own-models";
+import { asGoodPercent, canStopRollout, modelNameOf, titleOf, versionLine, GATE_WORD, rolloutLine, paidLine, shadowLine, scoreLine, STATUS_WORD, suggestedQuote, type Detail, type ExportExample, type Rollout, type VersionRow } from "@/lib/own-models";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const WHO = { customer: "Customer", operator: "Operator", system: "System" } as const;
@@ -33,11 +33,13 @@ export default async function OwnModelDetailPage({ params }: { params: Promise<{
   const d = data as Detail;
   const { data: roData } = (data as Detail).request.status === "live" ? await supabase.rpc("platform_own_model_rollout", { p_request: id }) : { data: null };
   const rollout = (roData ?? null) as Rollout | null;
+  const { data: verData } = await supabase.rpc("platform_own_model_versions", { p_request: id });
+  const versions = (verData ?? []) as VersionRow[];
   const r = d.request;
   const rep = d.report as { read?: number; kept?: number; train?: number; held_out?: number; removed?: Record<string, number>; warnings?: string[]; tokens?: { p50?: number; p95?: number; total?: number }; use_cases?: Record<string, number>; models?: Record<string, number> } | null;
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
-      <PageHeader title={r.name} description={<><Badge variant="outline" data-testid="request-status" data-status={r.status}>{STATUS_WORD[r.status]}</Badge> <span className="ml-1">{r.org_name} · {r.customer_email ?? "unknown customer"} · project {r.project_name}</span> <Link href="/own-models" className="ml-2 underline">All requests</Link></>} />
+      <PageHeader title={titleOf(r)} description={<><Badge variant="outline" data-testid="request-status" data-status={r.status}>{STATUS_WORD[r.status]}</Badge> <span className="ml-1">{r.org_name} · {r.customer_email ?? "unknown customer"} · project {r.project_name}</span> <Link href="/own-models" className="ml-2 underline">All requests</Link></>} />
 
       <Card>
         <CardHeader><CardTitle>The request</CardTitle></CardHeader>
@@ -48,13 +50,13 @@ export default async function OwnModelDetailPage({ params }: { params: Promise<{
             <div><dt className="text-muted-foreground">Dataset</dt><dd>{r.dataset_name} v{r.dataset_version}: {r.train_examples.toLocaleString("en-US")} for training, {r.held_out_examples.toLocaleString("en-US")} held out</dd></div>
             <div><dt className="text-muted-foreground">Quote</dt><dd>{r.train_price_usd === null ? "None yet" : `Training ${usd(r.train_price_usd)} · ${usd(r.input_price_per_1m)} in / ${usd(r.output_price_per_1m)} out per 1M`}</dd></div>
             <div><dt className="text-muted-foreground">Payment</dt><dd data-testid="paid-line">{paidLine(r)}</dd></div>
-            {r.model_id && <div><dt className="text-muted-foreground">Model</dt><dd data-testid="model-line">{r.name}-v1 on the server as <code>{r.adapter_name}</code></dd></div>}
+            {r.model_id && <div><dt className="text-muted-foreground">Model</dt><dd data-testid="model-line">{modelNameOf(r)} on the server as <code>{r.adapter_name}</code></dd></div>}
             {r.note && <div className="sm:col-span-2"><dt className="text-muted-foreground">Customer's note</dt><dd>{r.note}</dd></div>}
           </dl>
         </CardContent>
       </Card>
 
-      <OwnModelActions rolloutOn={canStopRollout(rollout)} id={r.id} name={r.name} status={r.status} hasQuote={r.train_price_usd !== null} servers={d.selfhost_providers} judges={d.judge_models} sourceModel={r.source_model} gate={d.gate} tolerance={Number(r.gate_tolerance)} shadow={d.shadow ?? null}
+      <OwnModelActions version={r.version} rolloutOn={canStopRollout(rollout)} id={r.id} name={r.name} status={r.status} hasQuote={r.train_price_usd !== null} servers={d.selfhost_providers} judges={d.judge_models} sourceModel={r.source_model} gate={d.gate} tolerance={Number(r.gate_tolerance)} shadow={d.shadow ?? null}
         prefill={r.train_price_usd !== null ? { train: String(Number(r.train_price_usd)), input: String(Number(r.input_price_per_1m)), output: String(Number(r.output_price_per_1m)), note: r.quote_note ?? "" } : suggestedQuote(d.suggested, r.train_examples)} />
 
       {(r.model_id || d.gate.status !== "none") && (
@@ -65,6 +67,22 @@ export default async function OwnModelDetailPage({ params }: { params: Promise<{
             {d.gate.own_scored > 0 && <p data-testid="gate-scores">{scoreLine(d.gate)} · scored {d.gate.own_scored} of {d.gate.own_rows} answers</p>}
             {d.gate.status === "pending" && d.gate.run_total ? <p className="text-muted-foreground">{d.gate.run_done ?? 0} of {d.gate.run_total} answers done.</p> : null}
             {d.gate.overridden_at && <p data-testid="gate-override">Released by hand{d.gate.overridden_by_email ? ` by ${d.gate.overridden_by_email}` : ""} on {d.gate.overridden_at.slice(0, 10)}: <em>{d.gate.override_reason}</em></p>}
+          </CardContent>
+        </Card>
+      )}
+
+      {versions.length > 1 && (
+        <Card data-testid="versions">
+          <CardHeader><CardTitle>Versions</CardTitle><CardDescription>Every version of {r.name} that was trained, oldest first. A new version&apos;s check also runs the previous version when it is live.</CardDescription></CardHeader>
+          <CardContent>
+            <ul className="flex flex-col gap-2 text-sm">
+              {versions.map((v) => (
+                <li key={v.id} data-testid="version" data-version={v.version} data-status={v.status}>
+                  {v.id === r.id ? <strong>{v.model ?? `${r.name} version ${v.version}`}</strong> : <Link className="font-medium underline" href={`/own-models/${v.id}`}>{v.model ?? `${r.name} version ${v.version}`}</Link>} <Badge variant="outline">{STATUS_WORD[v.status]}</Badge>
+                  {v.model ? <span className="ml-2 text-muted-foreground">{versionLine(v)}</span> : null}
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       )}

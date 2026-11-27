@@ -26,6 +26,9 @@ def msg(b):
 def delete():
     svc = supa.service
     jwt, org, proj = supa.owner_setup(email=OWNER, project="own-gate-e2e")
+    svc("DELETE", f"/rest/v1/model_rules?org_id=eq.{org}&target=like.gate-%25")   # a rollout (F15, F16) that a crashed run left behind would redirect the next run's requests
+    svc("DELETE", f"/rest/v1/canary_trials?project_id=eq.{proj}")
+    svc("DELETE", f"/rest/v1/quality_monitors?project_id=eq.{proj}")
     svc("DELETE", f"/rest/v1/own_model_requests?project_id=eq.{proj}")
     svc("DELETE", f"/rest/v1/eval_runs?project_id=eq.{proj}")
     svc("DELETE", f"/rest/v1/datasets?project_id=eq.{proj}")
@@ -106,7 +109,7 @@ def run():
         check(rr[0]["status"] == "done" and rr[0]["progress_done"] == 8, f"the {name} check is done: {rr[0]['status']} {rr[0]['progress_done']}/{rr[0]['progress_total']}")
         st, res = supa.service("GET", f"/rest/v1/eval_results?run_id=eq.{rr[0]['id']}&select=item_id,model,score,error")
         st, held = supa.service("GET", f"/rest/v1/dataset_items?dataset_id=eq.{ds[0]['id']}&held_out=eq.true&select=id")
-        check(len(res) == 8 and {x["item_id"] for x in res} == {h["id"] for h in held} and all(x["error"] is None and x["score"] is not None for x in res), f"the {name} check scored only the 4 held-out examples with both models")
+        check(len(res) == 8 and {x["item_id"] for x in res} == {h["id"] for h in held} and all(x["error"] is None and x["score"] is not None for x in res), f"the {name} check scored only the 4 held-out examples with both models ({len(res)} rows, errors: {[x['error'] for x in res if x['error']][:2]})")
 
     st, g = rpc(jwt, "own_model_gate", {"p_request": good})
     check(g["status"] == "passed" and abs(float(g["own_avg"]) - 0.9) < 1e-6 and abs(float(g["source_avg"]) - 0.9) < 1e-6, f"gate-good passed (own {g['own_avg']}, {SRC} {g['source_avg']})")
@@ -141,6 +144,7 @@ def run():
     check(all(float(r["totals"].get("cost_usd", 0)) >= 0 for r in runs) and len(runs) == 2, "each check recorded its cost")
     shadow_section(GW, jwt, op_jwt, org, proj, good, weak, SRC)
     rollout_section(GW, C, jwt, op_jwt, org, proj, good, weak, SRC)
+    versions_section(GW, C, jwt, op_jwt, org, proj, good, SRC, ds[0]["id"], EVALWORKER)
 
 
 # ---- F14: the shadow test. A worker replays collected traffic of the replaced model against each own model after the fact and a judge compares the answers.
@@ -225,16 +229,16 @@ def share_on_own(C, model, name, n):
     return own
 
 
-def start_rollout(jwt, org, proj, src, model, pct):
+def start_rollout(jwt, org, proj, src, model, pct, priority=100, current=None):
     """What the dashboard does when the customer presses 'Send N%': a split rule, two monitors, the trial. Done as the customer, so row-level security applies."""
     rep = {"Prefer": "return=representation"}
-    st, rule = supa.as_user(jwt, "POST", "/rest/v1/model_rules", {"org_id": org, "scope": "project", "scope_id": proj, "pattern": src, "action": "model", "target": model, "priority": 100, "split_pct": pct}, rep)
+    st, rule = supa.as_user(jwt, "POST", "/rest/v1/model_rules", {"org_id": org, "scope": "project", "scope_id": proj, "pattern": src, "action": "model", "target": model, "priority": priority, "split_pct": pct}, rep)
     check(st in (200, 201), f"the customer creates the {pct}% rule for {model} ({st})")
     mons = []
-    for name, kw in ((f"Trial: {model}", {"sample_rate": 0.5, "tag": f"canary_rule={rule[0]['id'][:8]}"}), (f"Trial baseline: {src}", {"sample_rate": 0.05, "model": src})):
+    for name, kw in ((f"Trial: {model}", {"sample_rate": 0.5, "tag": f"canary_rule={rule[0]['id'][:8]}"}), (f"Trial baseline: {current or src}", {"sample_rate": 0.05, "model": current or src})):
         st, m = supa.as_user(jwt, "POST", "/rest/v1/quality_monitors", {"org_id": org, "project_id": proj, "name": name, "rubric_text": "Judge whether the answer is correct.", **kw}, rep)
         mons.append(m[0]["id"])
-    st, t = supa.as_user(jwt, "POST", "/rest/v1/canary_trials", {"org_id": org, "project_id": proj, "rule_id": rule[0]["id"], "requested": src, "current_model": src, "candidate": model, "split_pct": pct,
+    st, t = supa.as_user(jwt, "POST", "/rest/v1/canary_trials", {"org_id": org, "project_id": proj, "rule_id": rule[0]["id"], "requested": src, "current_model": current or src, "candidate": model, "split_pct": pct,
                                                                   "canary_monitor_id": mons[0], "baseline_monitor_id": mons[1]}, rep)
     check(st in (200, 201), f"and the trial ({st})")
     return rule[0]["id"], t[0]["id"], mons
@@ -299,6 +303,97 @@ def rollout_section(GW, C, jwt, op_jwt, org, proj, good, weak, SRC):
         check(False, "a retired model must not answer")
     except openai.NotFoundError:
         check(True, "and the retired model itself is no longer callable")
+    supa.service("DELETE", f"/rest/v1/quality_monitors?project_id=eq.{proj}")
+
+
+
+# ---- F16: a new version (v2) of a live own model. v1 keeps answering; v2 is delivered, checked against the replaced model AND v1, goes live, is rolled out next to v1's rule,
+# rolled back to v1, sent everything, and v1 is retired.
+def share_by_model(C, model, n):
+    """Which model answered each of n requests for `model` (the response header, so a fallback cannot hide as a success)."""
+    out = {}
+    for i in range(n):
+        raw = C.chat.completions.with_raw_response.create(model=model, messages=[{"role": "user", "content": f"version probe {time.time()} {i}"}])
+        m = raw.headers["x-model-used"]
+        out[m] = out.get(m, 0) + 1
+    return out
+
+
+def versions_section(GW, C, jwt, op_jwt, org, proj, good, SRC, dataset, EVALWORKER):
+    rpc = lambda j, fn, body: supa.as_user(j, "POST", f"/rest/v1/rpc/{fn}", body)
+    supa.service("DELETE", f"/rest/v1/quality_monitors?project_id=eq.{proj}")
+    st, v2 = rpc(jwt, "request_own_model_version", {"p_parent": good, "p_dataset": dataset, "p_note": "newer data"})
+    check(st == 200, f"the customer asks for a new version of gate-good ({st} {v2})")
+    st, row = supa.service("GET", f"/rest/v1/own_model_requests?id=eq.{v2}&select=name,version,parent_id,status,source_model,base_model_id,goal")
+    check(row[0]["name"] == "gate-good" and row[0]["version"] == 2 and row[0]["parent_id"] == good and row[0]["status"] == "requested", f"it is version 2 of the same name, parent v1 ({row[0]})")
+    check(rpc(op_jwt, "platform_own_model_quote", {"p_request": v2, "p_train": 5, "p_input": 0.4, "p_output": 1.2})[0] == 200, "the operator prices it")
+    check(rpc(jwt, "own_model_accept_quote", {"p_request": v2})[0] == 200, "the customer accepts it (the credit is charged like for v1)")
+    check(rpc(op_jwt, "platform_own_model_move", {"p_request": v2, "p_to": "training"})[0] == 200, "training")
+    st, d = rpc(op_jwt, "platform_deliver_own_model", {"p_request": v2, "p_provider": GOOD, "p_adapter": "gate-good-v2", "p_judge": SRC})
+    check(st == 200 and d["status"] == "delivered", f"delivered as gate-good-v2 ({st})")
+    st, run = supa.service("GET", f"/rest/v1/eval_runs?id=eq.{d['eval_run_id']}&select=name,candidates,progress_total")
+    check(run[0]["candidates"] == ["gate-good-v2", SRC, "gate-good-v1"] and run[0]["progress_total"] == 12, f"its check runs v2, {SRC} and the live v1 on 4 held-out examples ({run[0]['candidates']}, {run[0]['progress_total']})")
+    st, ver = rpc(jwt, "own_model_versions", {"p_request": v2})
+    check([v["version"] for v in ver] == [1, 2] and ver[0]["status"] == "live" and ver[1]["status"] == "delivered", "the versions list shows v1 live and v2 delivered")
+    # v1 still answers while v2 is checked
+    check(share_by_model(C, "gate-good-v1", 5) == {"gate-good-v1": 5}, "v1 keeps answering while v2 is checked")
+    r = subprocess.run([EVALWORKER, "once"], env={**os.environ, "GATEWAY_URL": GW, "EVAL_POLL_SECONDS": "1"}, capture_output=True, text=True, timeout=240)
+    check(r.returncode == 0, f"the eval worker scored the three models (exit {r.returncode}) {r.stderr[-200:] if r.returncode else ''}")
+    st, g = rpc(jwt, "own_model_gate", {"p_request": v2})
+    check(g["status"] == "passed" and g["own_name"] == "gate-good-v2", f"v2 passed against the replaced model ({g['status']}, own {g['own_avg']}, {SRC} {g['source_avg']})")
+    st, ver = rpc(jwt, "own_model_versions", {"p_request": v2})
+    check(ver[1]["parent_model"] == "gate-good-v1" and ver[1]["parent_scored"] == 4 and abs(float(ver[1]["parent_avg"]) - 0.9) < 1e-6 and abs(float(ver[1]["own_avg"]) - 0.9) < 1e-6, f"and the check also scored v1: v2 {ver[1]['own_avg']} against v1 {ver[1]['parent_avg']}")
+    st, x = rpc(op_jwt, "platform_own_model_move", {"p_request": v2, "p_to": "live"})
+    check(st == 200 and x["status"] == "live", "v2 goes live while v1 is still live")
+    time.sleep(2.5)
+    check(share_by_model(C, "gate-good-v1", 3) == {"gate-good-v1": 3} and share_by_model(C, "gate-good-v2", 3) == {"gate-good-v2": 3}, "both versions answer when called by name")
+
+    # v1 serves all requests for the name through its own rule (what the 100% step of a rollout leaves behind)
+    rule1, trial1, _ = start_rollout(jwt, org, proj, SRC, "gate-good-v1", 25)
+    supa.as_user(jwt, "PATCH", f"/rest/v1/canary_trials?id=eq.{trial1}", {"status": "applied", "ended_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+    supa.as_user(jwt, "PATCH", f"/rest/v1/model_rules?id=eq.{rule1}", {"split_pct": 100})
+    time.sleep(2.5)
+    n = share_by_model(C, SRC, 40)
+    check(n == {"gate-good-v1": 40}, f"v1's rule at 100%: all 40 requests for {SRC} go to v1 ({n})")
+    st, ro = rpc(jwt, "own_model_rollout", {"p_request": good})
+    check(ro["state"] == "full", "v1's state is full")
+
+    # v2's share goes AHEAD of v1's rule (priority 90 against 100); the rest falls through to v1; nothing goes back to the replaced model
+    rule2, trial2, _ = start_rollout(jwt, org, proj, SRC, "gate-good-v2", 25, priority=90, current="gate-good-v1")
+    time.sleep(2.5)
+    n = share_by_model(C, SRC, 100)
+    check(8 <= n.get("gate-good-v2", 0) <= 45 and n.get("gate-good-v2", 0) + n.get("gate-good-v1", 0) == 100, f"v2 at 25% next to v1: about a quarter to v2, the rest to v1, none to {SRC} ({n})")
+    st, ro = rpc(jwt, "own_model_rollout", {"p_request": v2})
+    check(ro["state"] == "running" and ro["pct"] == 25, "v2's state is running at 25%")
+
+    # roll v2 back: v1 serves everything again, and v1's rule was not touched
+    st, r = rpc(jwt, "own_model_rollout_stop", {"p_request": v2})
+    check(st == 200 and r["rules_removed"] == 1, f"v2 is rolled back: only its own rule is removed ({r})")
+    time.sleep(2.5)
+    n = share_by_model(C, SRC, 60)
+    check(n == {"gate-good-v1": 60}, f"after the roll back all 60 requests go to v1 again ({n})")
+    st, rules = supa.service("GET", f"/rest/v1/model_rules?org_id=eq.{org}&select=target,split_pct")
+    check([x["target"] for x in rules] == ["gate-good-v1"], f"v1's rule is still the only rule ({rules})")
+
+    # v2 gets every request (100% ahead of v1's rule), then v1 is retired: its rule goes, v2 keeps answering and v1 is gone
+    supa.service("DELETE", f"/rest/v1/quality_monitors?project_id=eq.{proj}")   # a project holds at most 5 monitors and every rollout makes 2
+    start_rollout(jwt, org, proj, SRC, "gate-good-v2", 25, priority=90, current="gate-good-v1")
+    supa.as_user(jwt, "PATCH", f"/rest/v1/model_rules?target=eq.gate-good-v2", {"split_pct": 100})
+    time.sleep(2.5)
+    n = share_by_model(C, SRC, 40)
+    check(n == {"gate-good-v2": 40}, f"v2 at 100%: all 40 requests go to v2 ({n})")
+    st, x = rpc(op_jwt, "platform_own_model_move", {"p_request": good, "p_to": "retired"})
+    check(st == 200 and x["status"] == "retired", "v1 is retired")
+    st, rules = supa.service("GET", f"/rest/v1/model_rules?org_id=eq.{org}&select=target")
+    check([x["target"] for x in rules] == ["gate-good-v2"], f"v1's rule went with it, v2's stays ({rules})")
+    time.sleep(3)
+    n = share_by_model(C, SRC, 40)
+    check(n == {"gate-good-v2": 40}, f"after v1 is retired all 40 requests still go to v2 ({n})")
+    try:
+        C.chat.completions.create(model="gate-good-v1", messages=[{"role": "user", "content": "hi"}])
+        check(False, "a retired version must not answer")
+    except openai.NotFoundError:
+        check(True, "and the retired v1 is no longer callable")
     supa.service("DELETE", f"/rest/v1/quality_monitors?project_id=eq.{proj}")
 
 

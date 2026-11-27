@@ -58,7 +58,7 @@ func (p *PostgREST) do(ctx context.Context, method, path string, body any, prefe
 // Eligible: own models that are delivered or live, with the shadow test switched on.
 func (p *PostgREST) Eligible(ctx context.Context) ([]Request, error) {
 	var rows []Request
-	q := "own_model_requests?status=in.(delivered,live)&shadow_enabled=eq.true&select=id,org_id,project_id,name,source_model,judge_model,status,shadow_rate,shadow_daily_cap,shadow_cursor&order=created_at&limit=500"
+	q := "own_model_requests?status=in.(delivered,live)&shadow_enabled=eq.true&select=id,org_id,project_id,name,version,source_model,judge_model,status,shadow_rate,shadow_daily_cap,shadow_cursor&order=created_at&limit=500"
 	return rows, p.do(ctx, http.MethodGet, q, nil, "", &rows)
 }
 

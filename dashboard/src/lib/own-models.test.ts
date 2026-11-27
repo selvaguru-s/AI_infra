@@ -181,3 +181,48 @@ describe("rollout words and buttons (F15)", () => {
     expect(rolloutScoreLine("a-v1", "b", { n: 0, avg: null }, { n: 0, avg: null })).toBe("Judged so far: a-v1 no score yet (0 judged) · b no score yet (0 judged)");
   });
 });
+
+import { isSiblingModel, modelNameOf, rolloutPriority, titleOf, versionFacts, versionVerdict, type VersionRow } from "./own-models";
+const vr = (o: Partial<VersionRow> = {}): VersionRow => ({ id: "x", version: 2, status: "live", parent_id: "p", model: "bot-v2", parent_model: "bot-v1", dataset_name: "bot-set", dataset_version: 3, train_examples: 1200, created_at: "2026-11-27T10:00:00Z",
+  live_since: "2026-11-28T10:00:00Z", gate_status: "passed", own_avg: 0.95, source_avg: 0.9, source_model: "gpt-5-mini", parent_avg: 0.85, parent_scored: 6, shadow_judged: 40, shadow_wins: 10, shadow_ties: 22, rollout_state: "running", rollout_pct: 25, ...o });
+describe("versions of an own model (F16)", () => {
+  it("names the model by its version, and the title only from version 2", () => {
+    expect(modelNameOf({ name: "bot", version: 1 })).toBe("bot-v1");
+    expect(modelNameOf({ name: "bot", version: 12 })).toBe("bot-v12");
+    expect(titleOf({ name: "bot", version: 1 })).toBe("bot");
+    expect(titleOf({ name: "bot", version: 2 })).toBe("bot (version 2)");
+  });
+  it("a newer version's rule goes ahead of the older one's (lower number first) and never below 10", () => {
+    expect([1, 2, 3, 9, 10, 20].map(rolloutPriority)).toEqual([100, 90, 80, 20, 10, 10]);
+  });
+  it("only other versions of the same name are siblings (names with dots and other names are not)", () => {
+    expect(isSiblingModel("bot-v1", "bot", "bot-v2")).toBe(true);
+    expect(isSiblingModel("bot-v2", "bot", "bot-v2")).toBe(false);
+    expect(isSiblingModel("bot-v1", "bot.x", "bot.x-v2")).toBe(false);
+    expect(isSiblingModel("bot.x-v1", "bot.x", "bot.x-v2")).toBe(true);
+    expect(isSiblingModel("botx-v1", "bot", "bot-v2")).toBe(false);
+    expect(isSiblingModel("bot-v1-extra", "bot", "bot-v2")).toBe(false);
+    expect(isSiblingModel("gpt-5-mini", "bot", "bot-v2")).toBe(false);
+  });
+  it("one line per version for the table", () => {
+    const f = versionFacts(vr());
+    expect(f).toEqual({ name: "bot-v2", status: "Live", dataset: "bot-set v3, 1,200 examples", check: "0.95 against gpt-5-mini 0.90, bot-v1 0.85", shadow: "80% as good or better (40 replays)", rollout: "25% of requests" });
+    expect(versionFacts(vr({ own_avg: null, shadow_judged: 0, rollout_state: null, status: "retired", parent_scored: 0 }))).toMatchObject({ check: "no check", shadow: "not tested yet", rollout: "-" });
+    expect(versionFacts(vr({ rollout_state: "full" })).rollout).toBe("all requests");
+    expect(versionFacts(vr({ rollout_state: "none" })).rollout).toBe("none");
+  });
+  it("says how the newest version did against the one before it", () => {
+    expect(versionVerdict(vr())).toBe("bot-v2 scored 0.95 and bot-v1 scored 0.85 on the same held-back examples: better by 0.10.");
+    expect(versionVerdict(vr({ own_avg: 0.8 }))).toContain("worse by 0.05");
+    expect(versionVerdict(vr({ own_avg: 0.851 }))).toBe("bot-v2 scored the same as bot-v1 on the held-back examples (0.85).");
+    expect(versionVerdict(vr({ parent_model: null }))).toBeNull();
+    expect(versionVerdict(vr({ parent_scored: 0 }))).toBeNull();
+  });
+  it("the rollout words name the older version when it serves the rest", () => {
+    const r: Rollout = { state: "running", pct: 25, since: "2026-11-27T10:00:00Z", model: "bot-v2", requested: "gpt-5-mini" };
+    expect(rolloutSentence(r, "bot-v1")).toBe("25% of the requests for gpt-5-mini go to bot-v2 since 27 Nov. The other 75% still go to bot-v1.");
+    expect(rolloutSentence({ ...r, state: "none", pct: 0, since: undefined }, "bot-v1")).toContain("still goes to bot-v1. Start with");
+    expect(rolloutDoneMessage(25, "gpt-5-mini", "bot-v2", "bot-v1")).toBe("25% of the requests for gpt-5-mini now go to bot-v2; the rest still go to bot-v1. If bot-v2 cannot answer, gpt-5-mini answers instead.");
+    expect(rolloutDoneMessage(100, "gpt-5-mini", "bot-v2", "bot-v1")).toContain("bot-v1 serves them again");
+  });
+});

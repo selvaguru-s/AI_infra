@@ -34,7 +34,7 @@ async function wipe() {
   await deleteRows(`model_rules?org_id=eq.${org}&target=eq.pw-live-v1`);   // the rollout (F15)
   await deleteRows(`canary_trials?project_id=eq.${project}`);
   await deleteRows(`quality_monitors?project_id=eq.${project}`);
-  await deleteRows(`models?owner_org_id=eq.${org}&public_name=eq.pw-live-v1`);
+  await deleteRows(`models?owner_org_id=eq.${org}&public_name=in.(pw-live-v1,pw-ver-v1)`);
   await deleteRows("providers?id=eq.selfhost-pw-om");
   await deleteRows("catalog_changes?label=like.*pw-live-v1*");
   await deleteRows("tunable_base_models?hf_repo=like.pw-om/*");
@@ -372,5 +372,54 @@ test.describe.serial("own models", () => {
     expect((await trialRows())[0]).toMatchObject({ status: "discarded" });
     await page.goto("/models");
     await expect(page.getByTestId("your-models")).toHaveCount(0);
+  });
+
+  test("a new version: asked for from a live model with the settings copied, one at a time, shown next to the first", async ({ page }) => {
+    const base = (await rows("tunable_base_models?hf_repo=eq.pw-om/Tiny-1B&select=id"))[0] as { id: string };
+    const model = (await insertRows("models", { public_name: "pw-ver-v1", owner_org_id: org, display_name: "pw-ver-v1", family: "x", capabilities: { chat: true, streaming: true }, kind: "chat", context_length: 8192, enabled: true, released: true, fallback_model: "gpt-5-mini" }))[0];
+    const v1 = (await insertRows("own_model_requests", { org_id: org, project_id: project, name: "pw-ver", dataset_id: datasetId, dataset_name: "pw-train", dataset_version: 1, train_examples: 6, held_out_examples: 2, base_model_id: base.id,
+      base_model_repo: "pw-om/Tiny-1B", base_model_label: "PW Tiny 1B", source_model: "gpt-5-mini", goal: "cheaper", status: "live", train_price_usd: 1, input_price_per_1m: 0.4, output_price_per_1m: 1.2, model_id: model.id }))[0].id as string;
+    await open(page, `/own-models/${v1}`);
+    await expect(page.getByTestId("versions")).toHaveCount(0);   // one version: nothing to put side by side
+    const card = page.getByTestId("new-version");
+    await expect(card).toContainText("pw-ver-v1 keeps answering until the new version is live");
+    await card.getByRole("button", { name: "Request a new version" }).click();
+    const dlg = page.getByRole("dialog", { name: "Request a new version of pw-ver" });
+    await expect(dlg).toContainText("The base model (PW Tiny 1B), the model it replaces (gpt-5-mini) and the goal are copied from pw-ver-v1");
+    await dlg.getByLabel("Note for us (optional)").fill("newer data");
+    await dlg.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    expect(await axeSerious(page)).toEqual([]);
+    await dlg.getByRole("button", { name: "Send request" }).click();
+    await expect(page).toHaveURL(new RegExp(`/own-models/(?!${v1})[0-9a-f-]{36}$`));
+    const v2 = page.url().split("/").pop()!;
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("pw-ver (version 2)");
+    await expect(page.getByTestId("request-status")).toHaveText("Waiting for a price");
+    await expect(page.getByTestId("history")).toContainText("Version 2 of pw-ver, replacing version 1");
+    expect((await rows(`own_model_requests?id=eq.${v2}&select=name,version,parent_id,base_model_id,source_model,goal,note,dataset_id`))[0]).toMatchObject({ name: "pw-ver", version: 2, parent_id: v1, base_model_id: base.id, source_model: "gpt-5-mini", goal: "cheaper", note: "newer data", dataset_id: datasetId });
+    // both versions are listed on both pages; the list tells them apart
+    const versions = page.getByTestId("versions");
+    await expect(versions.getByTestId("version")).toHaveCount(2);
+    await expect(versions.locator('[data-version="1"]')).toContainText("pw-ver-v1");
+    await expect(versions.locator('[data-version="1"]')).toContainText("Live");
+    await expect(versions.locator('[data-version="2"]')).toContainText("(this page)");
+    await expect(versions.locator('[data-version="2"]')).toContainText("Waiting for a price");
+    await page.goto("/own-models");
+    await expect(page.getByTestId("own-model-row").filter({ hasText: "pw-ver (version 2)" })).toHaveCount(1);
+    await expect(page.getByTestId("own-model-row").filter({ hasText: "pw-ver" })).toHaveCount(2);              // both versions are listed
+    await expect(page.getByTestId("own-model-row").filter({ hasText: "(version 2)" })).toHaveCount(1);        // and only the second says its version
+    // one at a time: while version 2 is on its way, another is refused, inside the dialog
+    await page.goto(`/own-models/${v1}`);
+    await expect(page.getByTestId("versions").getByTestId("version")).toHaveCount(2);
+    await page.getByTestId("new-version").getByRole("button", { name: "Request a new version" }).click();
+    const again = page.getByRole("dialog", { name: "Request a new version of pw-ver" });
+    await again.getByRole("button", { name: "Send request" }).click();
+    await expect(again).toContainText("a newer version of pw-ver is already on its way");
+    expect(await rows(`own_model_requests?project_id=eq.${project}&name=eq.pw-ver&select=id`)).toHaveLength(2);
+    await again.getByRole("button", { name: "Cancel" }).click();
+    await expect(again).toBeHidden();   // axe must not look while the dialog is still fading out
+    expect(await axeSerious(page)).toEqual([]);
+    await page.setViewportSize({ width: 390, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    expect(await axeSerious(page)).toEqual([]);
   });
 });

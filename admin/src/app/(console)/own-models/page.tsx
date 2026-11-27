@@ -4,7 +4,7 @@ import { TableFrame } from "@gateway/ui/components/form";
 import { Badge } from "@gateway/ui/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { requireOperator } from "@/lib/operator";
-import { ACTION_STATUSES, isStatus, STATUS_WORD, STATUSES, type Queue } from "@/lib/own-models";
+import { ACTION_STATUSES, isStatus, STATUS_WORD, STATUSES, titleOf, type Queue } from "@/lib/own-models";
 
 /** The queue of own-model requests from every customer (Phase 5). The database function lets only platform operators through. */
 export default async function OwnModelsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
@@ -38,7 +38,7 @@ export default async function OwnModelsPage({ searchParams }: { searchParams: Pr
             {q.requests.length === 0 && <TableRow><TableCell colSpan={8} className="text-muted-foreground">No requests here.</TableCell></TableRow>}
             {q.requests.map((r) => (
               <TableRow key={r.id} data-testid="queue-row" data-status={r.status}>
-                <TableCell><Link className="font-medium underline" href={`/own-models/${r.id}`}>{r.name}</Link><div className="text-xs text-muted-foreground">{r.dataset_name} v{r.dataset_version}</div></TableCell>
+                <TableCell><Link className="font-medium underline" href={`/own-models/${r.id}`}>{titleOf(r)}</Link><div className="text-xs text-muted-foreground">{r.dataset_name} v{r.dataset_version}</div></TableCell>
                 <TableCell><Badge variant="outline">{STATUS_WORD[r.status]}</Badge></TableCell>
                 <TableCell><div>{r.org_name}</div><div className="text-xs text-muted-foreground">{r.customer_email ?? "—"} · {r.project_name}</div></TableCell>
                 <TableCell>{r.base_model_label}</TableCell>

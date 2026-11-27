@@ -5,7 +5,7 @@ import { can } from "@/lib/roles";
 import { ownModelFormProblem, type OwnModelForm } from "@/lib/own-models";
 import { createClient } from "@/lib/supabase/server";
 import { createTrial } from "@/lib/trial-create";
-import { ROLLOUT_STEPS, rolloutDoneMessage, type Rollout } from "@/lib/own-models";
+import { isSiblingModel, ROLLOUT_STEPS, rolloutDoneMessage, rolloutPriority, type Rollout } from "@/lib/own-models";
 import type { ActionResult } from "./actions";
 import { applyTrial } from "./trial-actions";
 
@@ -66,7 +66,7 @@ export async function setOwnModelRollout(id: string, pct: number): Promise<Actio
   const ctx = await requireCap("keys.manage");
   if (!UUID.test(id) || !ROLLOUT_STEPS.includes(pct)) return { ok: false, error: "Invalid request." };
   const supabase = await createClient();
-  const { data: r } = await supabase.from("own_model_requests").select("id, project_id, name, source_model, status, model_id").eq("id", id).eq("org_id", ctx.org.id).maybeSingle();
+  const { data: r } = await supabase.from("own_model_requests").select("id, project_id, name, version, source_model, status, model_id").eq("id", id).eq("org_id", ctx.org.id).maybeSingle();
   if (!r || r.status !== "live" || !r.model_id) return { ok: false, error: "Only a model that is live can be rolled out." };
   const { data: roData, error: roErr } = await supabase.rpc("own_model_rollout", { p_request: id });
   const ro = roData as Rollout | null;
@@ -97,12 +97,16 @@ export async function setOwnModelRollout(id: string, pct: number): Promise<Actio
     const mons = [t.canary_monitor_id, t.baseline_monitor_id].filter((x): x is string => !!x);
     if (mons.length) await supabase.from("quality_monitors").update({ enabled: false }).in("id", mons);
   }
-  const { data: clash } = await supabase.from("model_rules").select("id").eq("org_id", ctx.org.id).eq("scope", "project").eq("scope_id", r.project_id).eq("pattern", r.source_model).eq("enabled", true);
-  if (clash?.length) return { ok: false, error: `This project already has a rule for ${r.source_model}. Change or turn it off on the Model rules page first.` };
-  const made = await createTrial(supabase, { orgId: ctx.org.id, projectId: r.project_id, requested: r.source_model, currentModel: r.source_model, candidate: model, pct,
-    ruleNote: `Rollout of ${model}: ${pct}% of requests use it.`, trialNote: `Rollout of the own model ${r.name}.` });
+  // an older version of this model may already serve the requests through its own rule: that is not a clash, the new version's rule goes ahead of it (lower priority number),
+  // takes its share first, and the rest falls through to the older version. Any other rule for this name is a clash.
+  const { data: rules } = await supabase.from("model_rules").select("id, target, split_pct").eq("org_id", ctx.org.id).eq("scope", "project").eq("scope_id", r.project_id).eq("pattern", r.source_model).eq("enabled", true);
+  const clash = (rules ?? []).filter((x) => !(x.target && isSiblingModel(x.target, r.name, model)));
+  if (clash.length) return { ok: false, error: `This project already has a rule for ${r.source_model}. Change or turn it off on the Model rules page first.` };
+  const older = (rules ?? []).find((x) => x.target && isSiblingModel(x.target, r.name, model) && x.split_pct === 100);
+  const made = await createTrial(supabase, { orgId: ctx.org.id, projectId: r.project_id, requested: r.source_model, currentModel: older?.target ?? r.source_model, candidate: model, pct, priority: rolloutPriority(r.version),
+    ruleNote: `Rollout of ${model}: ${pct}% of requests use it.`, trialNote: `Rollout of the own model ${r.name}${r.version > 1 ? `, version ${r.version}` : ""}.` });
   if (!made.ok) return made;
-  return done(rolloutDoneMessage(pct, r.source_model, model));
+  return done(rolloutDoneMessage(pct, r.source_model, model, older?.target ?? undefined));
 }
 
 /** Roll back: every rule that sends requests to the model is deleted and the trial is closed. Takes effect when the gateway refreshes its key cache (about a minute). */
@@ -114,4 +118,17 @@ export async function stopOwnModelRollout(id: string): Promise<ActionResult> {
   if (error) return why(error, "Could not roll back. Try again.");
   revalidatePath(`/own-models/${id}`); revalidatePath("/rules"); revalidatePath("/advisor"); revalidatePath("/quality");
   return { ok: true, message: "Rolled back. Requests go back to the model they used before within about a minute." };
+}
+
+/** Ask for a new version of a live or retired model. The name, base model, replaced model and goal are copied; the dataset and a note come from the customer. The database checks the role and the dataset. */
+export async function requestOwnModelVersion(parentId: string, datasetId: string, note: string): Promise<ActionResult & { id?: string }> {
+  const ctx = await requireCap("logs.view");
+  if (!can(ctx.role, "keys.manage")) return { ok: false, error: "Only owners, admins and developers can ask for a new version." };
+  if (!UUID.test(parentId) || !UUID.test(datasetId)) return { ok: false, error: "Choose a training dataset." };
+  if (note.length > 1000) return { ok: false, error: "The note can be up to 1,000 characters." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("request_own_model_version", { p_parent: parentId, p_dataset: datasetId, p_note: note.trim() || null });
+  if (error) return why(error, "Could not send the request. Try again.");
+  revalidatePath("/own-models");
+  return { ok: true, id: data as string, message: "Request sent. We will look at your dataset and send you a price." };
 }

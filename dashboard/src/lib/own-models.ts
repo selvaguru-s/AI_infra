@@ -215,14 +215,15 @@ export type Rollout = { state: RolloutState; pct: number; since?: string; trial_
 const sinceWord = (iso: string | undefined) => (iso ? ` since ${new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}` : "");
 
 /** Where the rollout stands, in plain words. */
-export function rolloutSentence(r: Rollout): string {
+export function rolloutSentence(r: Rollout, older?: string | null): string {
   const m = r.model ?? "your model";
+  const rest = older ?? r.requested;   // where the requests that are not sent to this model go: an older version that serves them, else the replaced model
   switch (r.state) {
-    case "running": return `${r.pct}% of the requests for ${r.requested} go to ${m}${sinceWord(r.since)}. The other ${100 - r.pct}% still go to ${r.requested}.`;
+    case "running": return `${r.pct}% of the requests for ${r.requested} go to ${m}${sinceWord(r.since)}. The other ${100 - r.pct}% still go to ${rest}.`;
     case "full": return `Every request for ${r.requested} goes to ${m}${sinceWord(r.since)}.`;
     case "paused": return `A rollout rule exists but it is switched off on the Model rules page, so no requests go to ${m}.`;
     case "rules": return `A rule you made on the Model rules page sends requests for ${r.requested} to ${m}. Change or remove it there, or roll it back here.`;
-    default: return `Every request for ${r.requested} still goes to ${r.requested}. Start with a small share and watch how ${m} does.`;
+    default: return `Every request for ${r.requested} still goes to ${rest}. Start with a small share and watch how ${m} does.`;
   }
 }
 
@@ -233,9 +234,10 @@ export function rolloutButtons(r: Rollout): { pct: number; enabled: boolean }[] 
 }
 export const canRollBack = (r: Rollout) => r.state !== "none";
 
-export function rolloutDoneMessage(pct: number, requested: string, model: string): string {
-  return pct === 100
-    ? `Every request for ${requested} now goes to ${model}. You can roll back at any time.`
+export function rolloutDoneMessage(pct: number, requested: string, model: string, olderVersion?: string): string {
+  if (pct === 100) return `Every request for ${requested} now goes to ${model}. You can roll back at any time${olderVersion ? ` and ${olderVersion} serves them again` : ""}.`;
+  return olderVersion
+    ? `${pct}% of the requests for ${requested} now go to ${model}; the rest still go to ${olderVersion}. If ${model} cannot answer, ${requested} answers instead.`
     : `${pct}% of the requests for ${requested} now go to ${model}. If ${model} cannot answer, ${requested} answers instead.`;
 }
 
@@ -243,4 +245,37 @@ export function rolloutDoneMessage(pct: number, requested: string, model: string
 export function rolloutScoreLine(model: string, source: string, canary: { n: number; avg: number | null }, baseline: { n: number; avg: number | null }): string {
   const one = (name: string, s: { n: number; avg: number | null }) => `${name} ${s.avg !== null ? s.avg.toFixed(2) : "no score yet"} (${s.n} judged)`;
   return `Judged so far: ${one(model, canary)} · ${one(source, baseline)}`;
+}
+
+// ---- Versions of an own model (F16). A version is a new request with the same name; the model is called <name>-v<version>.
+
+export const modelNameOf = (r: { name: string; version: number }) => `${r.name}-v${r.version}`;
+/** What the list and the page title show: the name, with the version only from version 2 on (a first model keeps its plain name). */
+export const titleOf = (r: { name: string; version: number }) => (r.version > 1 ? `${r.name} (version ${r.version})` : r.name);
+/** Rules for a model's rollout: a newer version goes AHEAD of the older one's rule (lower number = first), so its share is taken first and the rest falls through to the older version. */
+export const rolloutPriority = (version: number) => Math.max(10, 110 - 10 * version);
+/** The older versions' models of the same name: a rule that sends requests to one of them is not a clash for this version. */
+export const isSiblingModel = (target: string, name: string, own: string) => target !== own && new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-v\\d+$`).test(target);
+
+export type VersionRow = {
+  id: string; version: number; status: RequestStatus; parent_id: string | null; model: string | null; parent_model: string | null; dataset_name: string; dataset_version: number; train_examples: number;
+  created_at: string; live_since: string | null; gate_status: GateStatus | null; own_avg: number | string | null; source_avg: number | string | null; source_model: string;
+  parent_avg: number | string | null; parent_scored: number; shadow_judged: number; shadow_wins: number; shadow_ties: number; rollout_state: RolloutState | null; rollout_pct: number;
+};
+const two = (v: number | string | null) => (v === null || v === undefined ? "no score" : Number(v).toFixed(2));
+
+/** One line per version for the side-by-side table. */
+export function versionFacts(v: VersionRow): { name: string; status: string; dataset: string; check: string; shadow: string; rollout: string } {
+  const good = v.shadow_judged > 0 ? `${Math.round(((v.shadow_wins + v.shadow_ties) / v.shadow_judged) * 100)}% as good or better (${v.shadow_judged} replays)` : "not tested yet";
+  const check = v.own_avg === null ? "no check" : `${two(v.own_avg)} against ${v.source_model} ${two(v.source_avg)}${v.parent_scored > 0 && v.parent_model ? `, ${v.parent_model} ${two(v.parent_avg)}` : ""}`;
+  const rollout = v.rollout_state === "running" ? `${v.rollout_pct}% of requests` : v.rollout_state === "full" ? "all requests" : v.rollout_state === "rules" ? "by a rule you made" : v.rollout_state === "paused" ? "rule switched off" : v.status === "live" ? "none" : "-";
+  return { name: v.model ?? `version ${v.version}`, status: STATUS_WORD[v.status], dataset: `${v.dataset_name} v${v.dataset_version}, ${v.train_examples.toLocaleString("en-US")} examples`, check, shadow: good, rollout };
+}
+
+/** Does the newest version beat the one before it? Only an opinion for the page: nothing depends on it. */
+export function versionVerdict(v: VersionRow): string | null {
+  if (!v.parent_model || v.own_avg === null || v.parent_scored === 0 || v.parent_avg === null) return null;
+  const d = Number(v.own_avg) - Number(v.parent_avg);
+  if (Math.abs(d) < 0.005) return `${v.model} scored the same as ${v.parent_model} on the held-back examples (${two(v.own_avg)}).`;
+  return `${v.model} scored ${two(v.own_avg)} and ${v.parent_model} scored ${two(v.parent_avg)} on the same held-back examples: ${d > 0 ? "better" : "worse"} by ${Math.abs(d).toFixed(2)}.`;
 }

@@ -5,7 +5,7 @@ import { Badge } from "@gateway/ui/components/ui/badge";
 import { Button } from "@gateway/ui/components/ui/button";
 import { PageHeader } from "@gateway/ui/components/page-header";
 import { requireCap } from "@/lib/data";
-import { STATUS_WORD } from "@/lib/own-models";
+import { STATUS_WORD, titleOf } from "@/lib/own-models";
 import { listRequests } from "@/lib/own-models-store";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
@@ -28,7 +28,7 @@ export default async function OwnModelsPage() {
         <ul className="flex flex-col divide-y rounded-xl border" data-testid="own-model-list">
           {requests.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-4 text-sm" data-testid="own-model-row">
-              <Link href={`/own-models/${r.id}`} className="min-w-0 flex-1 font-medium underline-offset-4 hover:underline">{r.name}</Link>
+              <Link href={`/own-models/${r.id}`} className="min-w-0 flex-1 font-medium underline-offset-4 hover:underline">{titleOf(r)}</Link>
               <Badge variant="outline" data-status={r.status}>{STATUS_WORD[r.status]}</Badge>
               <span className="text-muted-foreground">{r.base_model_label} · replaces {r.source_model} · {r.train_examples.toLocaleString("en-US")} examples</span>
               <time className="text-muted-foreground" dateTime={r.created_at}>{r.created_at.slice(0, 10)}</time>

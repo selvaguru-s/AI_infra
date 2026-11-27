@@ -13,8 +13,8 @@ export default async function ModelsPage() {
   const requests: Record<string, string> = {};
   if (mine.length > 0 && catalog.viewer.signedIn) {
     const supabase = await createClient();
-    const { data } = await supabase.from("own_model_requests").select("id, name").eq("status", "live").in("name", mine.map((m) => m.id.replace(/-v1$/, "")));
-    for (const r of data ?? []) requests[`${r.name}-v1`] = r.id as string;
+    const { data } = await supabase.from("own_model_requests").select("id, name, version").eq("status", "live").in("name", mine.map((m) => m.id.replace(/-v\d+$/, "")));
+    for (const r of data ?? []) requests[`${r.name}-v${r.version}`] = r.id as string;
   }
   return (
     <>

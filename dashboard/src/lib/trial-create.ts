@@ -6,7 +6,7 @@ import { trialMonitors } from "@/lib/trial-math";
 // A trial = a split rule (3.14b-1) + two quality monitors + a record. Shared by "Try on 10% of traffic" (Recommendations) and by the rollout of an own model (F15).
 // Every step runs as the signed-in user, so row-level security applies; if a later step fails, what was made before it is removed again.
 
-export type NewTrial = { orgId: string; projectId: string; requested: string; currentModel: string; candidate: string; pct: number; ruleNote: string; trialNote: string | null };
+export type NewTrial = { orgId: string; projectId: string; requested: string; currentModel: string; candidate: string; pct: number; ruleNote: string; trialNote: string | null; priority?: number };
 
 export async function createTrial(supabase: SupabaseClient, t: NewTrial): Promise<{ ok: true } | { ok: false; error: string }> {
   const undo: (() => PromiseLike<unknown>)[] = []; // what to remove again if a later step fails
@@ -15,7 +15,7 @@ export async function createTrial(supabase: SupabaseClient, t: NewTrial): Promis
     return { ok: false, error };
   };
   const { data: rule, error: e2 } = await supabase.from("model_rules").insert({
-    org_id: t.orgId, scope: "project", scope_id: t.projectId, pattern: t.requested, action: "model", target: t.candidate, priority: 100, enabled: true, split_pct: t.pct, note: t.ruleNote,
+    org_id: t.orgId, scope: "project", scope_id: t.projectId, pattern: t.requested, action: "model", target: t.candidate, priority: t.priority ?? 100, enabled: true, split_pct: t.pct, note: t.ruleNote,
   }).select("id").single();
   if (e2 || !rule) return { ok: false, error: "Could not create the rule. Check that the model is available to you." };
   undo.push(() => supabase.from("model_rules").delete().eq("id", rule.id));

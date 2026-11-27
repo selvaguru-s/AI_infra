@@ -30,7 +30,7 @@ async function setBalance(micro: number) {
 }
 async function cleanup() {
   if (org) await svc("DELETE", `model_rules?org_id=eq.${org}&target=eq.e2e-om-deliver-v1`);   // a rollout (F15)
-  if (org) await svc("DELETE", `models?owner_org_id=eq.${org}&public_name=in.(e2e-om-deliver-v1)`);
+  if (org) await svc("DELETE", `models?owner_org_id=eq.${org}&public_name=in.(e2e-om-deliver-v1,e2e-ver-v1,e2e-ver-v2)`);
   await svc("DELETE", "providers?id=eq.selfhost-e2e-om");
   await svc("DELETE", "catalog_changes?label=like.*e2e-om-deliver*");
   if (project) await svc("DELETE", `own_model_requests?project_id=eq.${project}`);
@@ -350,5 +350,40 @@ test.describe.serial("operator: own models", () => {
     expect((await rows(`canary_trials?id=eq.${trial2}&select=status,note`))[0]).toMatchObject({ status: "discarded" });
     await expect(page.getByTestId("history")).toContainText("replaced by v2");
     await axeClean(page, "retired request");
+  });
+
+  test("a new version: the queue and the page tell version 2 from version 1; delivering it makes its own model and its check also runs version 1", async ({ page }) => {
+    const v1model = (await svc("POST", "models", { public_name: "e2e-ver-v1", owner_org_id: org, display_name: "e2e-ver-v1", family: "x", capabilities: { chat: true, streaming: true }, kind: "chat", context_length: 8192, enabled: true, released: true, fallback_model: "gpt-5-mini" }))[0].id as string;
+    const common = { org_id: org, project_id: project, name: "e2e-ver", dataset_id: dataset, dataset_name: "e2e-om-set", dataset_version: 1, train_examples: 2, held_out_examples: 1, base_model_id: base, base_model_repo: REPO, base_model_label: "E2E Tiny 1B",
+      source_model: "gpt-5-mini", goal: "cheaper", created_by: customerId, train_price_usd: 10, input_price_per_1m: 0.4, output_price_per_1m: 1.2, charged_micro: 0 };
+    const v1 = (await svc("POST", "own_model_requests", { ...common, version: 1, status: "live", model_id: v1model }))[0].id as string;
+    const v2 = (await svc("POST", "own_model_requests", { ...common, version: 2, parent_id: v1, status: "training" }))[0].id as string;
+    await svc("POST", "own_model_events", { request_id: v2, org_id: org, to_status: "requested", actor_kind: "customer" });
+    await signIn(page);
+    await page.goto("/own-models");
+    await expect(page.getByRole("link", { name: "e2e-ver (version 2)" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "e2e-ver", exact: true })).toBeVisible();
+    await page.goto(`/own-models/${v2}`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("e2e-ver (version 2)");
+    const versions = page.getByTestId("versions");
+    await expect(versions.getByTestId("version")).toHaveCount(2);
+    await expect(versions.locator('[data-version="1"]')).toContainText("e2e-ver-v1");
+    await expect(versions.locator('[data-version="1"]')).toContainText("Live");
+    await expect(versions.locator('[data-version="2"]')).toContainText("e2e-ver version 2");
+    await page.getByRole("button", { name: "Deliver the model" }).click();
+    const dlg = page.getByRole("dialog", { name: "Deliver e2e-ver" });
+    await expect(dlg).toContainText("e2e-ver-v2");                                        // the model it creates is version 2
+    await expect(dlg.getByLabel("Name the server uses for this model")).toHaveValue("e2e-ver-v2");
+    await dlg.getByRole("combobox", { name: "Self-hosted server" }).click();
+    await page.getByRole("option", { name: /E2E vLLM server/ }).click();
+    await dlg.getByRole("button", { name: "Deliver", exact: true }).click();
+    await expect(page.getByTestId("request-status")).toHaveText("Delivered");
+    await expect(page.getByTestId("model-line")).toContainText("e2e-ver-v2 on the server as e2e-ver-v2");
+    expect((await rows(`models?owner_org_id=eq.${org}&public_name=eq.e2e-ver-v2&select=enabled,released,fallback_model`))[0]).toMatchObject({ enabled: true, released: false, fallback_model: "gpt-5-mini" });
+    expect((await rows(`models?owner_org_id=eq.${org}&public_name=eq.e2e-ver-v1&select=enabled,released`))[0]).toMatchObject({ enabled: true, released: true });   // version 1 keeps answering
+    const run = (await rows(`eval_runs?project_id=eq.${project}&name=eq.${encodeURIComponent("Quality check: e2e-ver-v2")}&select=candidates`))[0] as { candidates: string[] };
+    expect(run.candidates).toEqual(["e2e-ver-v2", "gpt-5-mini", "e2e-ver-v1"]);          // the check also runs the live version 1
+    await expect(versions.locator('[data-version="2"]')).toContainText("e2e-ver-v2");
+    await axeClean(page, "request page with two versions");
   });
 });
