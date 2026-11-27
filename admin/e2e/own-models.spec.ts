@@ -1,0 +1,172 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { ensureUser, PASSWORD, rows } from "./helpers";
+
+// Operator: the own-model queue and the audited training-data export (Phase 5 F10a). Needs the dev stack. Creates its own project, base model, dataset
+// and requests with the service key and removes them afterwards. A real customer session proves the operator functions refuse customers.
+const OPERATOR = "e2e-ownmodels-operator@gateway.local";
+const CUSTOMER = "e2e-ownmodels-customer@gateway.local";
+const SB = process.env.SUPABASE_URL!.replace(/\/$/, "");
+const SEC = process.env.SUPABASE_SECRET_KEY!;
+const PUB = process.env.SUPABASE_PUBLISHABLE_KEY!;
+const REPO = "e2e-om/Tiny-1B";
+let operatorId = "", customerId = "", org = "", project = "", dataset = "", base = "", quoted = "", fresh = "";
+
+async function svc(method: string, path: string, body?: unknown) {
+  const r = await fetch(`${SB}/rest/v1/${path}`, { method, headers: { apikey: SEC, Authorization: `Bearer ${SEC}`, "Content-Type": "application/json", Prefer: "return=representation" }, body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text();
+  if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${t}`);
+  return t ? JSON.parse(t) : null;
+}
+async function customerToken() {
+  const t = await fetch(`${SB}/auth/v1/token?grant_type=password`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: JSON.stringify({ email: CUSTOMER, password: PASSWORD }) });
+  return (await t.json()).access_token as string;
+}
+async function cleanup() {
+  if (project) await svc("DELETE", `own_model_requests?project_id=eq.${project}`);
+  if (project) await svc("DELETE", `datasets?project_id=eq.${project}`);
+  await svc("DELETE", `tunable_base_models?hf_repo=eq.${encodeURIComponent(REPO)}`);
+  if (project) await svc("DELETE", `projects?id=eq.${project}`);
+  if (operatorId) await svc("DELETE", `platform_admins?user_id=eq.${operatorId}`);
+}
+async function signIn(page: Page) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(OPERATOR);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL("http://localhost:3100/catalog");
+}
+async function axeClean(page: Page, where: string) {
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((t) => document.documentElement.classList.toggle("dark", t === "dark"), theme);
+    await page.waitForTimeout(500);
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${where} ${theme}: ${v.id} ${v.nodes[0]?.target?.join(" ")}`)).toEqual([]);
+  }
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+}
+
+test.beforeAll(async () => {
+  operatorId = await ensureUser(OPERATOR);
+  customerId = await ensureUser(CUSTOMER);
+  org = ((await rows(`org_members?user_id=eq.${customerId}&role=eq.owner&select=org_id`))[0] as { org_id: string }).org_id;
+  await svc("DELETE", `platform_admins?user_id=eq.${operatorId}`);
+  const old = (await rows(`projects?org_id=eq.${org}&name=eq.e2e-own-models-admin&select=id`)) as { id: string }[];
+  if (old[0]) { project = old[0].id; await cleanup(); project = ""; }
+  await svc("POST", "platform_admins", { user_id: operatorId });
+  project = (await svc("POST", "projects", { org_id: org, name: "e2e-own-models-admin" }))[0].id;
+  base = (await svc("POST", "tunable_base_models", { hf_repo: REPO, display_name: "E2E Tiny 1B", min_examples: 1, max_examples: 100, license: "MIT", license_url: "https://example.com/l", license_checked_at: "2026-11-27", enabled: true }))[0].id;
+  dataset = (await svc("POST", "datasets", { org_id: org, project_id: project, name: "e2e-om-set", purpose: "training",
+    report: { read: 9, kept: 3, train: 2, held_out: 1, removed: { duplicates: 4, "too short": 2 }, tokens: { p50: 50, p95: 300, total: 900 }, use_cases: { support: 3 }, models: { "gpt-5-mini": 3 }, warnings: ["only 3 examples"] } }))[0].id;
+  await svc("POST", "dataset_items", [
+    { org_id: org, dataset_id: dataset, input_messages: [{ role: "user", content: "How do I reset my password?" }], original_answer: "orig reset", expected_answer: "Use the reset link.", held_out: false },
+    { org_id: org, dataset_id: dataset, input_messages: [{ role: "system", content: "Be brief." }, { role: "user", content: "Where is my invoice?" }], original_answer: "In Billing.", expected_answer: null, held_out: false },
+    { org_id: org, dataset_id: dataset, input_messages: [{ role: "user", content: "Can I get a refund?" }], original_answer: "Yes, within 30 days.", expected_answer: null, held_out: true },
+  ]);
+  const req = (name: string, extra: object) => ({ org_id: org, project_id: project, name, dataset_id: dataset, dataset_name: "e2e-om-set", dataset_version: 1, train_examples: 2, held_out_examples: 1, base_model_id: base, base_model_repo: REPO, base_model_label: "E2E Tiny 1B",
+    source_model: "gpt-5-mini", goal: "cheaper", created_by: customerId, ...extra });
+  quoted = (await svc("POST", "own_model_requests", req("e2e-om-quoted", { status: "quoted", train_price_usd: 100, input_price_per_1m: 0.4, output_price_per_1m: 1.2, quote_note: "Fixed price." })))[0].id;
+  fresh = (await svc("POST", "own_model_requests", req("e2e-om-fresh", { status: "requested" })))[0].id;
+  await svc("POST", "own_model_events", [{ request_id: quoted, org_id: org, to_status: "requested", actor_kind: "customer" }, { request_id: fresh, org_id: org, to_status: "requested", actor_kind: "customer" }]);
+});
+test.afterAll(async () => { await cleanup(); });
+
+test.describe.serial("operator: own models", () => {
+  test("a customer is refused by every operator function and cannot read the export log", async () => {
+    const token = await customerToken();
+    const call = (fn: string, body: unknown) => fetch(`${SB}/rest/v1/rpc/${fn}`, { method: "POST", headers: { apikey: PUB, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    for (const [fn, body] of [["platform_list_own_models", {}], ["platform_get_own_model", { p_request: quoted }], ["platform_export_training_dataset", { p_request: quoted, p_part: "train" }]] as const) {
+      const r = await call(fn, body);
+      expect(r.status, fn).toBe(403);
+      expect((await r.json()).code, fn).toBe("42501");
+    }
+    const log = await fetch(`${SB}/rest/v1/own_model_exports?select=id`, { headers: { apikey: PUB, Authorization: `Bearer ${token}` } });
+    expect([401, 403]).toContain(log.status);
+    expect(await rows(`own_model_exports?request_id=eq.${quoted}`)).toHaveLength(0);
+  });
+
+  test("the queue lists requests, counts them by status and filters", async ({ page }) => {
+    await signIn(page);
+    await page.getByRole("link", { name: "Own models", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Own models", exact: true, level: 1 })).toBeVisible();
+    const mine = page.getByTestId("queue-row").filter({ hasText: "e2e-om-" });
+    await expect(mine).toHaveCount(2);
+    await expect(mine.filter({ hasText: "e2e-om-quoted" })).toContainText("$100.00");
+    await expect(mine.filter({ hasText: "e2e-om-quoted" })).toContainText("e2e-ownmodels-customer@gateway.local");
+    await expect(mine.filter({ hasText: "e2e-om-fresh" })).toContainText("Needs a price");
+    await page.getByRole("link", { name: /^Needs a price \(/ }).click();
+    await expect(page).toHaveURL(/status=requested/);
+    await expect(page.getByRole("link", { name: /^Needs a price \(/ })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("queue-row").filter({ hasText: "e2e-om-fresh" })).toHaveCount(1);
+    await expect(page.getByTestId("queue-row").filter({ hasText: "e2e-om-quoted" })).toHaveCount(0);
+    await axeClean(page, "queue");
+    await page.setViewportSize({ width: 390, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test("the detail shows the health report, a masked preview and the history", async ({ page }) => {
+    await signIn(page);
+    await page.goto(`/own-models/${quoted}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("e2e-om-quoted");
+    await expect(page.getByTestId("request-status")).toHaveText("Waiting for the customer");
+    await expect(page.getByTestId("health")).toContainText("Read 9 samples, kept 3 (2 to train on, 1 held out)");
+    await expect(page.getByTestId("health")).toContainText("4 duplicates");
+    await expect(page.getByTestId("health")).toContainText("2 too short");
+    await expect(page.getByTestId("health")).toContainText("Note: only 3 examples");
+    const samples = page.getByTestId("samples");
+    await expect(samples.getByTestId("preview-example")).toHaveCount(3);
+    await expect(samples).toContainText("Use the reset link.");   // the expected answer wins over the production answer
+    await expect(samples).toContainText("In Billing.");
+    await expect(samples).toContainText("Yes, within 30 days.");
+    await expect(page.getByTestId("history")).toContainText("Customer: Needs a price");
+    await expect(page.getByTestId("export-log")).toHaveCount(0);
+    await axeClean(page, "detail");
+    await page.setViewportSize({ width: 390, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test("the operator downloads valid JSONL files and each download is logged", async ({ page }) => {
+    await signIn(page);
+    await page.goto(`/own-models/${quoted}`);
+    const read = async (name: string) => {
+      const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name }).click()]);
+      const path = await dl.path();
+      const text = (await import("node:fs")).readFileSync(path!, "utf8");
+      return { file: dl.suggestedFilename(), lines: text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { messages: { role: string; content: string }[] }) };
+    };
+    const train = await read("Download training file (JSONL)");
+    expect(train.file).toBe("e2e-om-quoted-train.jsonl");
+    expect(train.lines).toHaveLength(2);
+    for (const l of train.lines) { expect(l.messages.at(-1)!.role).toBe("assistant"); expect(l.messages.at(-2)!.role).toBe("user"); }
+    expect(train.lines.map((l) => l.messages.at(-1)!.content).sort()).toEqual(["In Billing.", "Use the reset link."]);
+    expect(train.lines.find((l) => l.messages[0].role === "system")?.messages[0].content).toBe("Be brief.");
+    const held = await read("Download held-out file (JSONL)");
+    expect(held.file).toBe("e2e-om-quoted-held-out.jsonl");
+    expect(held.lines).toHaveLength(1);
+    expect(held.lines[0].messages.at(-1)!.content).toBe("Yes, within 30 days.");
+    await page.reload();
+    await expect(page.getByTestId("export-log").locator("li")).toHaveCount(2);
+    await expect(page.getByTestId("export-log")).toContainText(`${OPERATOR} downloaded the held-out file (1 examples)`);
+    await expect(page.getByTestId("export-log")).toContainText(`${OPERATOR} downloaded the training file (2 examples)`);
+    const audit = (await rows(`own_model_exports?request_id=eq.${quoted}&select=actor,part,row_count&order=id`)) as { actor: string; part: string; row_count: number }[];
+    expect(audit).toEqual([{ actor: operatorId, part: "train", row_count: 2 }, { actor: operatorId, part: "held_out", row_count: 1 }]);
+  });
+
+  test("a request that is not quoted, accepted or in training cannot be downloaded and writes no log line", async ({ page }) => {
+    await signIn(page);
+    await page.goto(`/own-models/${fresh}`);
+    await expect(page.getByRole("button", { name: "Download training file (JSONL)" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Download held-out file (JSONL)" })).toBeDisabled();
+    // even a hand-made request is refused by the database (409) and by the route's input check (400)
+    const r = await page.request.post(`/own-models/${fresh}/export`, { form: { part: "train" } });
+    expect(r.status()).toBe(409);
+    expect((await page.request.post(`/own-models/${fresh}/export`, { form: { part: "everything" } })).status()).toBe(400);
+    expect(await rows(`own_model_exports?request_id=eq.${fresh}`)).toHaveLength(0);
+  });
+
+  test("the queue and the downloads need an operator session", async ({ page, request }) => {
+    expect((await request.post(`/own-models/${quoted}/export`, { form: { part: "train" }, maxRedirects: 0 })).status()).not.toBe(200);
+    await page.goto("/own-models");
+    await expect(page).toHaveURL(/\/login/);
+  });
+});

@@ -788,3 +788,11 @@
 - Only answered requests (2xx) from the app count: no cache hits (they cost nothing), no playground, eval or monitor traffic. The filter is the replaced model only, not the use case: the own model also answers as its fallback for all of that model's traffic.
 - ClickHouse down or no traffic gives a plain "cannot estimate yet" sentence, never a made-up number. If the own model would not be cheaper the page says so and points to faster/better.
 - Payback months = one-time training price / monthly saving; in the wizard the training price is the suggested one (training price per 1,000 examples), on the request page it is the quote.
+
+## 2026-11-27: F10a operator queue and audited export (design choices)
+- The operator reads the queue and the dataset only through three definer functions that check is_platform_admin() (42501 otherwise); nothing gives the operator direct table access to customer data, and RLS stays as it was for customers.
+- Every export of training data writes one row to own_model_exports in the same transaction as the read (who, when, request, train or held-out, how many examples). The table is append-only, has RLS forced and no grants or policies, so customers cannot see or change it either; the operator sees it only on the request page.
+- Export is allowed only while the request is quoted, accepted or training (the plan's rule): after delivery or an end state the operator has no reason to hold the data. A refused export writes no audit row.
+- The export answer is the customer's expected answer when the dataset has one, else the answer the model gave in production; blank answers and items the customer excluded are left out. The text is already masked by the collector (F2/F3).
+- The download is a POST form, not a link: each call writes an audit row, so a prefetch, a crawler or another site must not be able to trigger it. The JSONL conversion lives in the admin app (a small copy of the dashboard's; the two apps share no code except @gateway/ui).
+- The queue shows the 200 newest requests (filter by status) with counts per status. Operator actions on a request (quote, start training, deliver, fail, reject) arrive with F10b and later modules; this module only reads and exports.
