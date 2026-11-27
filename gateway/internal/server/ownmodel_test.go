@@ -90,3 +90,52 @@ func TestFinalPriceOnlyForRoutesThatSayIt(t *testing.T) {
 		t.Fatalf("byok keeps the platform fee: %d", billedFor(pr, byok, 1000))
 	}
 }
+
+// previewModels is the catalog with one unreleased own model, as catalog.Manager serves it: Resolve never finds it, ResolvePreview does for its own org.
+type previewModels struct {
+	fakeModels
+	unreleased map[string]*catalog.Model
+}
+
+func (p previewModels) ResolvePreview(org, name string) (*catalog.Model, bool) {
+	if m, ok := p.unreleased[name]; ok && m.OwnerOrgID != nil && *m.OwnerOrgID == org {
+		return m, true
+	}
+	return p.Resolve(org, name)
+}
+
+// The quality check (Phase 5, F13) runs BEFORE release: an unreleased own model is reachable only with its organization's eval key, and that key is served
+// without the fallback model, so the score measures the model itself.
+func TestUnreleasedOwnModelIsReachableOnlyByItsOrgsEvalKeyAndWithoutFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		purpose  string
+		wantCode int
+	}{{"a normal key cannot call it", "", 404}, {"the playground key cannot call it", "playground", 404}, {"the eval key can", "eval", 200}} {
+		c := &capSink{}
+		sh := &credProvider{name: "selfhost-gpu", fails: map[string]error{}}
+		org := "org-1"
+		e := newBudgetEnv(t, bkey(func(k *keystore.KeyInfo) { k.SystemPurpose = tc.purpose }), func(d *Deps) {
+			d.RequestLog = append(d.RequestLog, c)
+			d.Providers = providers.NewRegistry(d.Providers.Get("openai"), selfProv{sh})
+			d.Creds = &providers.Resolver{Platform: fakeEnvCreds{"openai": "k-o", "selfhost-gpu": "k-s"}, SelfHost: providers.NewSelfHostSet("selfhost-gpu")}
+			no := false
+			d.Models = previewModels{fakeModels: d.Models.(fakeModels), unreleased: map[string]*catalog.Model{"my-bot-v1": {PublicName: "my-bot-v1", OwnerOrgID: &org, Released: &no, FallbackModel: "gpt-x",
+				Capabilities: catalog.Capabilities{Chat: true}, Routes: []catalog.Route{{Provider: "selfhost-gpu", ProviderModelID: "my-bot-v1", Priority: 1, Enabled: true, InputPrice: 0.5, OutputPrice: 1}}}}}
+		})
+		rec := call(e.h, "POST", "/v1/chat/completions", `{"model":"my-bot-v1","messages":[{"role":"user","content":"hi"}]}`, nil, "")
+		if rec.Code != tc.wantCode {
+			t.Fatalf("%s: got %d %s", tc.name, rec.Code, rec.Body.String())
+		}
+		if tc.wantCode == 200 && rec.Header().Get("x-gateway-provider") != "selfhost-gpu" {
+			t.Fatalf("%s: served by %s", tc.name, rec.Header().Get("x-gateway-provider"))
+		}
+		if tc.purpose == "eval" { // the server fails: the eval key gets an error, not the answer of the model it replaces
+			sh.fails["k-s"] = &providers.Error{Provider: "selfhost-gpu", Kind: providers.KindServer, Status: 503, Message: "down"}
+			rec = call(e.h, "POST", "/v1/chat/completions", `{"model":"my-bot-v1","messages":[{"role":"user","content":"hi"}]}`, nil, "")
+			if rec.Code == 200 {
+				t.Fatalf("an evaluation must not be answered by the fallback model: %s", rec.Header().Get("x-model-used"))
+			}
+		}
+	}
+}

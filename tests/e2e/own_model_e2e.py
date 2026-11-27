@@ -42,6 +42,7 @@ def set_balance(micro):
 
 def cleanup():
     supa.service("DELETE", f"/rest/v1/own_model_requests?project_id=eq.{proj}")
+    supa.service("DELETE", f"/rest/v1/eval_runs?project_id=eq.{proj}")   # the quality check started by delivery refers to the dataset
     supa.service("DELETE", f"/rest/v1/models?owner_org_id=eq.{org}&public_name=eq.support-bot-v1")   # the private models made by delivery (their routes go with them)
     supa.service("DELETE", "/rest/v1/providers?id=eq.selfhost-om-e2e")
     supa.service("DELETE", "/rest/v1/catalog_changes?label=like.*support-bot-v1*")
@@ -130,17 +131,24 @@ try:
     st, x = rpc(op_jwt, "platform_deliver_own_model", {"p_request": rid, "p_provider": "selfhost-om-e2e", "p_adapter": "support-bot-v1", "p_note": "trained"})
     check(st == 200 and x["status"] == "delivered" and x["adapter_name"] == "support-bot-v1" and x["model_id"], f"the operator delivers it ({st})")
     mid = x["model_id"]
-    st, mrows = supa.service("GET", f"/rest/v1/models?id=eq.{mid}&select=public_name,owner_org_id,enabled,fallback_model,family")
-    check(mrows and mrows[0]["public_name"] == "support-bot-v1" and mrows[0]["owner_org_id"] == org and mrows[0]["enabled"] is False and mrows[0]["fallback_model"] == SRC,
-          f"the customer's own model exists, is switched off and falls back to {SRC}")
+    st, mrows = supa.service("GET", f"/rest/v1/models?id=eq.{mid}&select=public_name,owner_org_id,enabled,released,fallback_model,family")
+    check(mrows and mrows[0]["public_name"] == "support-bot-v1" and mrows[0]["owner_org_id"] == org and mrows[0]["enabled"] is True and mrows[0]["released"] is False and mrows[0]["fallback_model"] == SRC,
+          f"the customer's own model exists, is enabled but not released, and falls back to {SRC}")
+    check(x["eval_run_id"] is not None, "delivery started the quality check")
     st, rrows = supa.service("GET", f"/rest/v1/model_routes?model_id=eq.{mid}&select=provider,provider_model_id,input_price,output_price,enabled")
     check(rrows == [{"provider": "selfhost-om-e2e", "provider_model_id": "support-bot-v1", "input_price": 0.4, "output_price": 1.2, "enabled": True}], f"one route at the quoted prices: {rrows}")
     st, seen = supa.as_user(jwt, "GET", f"/rest/v1/models?id=eq.{mid}&select=id")
     check(seen == [], "the customer does not see the model before it is live")
     st, x = rpc(op_jwt, "platform_own_model_move", {"p_request": rid, "p_to": "live"})
+    check(st == 400 and "quality check" in msg(x), f"going live is refused until the quality check passed or was overridden ({msg(x)[:70]})")
+    st, seen = supa.as_user(jwt, "GET", f"/rest/v1/models?id=eq.{mid}&select=id")
+    check(seen == [], "the customer does not see the model before it is released")
+    st, x = rpc(op_jwt, "platform_override_own_model_gate", {"p_request": rid, "p_reason": "released by hand in the status test"})
+    check(st == 200, "the operator overrides the check with a reason")
+    st, x = rpc(op_jwt, "platform_own_model_move", {"p_request": rid, "p_to": "live"})
     check(st == 200 and x["status"] == "live", "the operator moves it to live")
     st, seen = supa.as_user(jwt, "GET", f"/rest/v1/models?id=eq.{mid}&select=public_name,enabled,fallback_model")
-    check(len(seen) == 1 and seen[0]["enabled"] is True, "going live switches the model on: the customer sees it")
+    check(len(seen) == 1 and seen[0]["enabled"] is True, "going live releases the model: the customer sees it")
     st, seen = supa.as_user(other_jwt, "GET", f"/rest/v1/models?id=eq.{mid}&select=id")
     check(seen == [], "another org does not see it")
     st, ev = supa.as_user(jwt, "GET", f"/rest/v1/own_model_events?request_id=eq.{rid}&select=from_status,to_status,actor_kind,note&order=id")

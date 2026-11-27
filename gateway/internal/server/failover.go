@@ -73,7 +73,7 @@ func (d Deps) candidates(ctx context.Context, key *keystore.KeyInfo, m *catalog.
 			}
 		}
 	}
-	if m.FallbackModel != "" { // an own model: when its routes fail, the public model it replaces answers (billed at that model's price)
+	if m.FallbackModel != "" && !isEvalKey(key) { // an own model (an evaluation measures the model itself, so its eval key gets no fallback): when its routes fail, the public model it replaces answers (billed at that model's price)
 		if fm, found := d.Models.Resolve(key.OrgID, m.FallbackModel); found && fm != m && sameKind(m, fm) {
 			models = append(models, fm)
 		}

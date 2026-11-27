@@ -96,7 +96,7 @@ func (d Deps) explainModel(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	decision, serr := d.selectModel(org, keyID, proj, allow, sel, in.Model, in.Agent, strings.ToLower(strings.TrimSpace(in.Goal)), 0, func(m *catalog.Model) bool { return m.Capabilities.Chat })
+	decision, serr := d.selectModel(org, keyID, proj, allow, sel, in.Model, in.Agent, strings.ToLower(strings.TrimSpace(in.Goal)), 0, func(m *catalog.Model) bool { return m.Capabilities.Chat }, false)
 	out := map[string]any{"object": "selection.explanation", "decision": decision, "error": nil}
 	if serr == nil && decision.Mode == selection.ModeAuto && decision.Model == "" && strings.TrimSpace(in.Prompt) != "" {
 		// a dry run of the router for this sample prompt: the same planning code as a live request, without sessions or logging

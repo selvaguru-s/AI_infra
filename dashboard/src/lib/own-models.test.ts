@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { affordability, canAccept, canCancel, evaluateModel, isFinal, isPaid, ownModelFormProblem, paidSentence, priceMicro, quoteSentence, rankModels, suggestName, timelineSteps, trainingEstimate, type BaseModelOption, type DatasetStats } from "./own-models";
+import { gateSentence, type Gate, affordability, canAccept, canCancel, evaluateModel, isFinal, isPaid, ownModelFormProblem, paidSentence, priceMicro, quoteSentence, rankModels, suggestName, timelineSteps, trainingEstimate, type BaseModelOption, type DatasetStats } from "./own-models";
 
 const m = (o: Partial<BaseModelOption> & { id: string }): BaseModelOption => ({ display_name: o.id, hf_repo: `x/${o.id}`, family: null, params_b: 7, context_length: 32768, good_for: [], min_examples: 100, max_examples: 20000,
   license: "MIT", license_url: "https://x.com/l", train_price_usd_per_1k: 2, input_price_per_1m: 0.2, output_price_per_1m: 0.4, ...o });
@@ -105,5 +105,23 @@ describe("paying for the quote", () => {
     expect(isPaid({ charged_micro: 5, refunded_micro: null })).toBe(true);
     expect(isPaid({ charged_micro: 5, refunded_micro: 5 })).toBe(false);
     expect(isPaid({ charged_micro: 0, refunded_micro: null })).toBe(false);
+  });
+});
+
+const gate = (o: Partial<Gate>): Gate => ({ status: "passed", reason: "r", own_name: "bot-v1", source_name: "gpt-5-mini", own_avg: 0.86, source_avg: "0.90", diff: -0.04, tolerance: -0.05, own_rows: 4, own_scored: 4, source_rows: 4, source_scored: 4,
+  run_id: "r", run_status: "done", run_total: 8, run_done: 8, judge_model: "gpt-5-mini", ...o });
+describe("gateSentence (F13)", () => {
+  it("says each state in plain words", () => {
+    expect(gateSentence(gate({}))).toBe("Your model passed: bot-v1 scored 0.86 and gpt-5-mini scored 0.90 on 4 held-back examples, within the difference we allow (0.05).");
+    expect(gateSentence(gate({ status: "pending", run_done: 3 }))).toContain("(3 of 8 answers so far)");
+    expect(gateSentence(gate({ status: "pending", run_total: null }))).not.toContain("answers so far");
+    expect(gateSentence(gate({ status: "failed", reason: "the model scored 0.6 but gpt-5-mini scored 0.9 (allowed difference 0.05)" }))).toMatch(/did not pass yet: the model scored 0.6/);
+    expect(gateSentence(gate({ status: "error", reason: "the check did not finish" }))).toMatch(/could not finish.*run it again/);
+    expect(gateSentence(gate({ status: "overridden" }))).toMatch(/^Our team released your model after a review\. On the held-back examples bot-v1 scored 0.86/);
+    expect(gateSentence(gate({ status: "overridden", own_scored: 0, own_avg: null }))).toBe("Our team released your model after a review.");
+    expect(gateSentence(gate({ status: "none" }))).toMatch(/no held-back examples/);
+  });
+  it("never shows the operator's reason for an override (the database does not send it)", () => {
+    expect(gateSentence(gate({ status: "overridden", reason: "quality is fine for this narrow use case" }))).not.toContain("narrow");
   });
 });

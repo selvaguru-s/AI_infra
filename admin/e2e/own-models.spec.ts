@@ -33,6 +33,7 @@ async function cleanup() {
   await svc("DELETE", "providers?id=eq.selfhost-e2e-om");
   await svc("DELETE", "catalog_changes?label=like.*e2e-om-deliver*");
   if (project) await svc("DELETE", `own_model_requests?project_id=eq.${project}`);
+  if (project) await svc("DELETE", `eval_runs?project_id=eq.${project}`);   // the quality checks started by delivery refer to the dataset
   if (project) await svc("DELETE", `datasets?project_id=eq.${project}`);
   await svc("DELETE", `tunable_base_models?hf_repo=eq.${encodeURIComponent(REPO)}`);
   if (project) await svc("DELETE", `projects?id=eq.${project}`);
@@ -244,7 +245,7 @@ test.describe.serial("operator: own models", () => {
       base_model_id: base, base_model_repo: REPO, base_model_label: "E2E Tiny 1B", source_model: "gpt-5-mini", goal: "cheaper", created_by: customerId, status: "training",
       train_price_usd: 10, input_price_per_1m: 0.4, output_price_per_1m: 1.2, charged_micro: 0 }))[0].id as string;
     await svc("POST", "own_model_events", { request_id: id, org_id: org, to_status: "requested", actor_kind: "customer" });
-    const model = async () => (await rows(`models?owner_org_id=eq.${org}&public_name=eq.e2e-om-deliver-v1&select=enabled,fallback_model,family`))[0] as { enabled: boolean; fallback_model: string } | undefined;
+    const model = async () => (await rows(`models?owner_org_id=eq.${org}&public_name=eq.e2e-om-deliver-v1&select=enabled,released,fallback_model,family`))[0] as { enabled: boolean; released: boolean; fallback_model: string } | undefined;
     await signIn(page);
     await page.goto(`/own-models/${id}`);
     await expect(page.getByRole("button", { name: "Go live" })).toHaveCount(0);
@@ -265,14 +266,29 @@ test.describe.serial("operator: own models", () => {
     await dlg.getByRole("button", { name: "Deliver", exact: true }).click();
     await expect(page.getByTestId("request-status")).toHaveText("Delivered");
     await expect(page.getByTestId("model-line")).toContainText("e2e-om-deliver-v1 on the server as e2e-om-deliver-v1");
-    expect(await model()).toMatchObject({ enabled: false, fallback_model: "gpt-5-mini" });
+    expect(await model()).toMatchObject({ enabled: true, released: false, fallback_model: "gpt-5-mini" });
     const route = (await rows(`model_routes?provider=eq.selfhost-e2e-om&select=provider_model_id,input_price,output_price,enabled`)) as { provider_model_id: string; input_price: number; output_price: number }[];
     expect(route.map((r) => [r.provider_model_id, Number(r.input_price), Number(r.output_price)])).toEqual([["e2e-om-deliver-v1", 0.4, 1.2]]);
     await expect(page.getByRole("button", { name: "Deliver the model" })).toHaveCount(0);
-    // go live switches it on; retire switches it off (with a reason)
-    await page.getByRole("button", { name: "Go live" }).click();
+    // the quality check decides: no passing check, no Go live; the operator can release it by hand with a written reason
+    await expect(page.getByTestId("gate")).toBeVisible();
+    await expect(page.getByTestId("gate-status")).toHaveAttribute("data-status", /pending|error/);
+    await expect(page.getByRole("button", { name: "Go live", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "Release without a passing check" }).click();
+    const rel = page.getByRole("dialog", { name: "Release e2e-om-deliver without a passing check?" });
+    await rel.getByLabel("Reason (at least 10 characters)").fill("short");
+    await rel.getByRole("button", { name: "Release and go live" }).click();
+    await expect(rel).toContainText("at least 10 characters");   // the error is inside the dialog
+    expect((await model())!.released).toBe(false);
+    await rel.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    await axeClean(page, "release dialog");
+    await rel.getByLabel("Reason (at least 10 characters)").fill("tested by hand on the customer's real prompts");
+    await rel.getByRole("button", { name: "Release and go live" }).click();
     await expect(page.getByTestId("request-status")).toHaveText("Live");
-    expect((await model())!.enabled).toBe(true);
+    expect(await model()).toMatchObject({ enabled: true, released: true });
+    await expect(page.getByTestId("gate-override")).toContainText("tested by hand on the customer's real prompts");
+    const audit = (await rows(`audit_log?action=eq.own_model.gate_overridden&target_id=eq.${id}&select=metadata`)) as { metadata: { reason: string } }[];
+    expect(audit).toHaveLength(1);
     await page.getByRole("button", { name: "Retire" }).click();
     const ret = page.getByRole("dialog", { name: "Retire: e2e-om-deliver" });
     await expect(ret.getByRole("button", { name: "Retire" })).toBeDisabled();

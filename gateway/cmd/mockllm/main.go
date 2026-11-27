@@ -19,6 +19,7 @@
 //
 //	[[mock:judge]]            -> a repeatable score between 0.50 and 0.99 (from the request text); verdict if the prompt asks for one
 //	[[mock:judge=0.75]]       -> that score
+//	[[mock:judge=weak]]       -> 0.3 for an answer that contains the text "[weak]", else 0.9 (own-model quality check tests: a server started with MOCK_ANSWER_SUFFIX=" [weak]" scores low)
 //	[[mock:judge=bad]]        -> a reply that is not JSON, every time
 //	[[mock:judge=badonce]]    -> not JSON the first time; valid JSON when the prompt carries the retry marker "REPLY WITH JSON ONLY"
 //
@@ -100,6 +101,11 @@ func judgeReply(text string) (string, bool) {
 		return "", false
 	}
 	switch mode {
+	case "weak":
+		mode = "0.9"
+		if strings.Contains(t, "[weak]") {
+			mode = "0.3"
+		}
 	case "bad":
 		return "I think the answer is pretty good overall, maybe a seven out of ten.", true
 	case "badonce":
@@ -289,6 +295,7 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 	if whoami {
 		reply += " [key=" + tail(tok, 8) + "]"
 	}
+	reply += answerSuffix
 	if nWords > 0 {
 		ws := make([]string, nWords)
 		for i := range ws {
@@ -400,6 +407,9 @@ func streamReply(w http.ResponseWriter, r *http.Request, model, reply, tool stri
 	fl.Flush()
 	completed.Add(1)
 }
+
+// answerSuffix (MOCK_ANSWER_SUFFIX) is appended to every ordinary answer: a mock that plays a weaker model (see judge=weak).
+var answerSuffix = os.Getenv("MOCK_ANSWER_SUFFIX")
 
 func main() {
 	addr := os.Getenv("MOCK_ADDR")

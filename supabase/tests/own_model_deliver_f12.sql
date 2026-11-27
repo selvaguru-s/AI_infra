@@ -79,8 +79,8 @@ select pg_temp.check((select status = 'delivered' and model_id is not null and a
 reset role;
 select model_id as mid from public.own_model_requests where id = :'r1' \gset
 select pg_temp.check((select public_name = 'dl-one-v1' and owner_org_id = :'org' and kind = 'chat' and family = 'dlfam' and context_length = 4096 and fallback_model = :'src'
-                             and capabilities ->> 'chat' = 'true' and not enabled from public.models where id = :'mid'),
-                     'the private model <name>-v1 belongs to the customer, is a chat model of the base family, falls back to the model it replaces and starts SWITCHED OFF');
+                             and capabilities ->> 'chat' = 'true' and enabled and not released from public.models where id = :'mid'),
+                     'the private model <name>-v1 belongs to the customer, is a chat model of the base family, falls back to the model it replaces and starts ENABLED BUT UNRELEASED');
 select pg_temp.check((select count(*) = 1 and bool_and(provider = 'selfhost-dl' and provider_model_id = 'dl-one-v1-lora' and priority = 1 and input_price = 0.4 and output_price = 1.2 and enabled and verified_at is not null and deployed_at is not null)
                         from public.model_routes where model_id = :'mid'), 'its one route is on the chosen server at the quoted prices, verified and deployed');
 select pg_temp.check((select to_status = 'delivered' and note = 'trained on 1 GPU' and actor_kind = 'operator' from public.own_model_events where request_id = :'r1' order by id desc limit 1), 'the history has the delivery and its note');
@@ -90,9 +90,10 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000005400a1');
 select pg_temp.check((select count(*) = 0 from public.models where id = :'mid'), 'a delivered model is not visible to the customer until it is live');
 reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-0000005400c1');
+select public.platform_override_own_model_gate(:'r1', 'released by hand in the deliver test');
 select pg_temp.check((select status = 'live' from public.platform_own_model_move(:'r1', 'live')), 'going live');
 reset role;
-select pg_temp.check((select enabled from public.models where id = :'mid'), 'going live switches the model on');
+select pg_temp.check((select enabled and released from public.models where id = :'mid'), 'going live releases the model');
 select pg_temp.as_user('00000000-0000-0000-0000-0000005400a1');
 select pg_temp.check((select count(*) = 1 and bool_and(owner_org_id = :'org') from public.models where id = :'mid'), 'the owner org sees its live model');
 reset role;
@@ -114,7 +115,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000005400c1');
 select public.platform_deliver_own_model(:'r2', 'selfhost-dl', 'dl-two-v1');
 select pg_temp.check((select status = 'failed' and refunded_micro = 20000000 from public.platform_own_model_move(:'r2', 'failed', 'did not pass')), 'a delivered model that fails is refunded');
 reset role;
-select pg_temp.check((select not enabled from public.models where public_name = 'dl-two-v1' and owner_org_id = :'org'), 'and stays switched off');
+select pg_temp.check((select not enabled and not released from public.models where public_name = 'dl-two-v1' and owner_org_id = :'org'), 'and is switched off');
 insert into public.models (public_name, display_name, context_length) values ('dl-three-v1', 'a public model', 8192);
 select pg_temp.mk('dl-three', 'training') as r3 \gset
 reset role;

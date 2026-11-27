@@ -140,7 +140,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000005200a1');
 select public.own_model_accept_quote(:'r5');
 reset role;
 select pg_temp.as_admin('00000000-0000-0000-0000-0000005200c1');
-select public.platform_own_model_move(:'r5', 'training'); select public.platform_deliver_own_model(:'r5', 'selfhost-ch', 'ch-four-v1'); select public.platform_own_model_move(:'r5', 'live');
+select public.platform_own_model_move(:'r5', 'training'); select public.platform_deliver_own_model(:'r5', 'selfhost-ch', 'ch-four-v1'); select public.platform_override_own_model_gate(:'r5', 'released by hand in the charge test'); select public.platform_own_model_move(:'r5', 'live');
 select pg_temp.check((select status = 'retired' and refunded_micro is null from public.platform_own_model_move(:'r5', 'retired')), 'a live model that is retired keeps its charge (no refund)');
 reset role;
 select pg_temp.check(pg_temp.bal(:'org') = 90000000, 'the balance is $90.00: only the live model stays paid');

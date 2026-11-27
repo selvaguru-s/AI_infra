@@ -29,6 +29,7 @@ async function operatorRpc(fn: string, body: unknown) {
 }
 async function wipe() {
   await deleteRows(`own_model_requests?project_id=eq.${project}`);
+  await deleteRows(`eval_runs?project_id=eq.${project}`);   // the quality check started by delivery refers to the dataset
   await deleteRows(`datasets?project_id=eq.${project}`);
   await deleteRows(`models?owner_org_id=eq.${org}&public_name=eq.pw-live-v1`);
   await deleteRows("providers?id=eq.selfhost-pw-om");
@@ -246,6 +247,17 @@ test.describe.serial("own models", () => {
     await expect(page.getByTestId("own-model-live")).toHaveCount(0);
     await page.goto("/models");
     await expect(page.getByTestId("your-models")).toHaveCount(0); // delivered, not live: not shown, not callable
+    // the quality check has not passed (no eval worker runs here): going live is refused until the operator overrides it with a reason
+    await expect(operatorRpc("platform_own_model_move", { p_request: id, p_to: "live" })).rejects.toThrow(/quality check/);
+    await page.goto(`/own-models/${id}`);
+    await expect(page.getByTestId("gate-status")).toBeVisible();
+    await expect(page.getByTestId("gate-text")).not.toContainText("released by hand");
+    await operatorRpc("platform_override_own_model_gate", { p_request: id, p_reason: "released by hand in the browser test" });
+    await page.goto(`/own-models/${id}`);
+    await expect(page.getByTestId("gate-status")).toHaveText("Released after a review");
+    await expect(page.getByTestId("gate-text")).toContainText("Our team released your model after a review.");
+    await expect(page.getByTestId("gate-text")).not.toContainText("browser test");   // the operator's reason is never shown to the customer
+    expect(await axeSerious(page)).toEqual([]);
     await operatorRpc("platform_own_model_move", { p_request: id, p_to: "live" });
     await page.goto(`/own-models/${id}`);
     await expect(page.getByTestId("request-status")).toHaveText("Live");

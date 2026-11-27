@@ -12,13 +12,14 @@ import { Badge } from "@gateway/ui/components/ui/badge";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { acceptOwnModelQuote, cancelOwnModelRequest } from "@/app/(app)/own-models-actions";
-import { affordability, canAccept, canCancel, GOALS, hasQuote, isFinal, isPaid, paidSentence, quoteSentence, STATUS_NOTE, STATUS_WORD, timelineSteps } from "@/lib/own-models";
+import { affordability, canAccept, canCancel, GOALS, gateSentence, GATE_TITLE, hasQuote, isFinal, isPaid, paidSentence, quoteSentence, STATUS_NOTE, STATUS_WORD, timelineSteps } from "@/lib/own-models";
 import type { EventRow, RequestRow } from "@/lib/own-models-store";
+import type { Gate } from "@/lib/own-models";
 import { savingsDetail, savingsHeadline, type Savings } from "@/lib/savings-own-model";
 
 const WHO = { customer: "You", operator: "Our team", system: "System" } as const;
 
-export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, canCancel: mayCancel, savings, balanceMicro }: { request: RequestRow; events: EventRow[]; canAccept: boolean; canCancel: boolean; savings: Savings; balanceMicro: number | null }) {
+export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, canCancel: mayCancel, savings, balanceMicro, gate }: { request: RequestRow; events: EventRow[]; canAccept: boolean; canCancel: boolean; savings: Savings; balanceMicro: number | null; gate: Gate | null }) {
   const router = useRouter();
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
@@ -68,6 +69,16 @@ export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, c
         </Card>
       )}
 
+      {gate ? (
+        <Card data-testid="gate">
+          <CardHeader><CardTitle>Quality check</CardTitle><CardDescription>Before your model goes live it answers the examples we held back from training, next to {r.source_model}, and a judge scores both. The check is charged to your credit like any evaluation (we cap it at $2).</CardDescription></CardHeader>
+          <CardContent className="flex flex-col gap-2 text-sm">
+            <p><Badge variant="outline" data-testid="gate-status" data-status={gate.status}>{GATE_TITLE[gate.status]}</Badge></p>
+            <p data-testid="gate-text">{gateSentence(gate)}</p>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {r.model_id && r.status === "live" && (
         <Card data-testid="own-model-live">
           <CardHeader><CardTitle>Your model is live</CardTitle><CardDescription>Call it by name from the API, the Playground and your apps, like any other model.</CardDescription></CardHeader>
@@ -114,7 +125,7 @@ export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, c
         <div className="flex flex-col gap-3 text-sm">
           {err && <FlashAlert flash={{ kind: "danger", text: err }} />}
           <p>{quoteSentence(r)}</p>
-          <p>By accepting you agree to this price and ask us to start training <strong>{r.name}</strong>.</p>
+          <p>By accepting you agree to this price and ask us to start training <strong>{r.name}</strong>. After training we check the model on examples we held back from training; that check is charged to your credit (we cap it at $2).</p>
           <p data-testid="charge-note"><strong>{afford.price} is taken from your credit now</strong>{afford.balance ? ` (your balance is ${afford.balance})` : ""}. You get all of it back if you cancel before training starts, or if we decline the request or the training does not work out.</p>
         </div>
       </Dialog>

@@ -49,3 +49,18 @@ func TestJudgeReply(t *testing.T) {
 		t.Fatal("badonce succeeds on the retry marker:", again)
 	}
 }
+
+func TestJudgeWeakScoresTheMarkedAnswerLow(t *testing.T) {
+	hdr := "### EVALUATION REQUEST\nQUESTION: [[mock:judge=weak]] what?\nANSWER: "
+	score := func(answer string) float64 {
+		r, ok := judgeReply(hdr + answer)
+		var out map[string]any
+		if !ok || json.Unmarshal([]byte(r), &out) != nil {
+			t.Fatalf("%q", r)
+		}
+		return out["score"].(float64)
+	}
+	if score("Mock reply to: what?") != 0.9 || score("Mock reply to: what? [weak]") != 0.3 {
+		t.Fatal("a normal answer scores 0.9, an answer from the weak mock scores 0.3")
+	}
+}

@@ -20,6 +20,7 @@ type Run struct {
 	RubricKind      string   `json:"rubric_kind"`
 	RubricText      string   `json:"rubric_text"`
 	CompareOriginal bool     `json:"compare_original"`
+	HeldOutOnly     bool     `json:"held_out_only"` // score only the items held back for testing (an own model's quality check: the rest is what it was trained on)
 	MaxCostUSD      *float64 `json:"max_cost_usd"`
 	ProgressTotal   int      `json:"progress_total"`
 	ProgressDone    int      `json:"progress_done"`

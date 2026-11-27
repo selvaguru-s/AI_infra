@@ -18,6 +18,7 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/gwctx"
 	"github.com/selva/ai-gateway/gateway/internal/keystore"
 	"github.com/selva/ai-gateway/gateway/internal/providers"
+	"github.com/selva/ai-gateway/gateway/internal/systemkey"
 )
 
 const (
@@ -26,6 +27,25 @@ const (
 )
 
 // ModelResolver is satisfied by *catalog.Manager.
+// previewResolver is the optional extra of a model catalog: it also finds an organization's unreleased own models (see catalog.Snapshot.ResolvePreview).
+type previewResolver interface {
+	ResolvePreview(orgID, name string) (*catalog.Model, bool)
+}
+
+// isEvalKey: the organization's own evaluation system key (module 3.9): the one caller allowed to reach an own model before it is released, so its
+// quality check can run. It is also served WITHOUT the fallback model: an evaluation must measure the model itself, not the model that replaces it.
+func isEvalKey(key *keystore.KeyInfo) bool { return key != nil && key.SystemPurpose == systemkey.Eval }
+
+// resolveFor finds a model for this key: released models, plus the org's unreleased own models for its eval key.
+func (d Deps) resolveFor(key *keystore.KeyInfo, name string) (*catalog.Model, bool) {
+	if isEvalKey(key) {
+		if pr, ok := d.Models.(previewResolver); ok {
+			return pr.ResolvePreview(key.OrgID, name)
+		}
+	}
+	return d.Models.Resolve(key.OrgID, name)
+}
+
 type ModelResolver interface {
 	Resolve(orgID, name string) (*catalog.Model, bool)
 	List(orgID string) []*catalog.Model
@@ -80,7 +100,7 @@ func (d Deps) lookupModelInner(w http.ResponseWriter, r *http.Request, key *keys
 		writeErrorCode(w, r, perr.Status, kindBadRequest, perr.Code, perr.Message)
 		return nil, false
 	}
-	dec, serr := d.selectModel(key.OrgID, key.ID, key.ProjectID, key.AllowedModels, key.Selection, name, strings.TrimSpace(r.Header.Get("X-Agent")), strings.ToLower(strings.TrimSpace(r.Header.Get("x-gateway-goal"))), rollOf(gwctx.RequestID(r.Context()), "canary"), need)
+	dec, serr := d.selectModel(key.OrgID, key.ID, key.ProjectID, key.AllowedModels, key.Selection, name, strings.TrimSpace(r.Header.Get("X-Agent")), strings.ToLower(strings.TrimSpace(r.Header.Get("x-gateway-goal"))), rollOf(gwctx.RequestID(r.Context()), "canary"), need, isEvalKey(key))
 	if serr == nil && dec.Mode == selection.ModeAuto && dec.Model == "" {
 		serr = d.routeAuto(w, r, key, &dec) // module 3.13b: the router picks the model for this request
 	}
@@ -100,7 +120,7 @@ func (d Deps) lookupModelInner(w http.ResponseWriter, r *http.Request, key *keys
 		writeErrorCode(w, r, perr.Status, kindBadRequest, perr.Code, perr.Message)
 		return nil, false
 	}
-	model, ok := d.Models.Resolve(key.OrgID, dec.Model)
+	model, ok := d.resolveFor(key, dec.Model)
 	if !ok { // the catalog changed between the two lookups: extremely rare
 		writeErrorCode(w, r, http.StatusNotFound, kindNotFound, "model_not_found", fmt.Sprintf("The model '%s' does not exist or you do not have access to it.", dec.Model))
 		return nil, false
@@ -123,10 +143,14 @@ func (d Deps) lookupModelInner(w http.ResponseWriter, r *http.Request, key *keys
 
 // selectModel runs the resolver with the catalog and allowlist of one org/key. Shared by live requests and the
 // "Why this model?" dry run, so both always give the same answer.
-func (d Deps) selectModel(orgID, keyID, projectID string, allowed []string, sel keystore.Selection, name, agent, goalHeader string, roll int, need func(*catalog.Model) bool) (selection.Decision, *selection.Error) {
+func (d Deps) selectModel(orgID, keyID, projectID string, allowed []string, sel keystore.Selection, name, agent, goalHeader string, roll int, need func(*catalog.Model) bool, preview bool) (selection.Decision, *selection.Error) {
+	resolve := d.Models.Resolve // preview: the organization's eval key also sees its unreleased own models
+	if pr, ok := d.Models.(previewResolver); ok && preview {
+		resolve = pr.ResolvePreview
+	}
 	env := selection.Env{
 		Lookup: func(n string) (string, bool) {
-			if m, ok := d.Models.Resolve(orgID, n); ok {
+			if m, ok := resolve(orgID, n); ok {
 				return m.PublicName, true
 			}
 			return "", false
@@ -134,7 +158,7 @@ func (d Deps) selectModel(orgID, keyID, projectID string, allowed []string, sel 
 		Allowed: func(n, c string) bool { return modelAllowed(allowed, n) || modelAllowed(allowed, c) },
 	}
 	if need != nil {
-		env.Fits = func(c string) bool { m, ok := d.Models.Resolve(orgID, c); return ok && need(m) }
+		env.Fits = func(c string) bool { m, ok := resolve(orgID, c); return ok && need(m) }
 	}
 	return selection.Resolve(name, agent, sel, selection.Config{KeyID: keyID, ProjectID: projectID, PlatformDefault: d.PlatformDefaultModel, AutoAvailable: d.autoAvailable(), GoalHeader: goalHeader, Roll: roll}, env)
 }

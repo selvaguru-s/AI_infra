@@ -87,7 +87,7 @@ export const STATUS_NOTE: Record<RequestStatus, string> = {
   quoted: "Our price is below. Nothing starts until you accept it.",
   accepted: "You accepted the price. Training starts soon.",
   training: "Your model is being trained.",
-  delivered: "Your model is trained. It is checked against your test examples before it goes live.",
+  delivered: "Your model is trained. It is being checked on the examples we held back before it goes live.",
   live: "Your model is live. Use it by name like any other model.",
   retired: "This model was retired and is no longer served.",
   rejected: "We could not take this request. The reason is in the history below.",
@@ -145,3 +145,28 @@ export function paidSentence(p: Paid): string {
 }
 /** True while the customer has paid and not been refunded. */
 export const isPaid = (p: Paid) => Number(p.charged_micro ?? 0) > 0 && Number(p.refunded_micro ?? 0) === 0;
+
+// ---------------------------------------------------------------- the quality check (F13)
+// After training, the new model and the model it replaces answer the examples that were held back from training, and a judge scores both. The model goes live
+// only when it passed (or our team released it after a review). The check is charged to the customer's credit like any evaluation (capped at $2).
+
+export type GateStatus = "none" | "pending" | "error" | "failed" | "passed" | "overridden";
+export type Gate = {
+  status: GateStatus; reason: string; own_name: string; source_name: string; own_avg: number | string | null; source_avg: number | string | null; diff: number | string | null; tolerance: number | string;
+  own_rows: number; own_scored: number; source_rows: number; source_scored: number; run_id: string | null; run_status: string | null; run_total: number | null; run_done: number | null;
+  judge_model: string | null;
+};
+export const GATE_TITLE: Record<GateStatus, string> = { none: "No check", pending: "Checking", error: "Check could not finish", failed: "Did not pass", passed: "Passed", overridden: "Released after a review" };
+const score = (v: number | string | null) => (v === null || v === undefined ? "—" : Number(v).toFixed(2));
+/** The check in plain words for the request page. */
+export function gateSentence(g: Gate): string {
+  const scores = `${g.own_name} scored ${score(g.own_avg)} and ${g.source_name} scored ${score(g.source_avg)}`;
+  switch (g.status) {
+    case "pending": return `We are checking your model on the examples we held back from training${g.run_total ? ` (${g.run_done ?? 0} of ${g.run_total} answers so far)` : ""}. It goes live when it does about as well as ${g.source_name}.`;
+    case "passed": return `Your model passed: ${scores} on ${g.own_scored} held-back examples, within the difference we allow (${Math.abs(Number(g.tolerance)).toFixed(2)}).`;
+    case "failed": return `Your model did not pass yet: ${g.reason}. Our team will look at it with you.`;
+    case "error": return `The check could not finish: ${g.reason}. Our team will run it again.`;
+    case "overridden": return `Our team released your model after a review.${g.own_scored > 0 ? ` On the held-back examples ${scores}.` : ""}`;
+    default: return "There were no held-back examples, so our team checked your model by hand before releasing it.";
+  }
+}

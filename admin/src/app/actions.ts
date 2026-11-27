@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { baseModelPatch, validateBaseModelForm, type BaseModelForm } from "@/lib/base-models";
-import { ADAPTER_NAME, quoteProblem, type MoveTo, type QuoteForm } from "@/lib/own-models";
+import { ADAPTER_NAME, overrideProblem, quoteProblem, toleranceProblem, type MoveTo, type QuoteForm } from "@/lib/own-models";
 import {
   modelPatch, offerPatch, providerPatch, validateAliasForm, validateModelForm, validateOfferForm, validatePricePatch, validateProviderForm,
   type Change, type ModelForm, type OfferForm, type ProviderForm,
@@ -267,12 +267,46 @@ export async function moveOwnModel(id: string, to: MoveTo, note: string): Promis
 
 /** Deliver a trained model: creates the customer's private model and its route on the chosen self-hosted server at the quoted prices. The model stays
  *  switched off until it goes live. The database checks everything again (operators only, status, server, name). */
-export async function deliverOwnModel(id: string, provider: string, adapter: string, note: string): Promise<ActionResult> {
-  if (!UUID.test(id) || !/^[a-z0-9_-]{1,40}$/.test(provider) || !ADAPTER_NAME.test(adapter.trim()) || note.length > 1000) return { ok: false, error: "Invalid request." };
+export async function deliverOwnModel(id: string, provider: string, adapter: string, note: string, judge: string): Promise<ActionResult> {
+  if (!UUID.test(id) || !/^[a-z0-9_-]{1,40}$/.test(provider) || !ADAPTER_NAME.test(adapter.trim()) || note.length > 1000 || !/^[a-z0-9][a-z0-9._/-]{0,99}$/.test(judge || "a")) return { ok: false, error: "Invalid request." };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("platform_deliver_own_model", { p_request: id, p_provider: provider, p_adapter: adapter.trim(), p_note: note.trim() || null });
+  const { error } = await supabase.rpc("platform_deliver_own_model", { p_request: id, p_provider: provider, p_adapter: adapter.trim(), p_note: note.trim() || null, p_judge: judge || null });
   if (error) return fail(error, "Could not deliver the model.");
   revalidatePath("/own-models");
   revalidatePath(`/own-models/${id}`);
-  return { ok: true, message: "Delivered. The model exists but is switched off until you press Go live." };
+  return { ok: true, message: "Delivered. The quality check is running; the model goes live when it passed (or you release it by hand)." };
+}
+
+/** Release a model whose quality check did not pass (or never ran) with a written reason; the reason is kept in the audit log. */
+export async function overrideOwnModelGate(id: string, reason: string): Promise<ActionResult> {
+  if (!UUID.test(id)) return { ok: false, error: "Invalid request." };
+  const bad = overrideProblem(reason);
+  if (bad) return { ok: false, error: bad };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_override_own_model_gate", { p_request: id, p_reason: reason.trim() });
+  if (error) return fail(error, "Could not override the check.");
+  revalidatePath(`/own-models/${id}`);
+  return { ok: true, message: "The check is overridden. You can go live now." };
+}
+
+/** Start the quality check again (after it errored or failed). */
+export async function rerunOwnModelGate(id: string): Promise<ActionResult> {
+  if (!UUID.test(id)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_rerun_own_model_gate", { p_request: id });
+  if (error) return fail(error, "Could not start the check again.");
+  revalidatePath(`/own-models/${id}`);
+  return { ok: true, message: "The check runs again. It is charged to the customer's credit like the first one." };
+}
+
+/** How far below the model it replaces the new model may score (typed as 0.05, stored as -0.05). */
+export async function setOwnModelTolerance(id: string, typed: string): Promise<ActionResult> {
+  if (!UUID.test(id)) return { ok: false, error: "Invalid request." };
+  const t = toleranceProblem(typed);
+  if (!t.ok) return t;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_set_own_model_tolerance", { p_request: id, p_tolerance: t.value });
+  if (error) return fail(error, "Could not change the allowed difference.");
+  revalidatePath(`/own-models/${id}`);
+  return { ok: true, message: "Saved." };
 }

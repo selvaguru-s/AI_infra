@@ -43,6 +43,7 @@ type Model struct {
 	Kind            string       `json:"kind"` // chat, audio, embeddings, image, stt, tts, realtime, rerank, ocr, video; "" in an older row
 	ContextLength   int          `json:"context_length"`
 	MaxOutputTokens *int         `json:"max_output_tokens"`
+	Released        *bool        `json:"released"`       // false: a customer's own model that is trained but not released yet; only its organization's eval key can call it (nil = an older row = released)
 	FallbackModel   string       `json:"fallback_model"` // a customer's own model: the public model that answers when every route of this one fails ("" = none)
 	Enabled         bool         `json:"enabled"`
 	CreatedAt       time.Time    `json:"created_at"`
@@ -52,6 +53,9 @@ type Model struct {
 	// Routes is RawRoutes filtered to enabled routes, sorted by priority (1 first). Set by Build.
 	Routes []Route `json:"-"`
 }
+
+// IsReleased: an own model is released when its request went live. Public models and older rows always are.
+func (m *Model) IsReleased() bool { return m.Released == nil || *m.Released }
 
 // EffectiveKind is the kind the gateway serves a model as. A model that can embed and cannot chat is an embeddings model whatever its kind says: the column
 // defaults to 'chat', and a model made before the operator tools could set a kind (or in the SQL editor) would otherwise be refused for the one thing it does.
@@ -75,6 +79,7 @@ type Snapshot struct {
 	public   map[string]*Model            // public_name -> model
 	aliases  map[string]*Model            // alias -> public model
 	byOrg    map[string]map[string]*Model // org id -> public_name -> tenant-owned model
+	preview  map[string]map[string]*Model // org id -> public_name -> tenant-owned model that is trained but not released: visible to that org's eval key only (ResolvePreview)
 	Count    int
 	LoadedAt time.Time
 }
@@ -85,6 +90,7 @@ func Build(rows []Model, loadedAt time.Time) *Snapshot {
 		public:   map[string]*Model{},
 		aliases:  map[string]*Model{},
 		byOrg:    map[string]map[string]*Model{},
+		preview:  map[string]map[string]*Model{},
 		LoadedAt: loadedAt,
 	}
 	for i := range rows {
@@ -93,6 +99,15 @@ func Build(rows []Model, loadedAt time.Time) *Snapshot {
 			continue
 		}
 		m.Routes = enabledSorted(m.RawRoutes)
+		if !m.IsReleased() { // not released: never in any list or normal lookup; only its own organization's eval key can reach it
+			if m.OwnerOrgID != nil {
+				if s.preview[*m.OwnerOrgID] == nil {
+					s.preview[*m.OwnerOrgID] = map[string]*Model{}
+				}
+				s.preview[*m.OwnerOrgID][m.PublicName] = &m
+			}
+			continue
+		}
 		if m.OwnerOrgID != nil {
 			if s.byOrg[*m.OwnerOrgID] == nil {
 				s.byOrg[*m.OwnerOrgID] = map[string]*Model{}
@@ -150,6 +165,17 @@ func (s *Snapshot) Resolve(orgID, name string) (*Model, bool) {
 		return m, true
 	}
 	return nil, false
+}
+
+// ResolvePreview is Resolve plus the organization's unreleased own models: for the organization's own eval key (the quality check runs before release).
+func (s *Snapshot) ResolvePreview(orgID, name string) (*Model, bool) {
+	if s == nil {
+		return nil, false
+	}
+	if m, ok := s.preview[orgID][name]; ok {
+		return m, true
+	}
+	return s.Resolve(orgID, name)
 }
 
 // PublicModels lists public models sorted by name (for GET /v1/models, module 1.12).

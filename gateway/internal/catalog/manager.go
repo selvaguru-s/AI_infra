@@ -42,6 +42,11 @@ func (m *Manager) List(orgID string) []*Model { return m.Current().ModelsFor(org
 // Resolve is a convenience over Current().
 func (m *Manager) Resolve(orgID, name string) (*Model, bool) { return m.Current().Resolve(orgID, name) }
 
+// ResolvePreview is Resolve plus the org's unreleased own models (its eval key only).
+func (m *Manager) ResolvePreview(orgID, name string) (*Model, bool) {
+	return m.Current().ResolvePreview(orgID, name)
+}
+
 // Load does the initial load: Supabase first (freshest); if it is down, the Redis mirror.
 func (m *Manager) Load(ctx context.Context) error {
 	err := m.refresh(ctx)

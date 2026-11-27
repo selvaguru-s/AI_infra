@@ -11,12 +11,12 @@ VENV=$E2E_DIR/.venv
 parked() { echo "PARKED: $1 (until module $2)"; }
 [ -d $VENV ] || { python3 -m venv $VENV && $VENV/bin/pip install -q -r $E2E_DIR/requirements.txt; }
 redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
-(cd "$GATEWAY_DIR" && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/monitorworker-bin ./cmd/monitorworker && go build -o /tmp/scoreworker-bin ./cmd/scoreworker && go build -o /tmp/suggestionworker-bin ./cmd/suggestionworker && go build -o /tmp/collectorworker-bin ./cmd/collectorworker && go build -o /tmp/builderworker-bin ./cmd/builderworker)
+(cd "$GATEWAY_DIR" && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/monitorworker-bin ./cmd/monitorworker && go build -o /tmp/scoreworker-bin ./cmd/scoreworker && go build -o /tmp/suggestionworker-bin ./cmd/suggestionworker && go build -o /tmp/collectorworker-bin ./cmd/collectorworker && go build -o /tmp/builderworker-bin ./cmd/builderworker)
 pkill -x gateway-bin 2>/dev/null || true; pkill -x mockllm-bin 2>/dev/null || true
 rm -f /tmp/otlp-e2e.jsonl
 pkill -f otlp_collector.py 2>/dev/null || true
 $VENV/bin/python $E2E_DIR/otlp_collector.py 4318 /tmp/otlp-e2e.jsonl >/tmp/otlp-collector.log 2>&1 &
-trap 'pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null; $VENV/bin/python $E2E_DIR/a1_fixture.py delete >/dev/null 2>&1; $VENV/bin/python $E2E_DIR/selfhost_e2e.py delete >/dev/null 2>&1' EXIT
+trap 'pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null; $VENV/bin/python $E2E_DIR/a1_fixture.py delete >/dev/null 2>&1; $VENV/bin/python $E2E_DIR/selfhost_e2e.py delete >/dev/null 2>&1; $VENV/bin/python $E2E_DIR/own_model_gate_e2e.py delete >/dev/null 2>&1' EXIT
 MOCK_ADDR=:9001 /tmp/mockllm-bin >/tmp/mockllm.log 2>&1 &
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway.log 2>&1 &
 sleep 2.5
@@ -142,6 +142,18 @@ sleep 2
 wait_up 8099 8100
 GATEWAY_URL=http://localhost:8099 GATEWAY_DEAD_URL=http://localhost:8100 MOCK_SELFHOST=http://127.0.0.1:9014 SELFHOST_KEY_TAIL=key-vllm1 $VENV/bin/python $E2E_DIR/selfhost_e2e.py
 $VENV/bin/python $E2E_DIR/selfhost_e2e.py delete
+
+# Own-model quality gate (F13): two own models on two mock servers (one answers like the model it replaces, one is weaker: MOCK_ANSWER_SUFFIX), the real eval worker
+# scores them on the held-out examples with the mock judge, and the gate passes, fails and is overridden. `create` runs BEFORE the gateway starts (it registers providers at start).
+$VENV/bin/python $E2E_DIR/own_model_gate_e2e.py create
+MOCK_ADDR=:9016 /tmp/mockllm-bin >/tmp/mockllm-gate-good.log 2>&1 &
+MOCK_ADDR=:9017 MOCK_ANSWER_SUFFIX=" [weak]" /tmp/mockllm-bin >/tmp/mockllm-gate-weak.log 2>&1 &
+GATEWAY_ADDR=:8102 KEY_CACHE_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 CATALOG_REFRESH_SECONDS=1 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 \
+  SELFHOST_GATE_GOOD_API_KEY=key-good SELFHOST_GATE_GOOD_BASE_URL=http://127.0.0.1:9016 SELFHOST_GATE_WEAK_API_KEY=key-weak SELFHOST_GATE_WEAK_BASE_URL=http://127.0.0.1:9017 \
+  /tmp/gateway-bin >/tmp/gateway-gate.log 2>&1 &
+sleep 2
+wait_up 8102
+GATEWAY_URL=http://localhost:8102 EVALWORKER=/tmp/evalworker-bin $VENV/bin/python $E2E_DIR/own_model_gate_e2e.py
 
 # Intelligence foundations (3.1a + 3.1b): eval system key, new log columns, mock embeddings similarity (ClickHouse part skipped if not running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/intel_foundations_e2e.py

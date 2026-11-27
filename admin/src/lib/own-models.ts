@@ -27,11 +27,11 @@ export type ExportRow = { id: number; at: string; actor_email: string | null; pa
 export type EventRow = { id: number; from_status: RequestStatus | null; to_status: RequestStatus; actor_kind: "customer" | "operator" | "system"; note: string | null; created_at: string };
 export type Detail = {
   request: Omit<QueueRow, "train_price_usd"> & {
-    model_id: string | null; adapter_name: string | null;
+    model_id: string | null; adapter_name: string | null; eval_run_id: string | null; judge_model: string | null; gate_tolerance: number | string;
     train_price_usd: number | string | null; input_price_per_1m: number | string | null; output_price_per_1m: number | string | null; quote_note: string | null; note: string | null; base_model_repo: string; dataset_id: string | null;
     charged_micro: number | string | null; refunded_micro: number | string | null;
   };
-  selfhost_providers: { id: string; display_name: string; enabled: boolean }[];
+  selfhost_providers: { id: string; display_name: string; enabled: boolean }[]; judge_models: string[]; gate: Gate;
   suggested: { train_price_usd_per_1k: number | string; input_price_per_1m: number | string; output_price_per_1m: number | string } | null;
   events: EventRow[]; dataset_available: boolean; report: Record<string, unknown> | null; preview: { train: ExportExample[]; held_out: ExportExample[] }; can_export: boolean; exports: ExportRow[];
 };
@@ -95,15 +95,42 @@ export const MOVES: Record<RequestStatus, readonly { to: MoveTo; label: string; 
 };
 /** Delivering (making the model and its route) is its own dialog: only a request in training can be delivered. */
 export const canDeliver = (s: RequestStatus) => s === "training";
-export type DeliverForm = { provider: string; adapter: string; note: string };
+export type DeliverForm = { provider: string; adapter: string; note: string; judge: string };
 export const ADAPTER_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/;
 /** The name vLLM serves the model under (the --lora-modules name): by default the model's own name, so a response names the model the customer called. */
-export const deliverDefaults = (name: string, servers: { id: string; enabled: boolean }[]): DeliverForm => ({ provider: servers.find((p) => p.enabled)?.id ?? "", adapter: `${name}-v1`, note: "" });
+export const deliverDefaults = (name: string, servers: { id: string; enabled: boolean }[]): DeliverForm => ({ provider: servers.find((p) => p.enabled)?.id ?? "", adapter: `${name}-v1`, note: "", judge: "" });
 export function deliverProblem(f: DeliverForm, servers: { id: string; enabled: boolean }[]): string | null {
   if (!servers.some((p) => p.id === f.provider && p.enabled)) return "Choose a self-hosted server that is switched on. Add one on the Catalog page if there is none.";
   if (!ADAPTER_NAME.test(f.adapter.trim())) return "Enter the name your server uses for this model (letters, digits and . _ : / @ + -, no spaces).";
   if (f.note.length > 1000) return "The note can be up to 1,000 characters.";
   return null;
+}
+
+// ---------------------------------------------------------------- the quality gate (F13)
+export type GateStatus = "none" | "pending" | "error" | "failed" | "passed" | "overridden";
+export type Gate = {
+  status: GateStatus; reason: string; own_name: string; source_name: string; own_avg: number | string | null; source_avg: number | string | null; diff: number | string | null; tolerance: number | string;
+  own_rows: number; own_scored: number; source_rows: number; source_scored: number; run_id: string | null; run_status: string | null; run_total: number | null; run_done: number | null;
+  judge_model: string | null; overridden_at?: string | null; override_reason?: string | null; overridden_by_email?: string | null;
+};
+export const GATE_WORD: Record<GateStatus, string> = { none: "No check", pending: "Checking", error: "Check could not finish", failed: "Did not pass", passed: "Passed", overridden: "Released by hand" };
+/** The model may go live only when the check passed or was released by hand. */
+export const gateOpen = (g: Gate | null | undefined) => !!g && (g.status === "passed" || g.status === "overridden");
+/** A check can be run again unless it is running; an overridden or passed one rarely needs it but may. */
+export const canRerun = (g: Gate | null | undefined, status: RequestStatus) => status === "delivered" && !!g && g.run_id !== null && g.status !== "pending";
+const sc = (v: number | string | null) => (v === null || v === undefined ? "—" : Number(v).toFixed(2));
+export const scoreLine = (g: Gate) => `${g.own_name} ${sc(g.own_avg)} · ${g.source_name} ${sc(g.source_avg)} · difference ${g.diff === null ? "—" : (Number(g.diff) > 0 ? "+" : "") + Number(g.diff).toFixed(2)} (allowed ${Number(g.tolerance).toFixed(2)})`;
+export function overrideProblem(reason: string): string | null {
+  const r = reason.trim();
+  if (r.length < 10) return "Write the reason in at least 10 characters. It is kept in the audit log.";
+  if (r.length > 1000) return "The reason can be up to 1,000 characters.";
+  return null;
+}
+/** The allowed difference is typed as a positive number ("0.05 lets the model score 0.05 below"); the database keeps it negative. */
+export function toleranceProblem(v: string): { ok: true; value: number } | { ok: false; error: string } {
+  const n = Number(v);
+  if (v.trim() === "" || !Number.isFinite(n) || n < 0 || n > 1) return { ok: false, error: "Enter a number from 0 to 1, for example 0.05." };
+  return { ok: true, value: -Math.round(n * 1000) / 1000 };
 }
 export const canQuote = (s: RequestStatus) => s === "requested" || s === "quoted";
 

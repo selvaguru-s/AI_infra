@@ -437,3 +437,47 @@ func TestModelReadsItsFallbackModel(t *testing.T) {
 		t.Errorf("a public model has no fallback: %q", plain.FallbackModel)
 	}
 }
+
+func TestUnreleasedOwnModelsAreOnlyInThePreview(t *testing.T) {
+	org, other := "org-a", "org-b"
+	no, yes := false, true
+	snap := Build([]Model{
+		{PublicName: "pub", Enabled: true},
+		{PublicName: "mine-v1", OwnerOrgID: &org, Enabled: true, Released: &no},
+		{PublicName: "live-v1", OwnerOrgID: &org, Enabled: true, Released: &yes},
+		{PublicName: "old-v1", OwnerOrgID: &org, Enabled: true}, // an older row without the column counts as released
+		{PublicName: "off-v1", OwnerOrgID: &org, Enabled: false, Released: &no},
+		{PublicName: "pub-unreleased", Enabled: true, Released: &no}, // a public model is never unreleased: it is just not served
+	}, time.Now())
+	if _, ok := snap.Resolve(org, "mine-v1"); ok {
+		t.Error("an unreleased model is not found by a normal lookup")
+	}
+	if m, ok := snap.ResolvePreview(org, "mine-v1"); !ok || m.PublicName != "mine-v1" {
+		t.Error("its own org's eval key finds it")
+	}
+	if _, ok := snap.ResolvePreview(other, "mine-v1"); ok {
+		t.Error("another org never finds it")
+	}
+	for _, name := range []string{"live-v1", "old-v1", "pub"} {
+		if _, ok := snap.Resolve(org, name); !ok {
+			t.Errorf("%s is served normally", name)
+		}
+	}
+	for _, name := range []string{"off-v1", "pub-unreleased"} {
+		if _, ok := snap.ResolvePreview(org, name); ok {
+			t.Errorf("%s is not served at all", name)
+		}
+	}
+	for _, m := range snap.ModelsFor(org) {
+		if m.PublicName == "mine-v1" || m.PublicName == "pub-unreleased" {
+			t.Errorf("%s must not be listed", m.PublicName)
+		}
+	}
+	if snap.Count != 3 {
+		t.Errorf("count %d: only released, enabled models count", snap.Count)
+	}
+	var nilSnap *Snapshot
+	if _, ok := nilSnap.ResolvePreview(org, "x"); ok {
+		t.Error("a nil snapshot finds nothing")
+	}
+}

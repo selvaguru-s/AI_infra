@@ -113,7 +113,11 @@ func (p *PostgREST) Items(ctx context.Context, run Run) ([]Item, error) {
 	var all []Item
 	for off := 0; ; off += page {
 		var rows []Item
-		q := fmt.Sprintf("dataset_items?select=id,input_messages,original_answer,expected_answer&dataset_id=eq.%s&included=eq.true&order=created_at.asc,id.asc&limit=%d&offset=%d", url.QueryEscape(run.DatasetID), page, off)
+		held := ""
+		if run.HeldOutOnly {
+			held = "&held_out=eq.true"
+		}
+		q := fmt.Sprintf("dataset_items?select=id,input_messages,original_answer,expected_answer&dataset_id=eq.%s&included=eq.true%s&order=created_at.asc,id.asc&limit=%d&offset=%d", url.QueryEscape(run.DatasetID), held, page, off)
 		if err := p.do(ctx, http.MethodGet, q, nil, "", &rows); err != nil {
 			return nil, err
 		}

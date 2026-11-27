@@ -120,6 +120,8 @@ select pg_temp.denied(format($f$select public.platform_own_model_move(%L, 'live'
 select pg_temp.denied(format($f$select public.platform_own_model_move(%L, 'delivered')$f$, :'r1'), 'delivering goes through the deliver function', '22023');
 select pg_temp.denied(format($f$select public.platform_own_model_move(%L, 'live')$f$, :'r1'), 'a request cannot go live before it is delivered', 'P0001');
 select public.platform_deliver_own_model(:'r1', 'selfhost-f8', 'support-bot-v1');
+select pg_temp.denied(format($f$select public.platform_own_model_move(%L, 'live')$f$, :'r1'), 'a delivered request cannot go live before its quality check passed or was overridden', 'P0001');
+select public.platform_override_own_model_gate(:'r1', 'released by hand in the status machine test');
 select public.platform_own_model_move(:'r1', 'live');
 select public.platform_own_model_move(:'r1', 'retired');
 select pg_temp.denied(format($f$select public.platform_own_model_move(%L, 'live')$f$, :'r1'), 'a retired request is final', 'P0001');

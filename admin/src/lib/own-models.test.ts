@@ -75,11 +75,11 @@ import { canDeliver, deliverDefaults, deliverProblem } from "./own-models";
 describe("deliver form (F12)", () => {
   const servers = [{ id: "selfhost-off", enabled: false }, { id: "selfhost-gpu1", enabled: true }];
   it("starts with the first server that is on and the model's own name", () => {
-    expect(deliverDefaults("support-bot", servers)).toEqual({ provider: "selfhost-gpu1", adapter: "support-bot-v1", note: "" });
+    expect(deliverDefaults("support-bot", servers)).toEqual({ provider: "selfhost-gpu1", adapter: "support-bot-v1", note: "", judge: "" });
     expect(deliverDefaults("x", []).provider).toBe("");
   });
   it("needs a server that is on and a safe name", () => {
-    const ok = { provider: "selfhost-gpu1", adapter: "support-bot-v1", note: "" };
+    const ok = { provider: "selfhost-gpu1", adapter: "support-bot-v1", note: "", judge: "" };
     expect(deliverProblem(ok, servers)).toBeNull();
     expect(deliverProblem({ ...ok, provider: "selfhost-off" }, servers)).toMatch(/switched on/);
     expect(deliverProblem({ ...ok, provider: "" }, [])).toMatch(/Catalog/);
@@ -90,5 +90,38 @@ describe("deliver form (F12)", () => {
     expect(canDeliver("training")).toBe(true); expect(canDeliver("accepted")).toBe(false); expect(canDeliver("delivered")).toBe(false);
     expect(MOVES.delivered.map((m) => m.to)).toEqual(["live", "failed"]);
     expect(MOVES.live.map((m) => m.to)).toEqual(["retired"]);
+  });
+});
+
+import { canRerun, gateOpen, overrideProblem, scoreLine, toleranceProblem, type Gate } from "./own-models";
+const gate = (o: Partial<Gate>): Gate => ({ status: "failed", reason: "r", own_name: "bot-v1", source_name: "gpt-5-mini", own_avg: 0.6, source_avg: 0.9, diff: -0.3, tolerance: -0.05, own_rows: 4, own_scored: 4, source_rows: 4, source_scored: 4,
+  run_id: "run", run_status: "done", run_total: 8, run_done: 8, judge_model: "gpt-5-mini", ...o });
+describe("quality gate (F13)", () => {
+  it("opens only for a passed or released-by-hand check", () => {
+    for (const s of ["passed", "overridden"] as const) expect(gateOpen(gate({ status: s }))).toBe(true);
+    for (const s of ["none", "pending", "error", "failed"] as const) expect(gateOpen(gate({ status: s }))).toBe(false);
+    expect(gateOpen(null)).toBe(false);
+  });
+  it("a check can be run again unless it is running or never existed, and only while delivered", () => {
+    expect(canRerun(gate({ status: "failed" }), "delivered")).toBe(true);
+    expect(canRerun(gate({ status: "error" }), "delivered")).toBe(true);
+    expect(canRerun(gate({ status: "pending" }), "delivered")).toBe(false);
+    expect(canRerun(gate({ status: "none", run_id: null }), "delivered")).toBe(false);
+    expect(canRerun(gate({ status: "failed" }), "live")).toBe(false);
+  });
+  it("says the scores in one line", () => {
+    expect(scoreLine(gate({}))).toBe("bot-v1 0.60 · gpt-5-mini 0.90 · difference -0.30 (allowed -0.05)");
+    expect(scoreLine(gate({ own_avg: null, source_avg: "0.9", diff: 0.02 }))).toBe("bot-v1 — · gpt-5-mini 0.90 · difference +0.02 (allowed -0.05)");
+  });
+  it("an override needs a real reason", () => {
+    expect(overrideProblem("short")).toMatch(/at least 10/);
+    expect(overrideProblem("   too short  ")).toMatch(/at least 10/);
+    expect(overrideProblem("a real reason here")).toBeNull();
+    expect(overrideProblem("x".repeat(1001))).toMatch(/1,000/);
+  });
+  it("the allowed difference is typed positive and kept negative", () => {
+    expect(toleranceProblem("0.05")).toEqual({ ok: true, value: -0.05 });
+    expect(toleranceProblem("0")).toEqual({ ok: true, value: -0 });
+    for (const v of ["", "x", "-0.1", "1.5"]) expect(toleranceProblem(v).ok, v).toBe(false);
   });
 });
