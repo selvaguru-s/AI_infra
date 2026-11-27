@@ -6,8 +6,8 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireCap } from "@/lib/data";
-import { validateMonitor } from "@/lib/quality-math";
-import { TRIAL_SPLIT_PCT, trialMonitors } from "@/lib/trial-math";
+import { createTrial } from "@/lib/trial-create";
+import { TRIAL_SPLIT_PCT } from "@/lib/trial-math";
 import type { ActionResult } from "./actions";
 
 const MODEL = /^[a-z0-9@._:/-]{1,200}$/;
@@ -31,33 +31,9 @@ export async function startTrial(requested: string, currentModel: string, candid
   const { data: running } = await supabase.from("canary_trials").select("id").eq("project_id", ctx.project.id).eq("requested", requested).eq("status", "running");
   if (running?.length) return { ok: false, error: `A trial for ${requested} is already running.` };
 
-  const undo: (() => PromiseLike<unknown>)[] = []; // what to remove again if a later step fails
-  const fail = async (error: string): Promise<ActionResult> => {
-    for (const u of undo.reverse()) await u();
-    return { ok: false, error };
-  };
-  const { data: rule, error: e2 } = await supabase.from("model_rules").insert({
-    org_id: ctx.org.id, scope: "project", scope_id: ctx.project.id, pattern: requested, action: "model", target: candidate, priority: 100, enabled: true, split_pct: TRIAL_SPLIT_PCT,
-    note: `Trial from Recommendations: ${TRIAL_SPLIT_PCT}% of requests use ${candidate}.`,
-  }).select("id").single();
-  if (e2 || !rule) return { ok: false, error: "Could not create the rule. Check that the model is available to you." };
-  undo.push(() => supabase.from("model_rules").delete().eq("id", rule.id));
-
-  const m = trialMonitors(rule.id, currentModel, candidate);
-  const ids: string[] = [];
-  for (const input of [m.canary, m.baseline]) {
-    const v = validateMonitor(input);
-    if (!v.ok) return fail(v.error);
-    const { data, error } = await supabase.from("quality_monitors").insert({ ...v.row, org_id: ctx.org.id, project_id: ctx.project.id }).select("id").single();
-    if (error || !data) return fail(error?.message?.includes("at most 5 monitors") ? "A trial needs two quality monitors and a project can have at most 5. Remove one on the Quality page first." : "Could not create the quality monitors.");
-    undo.push(() => supabase.from("quality_monitors").delete().eq("id", data.id));
-    ids.push(data.id);
-  }
-  const { error: e3 } = await supabase.from("canary_trials").insert({
-    org_id: ctx.org.id, project_id: ctx.project.id, rule_id: rule.id, requested, current_model: currentModel, candidate, split_pct: TRIAL_SPLIT_PCT,
-    canary_monitor_id: ids[0], baseline_monitor_id: ids[1], note: useCase ? `From the ${useCase} recommendation.` : null,
-  });
-  if (e3) return fail("Could not record the trial.");
+  const made = await createTrial(supabase, { orgId: ctx.org.id, projectId: ctx.project.id, requested, currentModel, candidate, pct: TRIAL_SPLIT_PCT,
+    ruleNote: `Trial from Recommendations: ${TRIAL_SPLIT_PCT}% of requests use ${candidate}.`, trialNote: useCase ? `From the ${useCase} recommendation.` : null });
+  if (!made.ok) return made;
   await supabase.from("model_suggestions").update({ status: "seen" }).eq("project_id", ctx.project.id).eq("requested", requested).eq("option_model", candidate).eq("status", "new");
   refresh();
   return { ok: true, message: `Trial started: ${TRIAL_SPLIT_PCT}% of requests for ${requested} in ${ctx.project.name} now use ${candidate}. Two quality monitors judge both models; check back in a week. Judging needs stored request bodies (Settings).` };

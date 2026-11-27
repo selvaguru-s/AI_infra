@@ -11,20 +11,22 @@ import { PageHeader } from "@gateway/ui/components/page-header";
 import { Badge } from "@gateway/ui/components/ui/badge";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
-import { acceptOwnModelQuote, cancelOwnModelRequest } from "@/app/(app)/own-models-actions";
+import { acceptOwnModelQuote, cancelOwnModelRequest, setOwnModelRollout, stopOwnModelRollout } from "@/app/(app)/own-models-actions";
 import { affordability, canAccept, canCancel, GOALS, asGoodPercent, gateSentence, GATE_TITLE, hasQuote, isFinal, isPaid, paidSentence, quoteSentence, STATUS_NOTE, STATUS_WORD, timelineSteps } from "@/lib/own-models";
 import type { EventRow, RequestRow } from "@/lib/own-models-store";
-import { shadowSentence, shadowUsage, VERDICT_WORD, type Gate, type Shadow, type ShadowExample } from "@/lib/own-models";
+import { canRollBack, rolloutButtons, rolloutDoneMessage, rolloutSentence, shadowSentence, shadowUsage, VERDICT_WORD, type Gate, type Rollout, type Shadow, type ShadowExample } from "@/lib/own-models";
 import { savingsDetail, savingsHeadline, type Savings } from "@/lib/savings-own-model";
 
 const WHO = { customer: "You", operator: "Our team", system: "System" } as const;
 
-export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, canCancel: mayCancel, savings, balanceMicro, gate, shadow, examples }: { request: RequestRow; events: EventRow[]; canAccept: boolean; canCancel: boolean; savings: Savings; balanceMicro: number | null; gate: Gate | null; shadow: Shadow | null; examples: ShadowExample[] }) {
+export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, canCancel: mayCancel, savings, balanceMicro, gate, shadow, examples, rollout, scoreLine, canRoll }: { request: RequestRow; events: EventRow[]; canAccept: boolean; canCancel: boolean; savings: Savings; balanceMicro: number | null; gate: Gate | null; shadow: Shadow | null; examples: ShadowExample[]; rollout: Rollout | null; scoreLine: string | null; canRoll: boolean }) {
   const router = useRouter();
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
   const [accept, setAccept] = useState(false);
   const [cancel, setCancel] = useState(false);
+  const [full, setFull] = useState(false);
+  const [back, setBack] = useState(false);
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const steps = timelineSteps(r.status, events.map((e) => e.to_status));
@@ -34,6 +36,12 @@ export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, c
   const act = (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>, close: () => void) => start(async () => {
     const res = await fn();
     if (res.ok) { close(); setFlash({ kind: "success", text: res.message ?? "Done." }); router.refresh(); } else setErr(res.error ?? "Something went wrong.");
+  });
+
+  const step = (pct: number) => start(async () => {
+    setFlash(null);
+    const res = await setOwnModelRollout(r.id, pct);
+    if (res.ok) { setFlash({ kind: "success", text: res.message ?? "Done." }); router.refresh(); } else setFlash({ kind: "danger", text: res.error });
   });
 
   return (
@@ -115,6 +123,26 @@ export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, c
         </Card>
       )}
 
+      {rollout && r.model_id && r.status === "live" && (
+        <Card data-testid="rollout">
+          <CardHeader><CardTitle>Rollout</CardTitle><CardDescription>Move the requests for {r.source_model} to your model step by step. If your model cannot answer, {r.source_model} answers instead. While it runs, two quality monitors judge both models; they are charged to your credit (at most $1 a day each).</CardDescription></CardHeader>
+          <CardContent className="flex flex-col gap-3 text-sm">
+            <p data-testid="rollout-text" data-state={rollout.state} data-pct={rollout.pct}>{rolloutSentence(rollout)}</p>
+            {scoreLine && rollout.state === "running" && <p className="text-muted-foreground" data-testid="rollout-scores">{scoreLine}</p>}
+            {canRoll ? (
+              <div className="flex flex-wrap gap-2">
+                {rolloutButtons(rollout).map((b) => (
+                  <Button key={b.pct} variant={b.pct === 100 ? "default" : "outline"} disabled={pending || !b.enabled} data-testid={`rollout-${b.pct}`}
+                    onClick={() => { setErr(null); if (b.pct === 100) setFull(true); else step(b.pct); }}>{b.pct === 100 ? "Send all requests (100%)" : `Send ${b.pct}%`}</Button>
+                ))}
+                {canRollBack(rollout) && <Button variant="outline" disabled={pending} data-testid="rollout-back" onClick={() => { setErr(null); setBack(true); }}>Roll back</Button>}
+              </div>
+            ) : <p className="text-muted-foreground">Only owners, admins and developers can change the rollout.</p>}
+            {canRoll && rollout.state === "none" && <p className="text-muted-foreground">Rolling back takes effect within about a minute.</p>}
+          </CardContent>
+        </Card>
+      )}
+
       {!isFinal(r.status) && (
         <Card data-testid="savings">
           <CardHeader><CardTitle>What it could save</CardTitle><CardDescription>Your last 30 days on {r.source_model}, priced on {hasQuote(r) ? "our quote" : "the base model"}. An estimate: it assumes the same traffic.</CardDescription></CardHeader>
@@ -146,6 +174,21 @@ export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, c
         </CardContent>
       </Card>
 
+      <Dialog isOpen={full} onClose={() => setFull(false)} title="Send all requests to your model?"
+        footer={<><Button variant="ghost" onClick={() => setFull(false)}>Not yet</Button><Button disabled={pending} onClick={() => act(() => setOwnModelRollout(r.id, 100), () => setFull(false))}>Send all requests</Button></>}>
+        <div className="flex flex-col gap-3 text-sm">
+          {err && <FlashAlert flash={{ kind: "danger", text: err }} />}
+          <p>{rollout ? rolloutDoneMessage(100, rollout.requested, rollout.model ?? r.name) : ""}</p>
+          <p>The trial ends and its two monitors are paused. If your model cannot answer, {r.source_model} still answers instead. You can roll back at any time; it takes effect within about a minute.</p>
+        </div>
+      </Dialog>
+      <Dialog isOpen={back} onClose={() => setBack(false)} title="Roll back?"
+        footer={<><Button variant="ghost" onClick={() => setBack(false)}>Keep it</Button><Button variant="destructive" disabled={pending} onClick={() => act(() => stopOwnModelRollout(r.id), () => setBack(false))}>Roll back</Button></>}>
+        <div className="flex flex-col gap-3 text-sm">
+          {err && <FlashAlert flash={{ kind: "danger", text: err }} />}
+          <p>Every request for {r.source_model} goes back to {r.source_model} within about a minute. The rule that sent requests to {r.name}-v1 is deleted and the trial is closed. Your model stays live and can be rolled out again.</p>
+        </div>
+      </Dialog>
       <Dialog isOpen={accept} onClose={() => setAccept(false)} title="Accept this price?"
         footer={<><Button variant="ghost" onClick={() => setAccept(false)}>Cancel</Button><Button disabled={pending} onClick={() => act(() => acceptOwnModelQuote(r.id), () => setAccept(false))}>Accept price</Button></>}>
         <div className="flex flex-col gap-3 text-sm">

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { deliverOwnModel, moveOwnModel, overrideOwnModelGate, quoteOwnModel, rerunOwnModelGate, setOwnModelShadow, setOwnModelTolerance } from "@/app/actions";
+import { deliverOwnModel, moveOwnModel, overrideOwnModelGate, quoteOwnModel, rerunOwnModelGate, setOwnModelShadow, setOwnModelTolerance, stopOwnModelRollout } from "@/app/actions";
 import { Dialog } from "@gateway/ui/components/dialog";
 import { SimpleSelect, TextAreaInput, TextInput } from "@gateway/ui/components/form";
 import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
@@ -11,7 +11,7 @@ import { Switch } from "@gateway/ui/components/ui/switch";
 import { canDeliver, canQuote, canRerun, deliverDefaults, deliverProblem, gateOpen, MOVES, overrideProblem, quoteProblem, shadowProblem, toleranceProblem, type DeliverForm, type Gate, type MoveTo, type QuoteForm, type RequestStatus } from "@/lib/own-models";
 
 /** The operator's buttons on a request: price it, decline it, start training, mark it failed. Errors show inside the open dialog. */
-export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, judges, sourceModel, gate, tolerance, shadow }: { id: string; name: string; status: RequestStatus; prefill: QuoteForm; hasQuote: boolean; servers: { id: string; display_name: string; enabled: boolean }[]; judges: string[]; sourceModel: string; gate: Gate | null; tolerance: number; shadow: { enabled: boolean; rate: number | string; daily_cap: number } | null }) {
+export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, judges, sourceModel, gate, tolerance, shadow, rolloutOn }: { id: string; name: string; status: RequestStatus; prefill: QuoteForm; hasQuote: boolean; servers: { id: string; display_name: string; enabled: boolean }[]; judges: string[]; sourceModel: string; gate: Gate | null; tolerance: number; shadow: { enabled: boolean; rate: number | string; daily_cap: number } | null; rolloutOn: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [flash, setFlash] = useState<Flash>(null);
@@ -20,6 +20,7 @@ export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, 
   const [deliver, setDeliver] = useState<DeliverForm | null>(null);
   const [override, setOverride] = useState<string | null>(null);   // the reason being typed
   const [sh, setSh] = useState<{ enabled: boolean; rate: string; cap: string } | null>(null); // the shadow settings being edited
+  const [stopNote, setStopNote] = useState<string | null>(null);   // the note being typed when stopping a rollout
   const [tol, setTol] = useState<string | null>(null);              // the allowed difference being typed (positive)
   const [err, setErr] = useState<string | null>(null);
   const done = (message: string | undefined, close: () => void) => { close(); setFlash({ kind: "success", text: message ?? "Done." }); router.refresh(); };
@@ -53,6 +54,12 @@ export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, 
     const r = await setOwnModelShadow(id, sh.enabled, sh.rate, sh.cap);
     if (r.ok) done(r.message, () => setSh(null)); else setErr(r.error);
   });
+  const sendStop = () => stopNote !== null && start(async () => {
+    setErr(null);
+    if (stopNote.length > 300) { setErr("The note is at most 300 characters."); return; }
+    const r = await stopOwnModelRollout(id, stopNote);
+    if (r.ok) done(r.message, () => setStopNote(null)); else setErr(r.error);
+  });
   const sendTol = () => tol !== null && start(async () => {
     setErr(null);
     const t = toleranceProblem(tol);
@@ -69,7 +76,7 @@ export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, 
   const moves = MOVES[status].filter((m) => m.to !== "live" || open);   // Go live is only offered when the check passed or was released by hand
   const showGate = status === "delivered";
   const showShadow = shadow !== null && (status === "training" || status === "delivered" || status === "live");
-  if (!canQuote(status) && !canDeliver(status) && moves.length === 0 && !showGate && !showShadow) return null;
+  if (!canQuote(status) && !canDeliver(status) && moves.length === 0 && !showGate && !showShadow && !rolloutOn) return null;
   return (
     <div className="flex flex-col gap-3" data-testid="operator-actions">
       <FlashAlert flash={flash} />
@@ -78,6 +85,7 @@ export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, 
         {showGate && !open && <Button onClick={() => { setErr(null); setOverride(""); }}>Release without a passing check</Button>}
         {showGate && canRerun(gate, status) && <Button variant="outline" disabled={pending} onClick={() => start(async () => { const r = await rerunOwnModelGate(id); setFlash(r.ok ? { kind: "success", text: r.message ?? "Done." } : { kind: "danger", text: r.error }); router.refresh(); })}>Run the check again</Button>}
         {showShadow && <Button variant="outline" onClick={() => { setErr(null); setSh({ enabled: shadow!.enabled, rate: String(Number((Number(shadow!.rate) * 100).toFixed(2))), cap: String(shadow!.daily_cap) }); }}>Shadow test settings</Button>}
+        {rolloutOn && <Button variant="outline" onClick={() => { setErr(null); setStopNote(""); }}>Stop the rollout</Button>}
         {(showGate || status === "training") && <Button variant="outline" onClick={() => { setErr(null); setTol(String(Math.abs(tolerance))); }}>Change the allowed difference</Button>}
         {canDeliver(status) && <Button onClick={() => { setErr(null); setDeliver(deliverDefaults(name, servers)); }}>Deliver the model</Button>}
         {moves.map((m) => !m.needsNote
@@ -142,6 +150,17 @@ export function OwnModelActions({ id, name, status, prefill, hasQuote, servers, 
             </div>
             <TextInput label="Share of requests to replay, in percent" value={sh.rate} onChange={(v) => setSh({ ...sh, rate: v })} inputMode="decimal" className="w-40" />
             <TextInput label="Most replays a day" value={sh.cap} onChange={(v) => setSh({ ...sh, cap: v.replace(/\D/g, "") })} inputMode="numeric" className="w-40" />
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog isOpen={stopNote !== null} onClose={() => setStopNote(null)} title={`Stop the rollout of ${name}?`}
+        footer={<><Button variant="ghost" onClick={() => setStopNote(null)}>Keep it</Button><Button variant="destructive" disabled={pending} onClick={sendStop}>Stop the rollout</Button></>}>
+        {stopNote !== null && (
+          <div className="flex flex-col gap-3 text-sm">
+            {err && <FlashAlert flash={{ kind: "danger", text: err }} />}
+            <p>Every rule that sends requests to {name}-v1 is deleted, including any the customer made by hand, and their trial is closed. Requests go back to {sourceModel} within about a minute. The model itself stays live.</p>
+            <TextAreaInput label="Note for the customer's records (optional, at most 300 characters)" value={stopNote} onChange={setStopNote} />
           </div>
         )}
       </Dialog>

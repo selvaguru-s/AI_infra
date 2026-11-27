@@ -6,7 +6,7 @@ import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { requireOperator } from "@/lib/operator";
 import { OwnModelActions } from "@/components/admin/own-model-actions";
-import { asGoodPercent, GATE_WORD, paidLine, shadowLine, scoreLine, STATUS_WORD, suggestedQuote, type Detail, type ExportExample } from "@/lib/own-models";
+import { asGoodPercent, canStopRollout, GATE_WORD, rolloutLine, paidLine, shadowLine, scoreLine, STATUS_WORD, suggestedQuote, type Detail, type ExportExample, type Rollout } from "@/lib/own-models";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const WHO = { customer: "Customer", operator: "Operator", system: "System" } as const;
@@ -31,6 +31,8 @@ export default async function OwnModelDetailPage({ params }: { params: Promise<{
   if (error?.code === "P0002") notFound();
   if (error || !data) throw new Error(`own model: ${error?.message ?? "no data"}`);
   const d = data as Detail;
+  const { data: roData } = (data as Detail).request.status === "live" ? await supabase.rpc("platform_own_model_rollout", { p_request: id }) : { data: null };
+  const rollout = (roData ?? null) as Rollout | null;
   const r = d.request;
   const rep = d.report as { read?: number; kept?: number; train?: number; held_out?: number; removed?: Record<string, number>; warnings?: string[]; tokens?: { p50?: number; p95?: number; total?: number }; use_cases?: Record<string, number>; models?: Record<string, number> } | null;
   return (
@@ -52,7 +54,7 @@ export default async function OwnModelDetailPage({ params }: { params: Promise<{
         </CardContent>
       </Card>
 
-      <OwnModelActions id={r.id} name={r.name} status={r.status} hasQuote={r.train_price_usd !== null} servers={d.selfhost_providers} judges={d.judge_models} sourceModel={r.source_model} gate={d.gate} tolerance={Number(r.gate_tolerance)} shadow={d.shadow ?? null}
+      <OwnModelActions rolloutOn={canStopRollout(rollout)} id={r.id} name={r.name} status={r.status} hasQuote={r.train_price_usd !== null} servers={d.selfhost_providers} judges={d.judge_models} sourceModel={r.source_model} gate={d.gate} tolerance={Number(r.gate_tolerance)} shadow={d.shadow ?? null}
         prefill={r.train_price_usd !== null ? { train: String(Number(r.train_price_usd)), input: String(Number(r.input_price_per_1m)), output: String(Number(r.output_price_per_1m)), note: r.quote_note ?? "" } : suggestedQuote(d.suggested, r.train_examples)} />
 
       {(r.model_id || d.gate.status !== "none") && (
@@ -64,6 +66,13 @@ export default async function OwnModelDetailPage({ params }: { params: Promise<{
             {d.gate.status === "pending" && d.gate.run_total ? <p className="text-muted-foreground">{d.gate.run_done ?? 0} of {d.gate.run_total} answers done.</p> : null}
             {d.gate.overridden_at && <p data-testid="gate-override">Released by hand{d.gate.overridden_by_email ? ` by ${d.gate.overridden_by_email}` : ""} on {d.gate.overridden_at.slice(0, 10)}: <em>{d.gate.override_reason}</em></p>}
           </CardContent>
+        </Card>
+      )}
+
+      {rollout && (
+        <Card data-testid="rollout">
+          <CardHeader><CardTitle>Rollout</CardTitle><CardDescription>The customer moves requests for {r.source_model} to the model step by step from their own request page. You can only stop it.</CardDescription></CardHeader>
+          <CardContent className="text-sm"><p data-testid="rollout-line" data-state={rollout.state}>{rolloutLine(rollout)}</p></CardContent>
         </Card>
       )}
 

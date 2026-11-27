@@ -162,3 +162,18 @@ export const shadowLine = (s: Shadow): string => {
   if (s.judged === 0) return `Nothing replayed yet (${(Number(s.rate) * 100).toFixed(2).replace(/\.?0+$/, "")}% of ${s.source_model} requests, up to ${s.daily_cap} a day).`;
   return `${s.judged} judged: ${s.wins} better, ${s.ties} about the same, ${s.losses} worse (${asGoodPercent(s)}% as good or better)${s.judged < SHADOW_ENOUGH ? `; fewer than ${SHADOW_ENOUGH}, so not much to go on` : ""}.`;
 };
+
+// ---- Rollout of a live own model (F15), as the operator sees it. The customer starts and moves it; the operator can only stop it (an incident).
+export type Rollout = { state: "none" | "running" | "full" | "paused" | "rules"; pct: number; since?: string; model: string | null; requested: string; rules?: number };
+export function rolloutLine(r: Rollout): string {
+  const m = r.model ?? "the model";
+  const since = r.since ? ` since ${new Date(r.since).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}` : "";
+  switch (r.state) {
+    case "running": return `${r.pct}% of the requests for ${r.requested} go to ${m}${since}.`;
+    case "full": return `Every request for ${r.requested} goes to ${m}${since}.`;
+    case "paused": return `The customer's rollout rule is switched off: no requests go to ${m}.`;
+    case "rules": return `${r.rules ?? 1} rule${(r.rules ?? 1) === 1 ? "" : "s"} the customer made by hand send requests to ${m}.`;
+    default: return `No requests for ${r.requested} are sent to ${m} by rule. The customer starts a rollout from their request page.`;
+  }
+}
+export const canStopRollout = (r: Rollout | null) => r !== null && r.state !== "none";

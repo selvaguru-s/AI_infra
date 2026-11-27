@@ -334,3 +334,14 @@ export async function setOwnModelShadow(id: string, enabled: boolean, ratePct: s
   revalidatePath(`/own-models/${id}`);
   return { ok: true, message: enabled ? "Saved. The replays are charged to the customer's credit, up to the daily cap." : "The shadow test is switched off." };
 }
+
+/** Stop the rollout of a live own model (an incident): every rule that sends requests to it is deleted and the trial is closed. Back to the replaced model within a cache refresh (about a minute). */
+export async function stopOwnModelRollout(id: string, note: string): Promise<ActionResult> {
+  if (!UUID.test(id) || typeof note !== "string" || note.length > 300) return { ok: false, error: "The note is at most 300 characters." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("platform_stop_own_model_rollout", { p_request: id, p_note: note.trim() || null });
+  if (error) return fail(error, "Could not stop the rollout.");
+  revalidatePath(`/own-models/${id}`);
+  const n = Number((data as { rules_removed?: number } | null)?.rules_removed ?? 0);
+  return { ok: true, message: n > 0 ? `Stopped. ${n} rule${n === 1 ? "" : "s"} removed; requests go back to the replaced model within about a minute.` : "Nothing was sending requests to this model." };
+}

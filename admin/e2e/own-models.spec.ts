@@ -29,6 +29,7 @@ async function setBalance(micro: number) {
   if (diff) await svc("POST", "rpc/billing_apply", { p_org: org, p_kind: "adjustment", p_amount: diff, p_idem: `adm-om-${Date.now()}-${Math.random()}`, p_ref: "operator own models e2e", p_meta: {} });
 }
 async function cleanup() {
+  if (org) await svc("DELETE", `model_rules?org_id=eq.${org}&target=eq.e2e-om-deliver-v1`);   // a rollout (F15)
   if (org) await svc("DELETE", `models?owner_org_id=eq.${org}&public_name=in.(e2e-om-deliver-v1)`);
   await svc("DELETE", "providers?id=eq.selfhost-e2e-om");
   await svc("DELETE", "catalog_changes?label=like.*e2e-om-deliver*");
@@ -305,6 +306,39 @@ test.describe.serial("operator: own models", () => {
     await expect(page.getByTestId("gate-override")).toContainText("tested by hand on the customer's real prompts");
     const audit = (await rows(`audit_log?action=eq.own_model.gate_overridden&target_id=eq.${id}&select=metadata`)) as { metadata: { reason: string } }[];
     expect(audit).toHaveLength(1);
+
+    // the rollout (F15): the customer starts it; the operator sees it and can stop it. What the customer's page does is covered by the customer app's spec; here the rows are made directly.
+    const line = page.getByTestId("rollout-line");
+    await expect(line).toContainText("No requests for gpt-5-mini are sent to e2e-om-deliver-v1 by rule");
+    await expect(page.getByRole("button", { name: "Stop the rollout" })).toHaveCount(0);
+    const startRollout = async (pct: number) => {
+      const rule = (await svc("POST", "model_rules", { org_id: org, scope: "project", scope_id: project, pattern: "gpt-5-mini", action: "model", target: "e2e-om-deliver-v1", priority: 100, split_pct: pct }))[0].id as string;
+      return (await svc("POST", "canary_trials", { org_id: org, project_id: project, rule_id: rule, requested: "gpt-5-mini", current_model: "gpt-5-mini", candidate: "e2e-om-deliver-v1", split_pct: pct }))[0].id as string;
+    };
+    const trial1 = await startRollout(25);
+    await page.reload();
+    await expect(line).toContainText("25% of the requests for gpt-5-mini go to e2e-om-deliver-v1");
+    await page.getByRole("button", { name: "Stop the rollout" }).click();
+    const stop = page.getByRole("dialog", { name: "Stop the rollout of e2e-om-deliver?" });
+    await stop.getByLabel("Note for the customer's records (optional, at most 300 characters)").fill("x".repeat(301));
+    await stop.getByRole("button", { name: "Stop the rollout" }).click();
+    await expect(stop).toContainText("at most 300 characters");   // the error is inside the dialog
+    expect(await rows(`model_rules?org_id=eq.${org}&target=eq.e2e-om-deliver-v1&select=id`)).toHaveLength(1);
+    await stop.getByLabel("Note for the customer's records (optional, at most 300 characters)").fill("the answers drifted");
+    await stop.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    await axeClean(page, "stop rollout dialog");
+    await stop.getByRole("button", { name: "Stop the rollout" }).click();
+    await expect(stop).toBeHidden();
+    await expect(line).toContainText("No requests for gpt-5-mini are sent to e2e-om-deliver-v1 by rule");
+    expect(await rows(`model_rules?org_id=eq.${org}&target=eq.e2e-om-deliver-v1&select=id`)).toHaveLength(0);
+    expect((await rows(`canary_trials?id=eq.${trial1}&select=status,note`))[0]).toMatchObject({ status: "discarded", note: "Stopped by the operator: the answers drifted" });
+    expect(await rows(`audit_log?action=eq.own_model.rollout_stopped&target_id=eq.${id}&select=id`)).toHaveLength(1);
+    await expect(page.getByRole("button", { name: "Stop the rollout" })).toHaveCount(0);
+    const trial2 = await startRollout(5);   // left in place: retiring the model removes it by itself
+    await page.reload();
+    await expect(line).toContainText("5% of the requests");
+    await axeClean(page, "request page with a rollout");
+
     await page.getByRole("button", { name: "Retire" }).click();
     const ret = page.getByRole("dialog", { name: "Retire: e2e-om-deliver" });
     await expect(ret.getByRole("button", { name: "Retire" })).toBeDisabled();
@@ -312,6 +346,8 @@ test.describe.serial("operator: own models", () => {
     await ret.getByRole("button", { name: "Retire" }).click();
     await expect(page.getByTestId("request-status")).toHaveText("Retired");
     expect((await model())!.enabled).toBe(false);
+    expect(await rows(`model_rules?org_id=eq.${org}&target=eq.e2e-om-deliver-v1&select=id`)).toHaveLength(0);   // retiring removed the rollout in the same step
+    expect((await rows(`canary_trials?id=eq.${trial2}&select=status,note`))[0]).toMatchObject({ status: "discarded" });
     await expect(page.getByTestId("history")).toContainText("replaced by v2");
     await axeClean(page, "retired request");
   });

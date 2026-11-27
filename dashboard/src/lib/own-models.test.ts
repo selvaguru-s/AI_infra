@@ -148,3 +148,36 @@ describe("shadow test words (F14)", () => {
     expect(shadowUsage(shadow({ cost_usd: "1.5" }))).toContain("$1.50");
   });
 });
+
+import { canRollBack, rolloutButtons, rolloutDoneMessage, rolloutScoreLine, rolloutSentence, type Rollout } from "./own-models";
+const ro = (o: Partial<Rollout> = {}): Rollout => ({ state: "running", pct: 25, since: "2026-11-27T10:00:00Z", model: "support-bot-v1", requested: "gpt-5-mini", ...o });
+describe("rollout words and buttons (F15)", () => {
+  it("says where the rollout stands", () => {
+    expect(rolloutSentence(ro())).toBe("25% of the requests for gpt-5-mini go to support-bot-v1 since 27 Nov. The other 75% still go to gpt-5-mini.");
+    expect(rolloutSentence(ro({ state: "full", pct: 100 }))).toBe("Every request for gpt-5-mini goes to support-bot-v1 since 27 Nov.");
+    expect(rolloutSentence(ro({ state: "none", pct: 0, since: undefined }))).toContain("still goes to gpt-5-mini. Start with a small share");
+    expect(rolloutSentence(ro({ state: "paused", pct: 0 }))).toContain("switched off on the Model rules page");
+    expect(rolloutSentence(ro({ state: "rules", pct: 0 }))).toContain("Change or remove it there");
+  });
+  it("the first step is a share, 100% only after a share is running, and the current share is not offered again", () => {
+    const on = (r: Rollout) => rolloutButtons(r).filter((b) => b.enabled).map((b) => b.pct);
+    expect(on(ro({ state: "none", pct: 0 }))).toEqual([5, 25]);
+    expect(on(ro({ pct: 5 }))).toEqual([25, 100]);
+    expect(on(ro({ pct: 25 }))).toEqual([5, 100]);
+    expect(on(ro({ state: "full", pct: 100 }))).toEqual([]);
+    expect(on(ro({ state: "paused", pct: 0 }))).toEqual([5, 25]);
+    expect(on(ro({ state: "rules", pct: 0 }))).toEqual([]);
+  });
+  it("rolling back is offered whenever something sends requests to the model", () => {
+    expect(canRollBack(ro({ state: "none" }))).toBe(false);
+    for (const state of ["running", "full", "paused", "rules"] as const) expect(canRollBack(ro({ state }))).toBe(true);
+  });
+  it("tells what happens when it is done, including the fallback", () => {
+    expect(rolloutDoneMessage(5, "gpt-5-mini", "support-bot-v1")).toBe("5% of the requests for gpt-5-mini now go to support-bot-v1. If support-bot-v1 cannot answer, gpt-5-mini answers instead.");
+    expect(rolloutDoneMessage(100, "gpt-5-mini", "support-bot-v1")).toContain("Every request for gpt-5-mini now goes to support-bot-v1.");
+  });
+  it("says what the monitors have judged", () => {
+    expect(rolloutScoreLine("support-bot-v1", "gpt-5-mini", { n: 12, avg: 0.9 }, { n: 30, avg: 0.88 })).toBe("Judged so far: support-bot-v1 0.90 (12 judged) · gpt-5-mini 0.88 (30 judged)");
+    expect(rolloutScoreLine("a-v1", "b", { n: 0, avg: null }, { n: 0, avg: null })).toBe("Judged so far: a-v1 no score yet (0 judged) · b no score yet (0 judged)");
+  });
+});

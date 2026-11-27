@@ -140,6 +140,7 @@ def run():
     st, runs = supa.service("GET", f"/rest/v1/eval_runs?project_id=eq.{proj}&select=totals")
     check(all(float(r["totals"].get("cost_usd", 0)) >= 0 for r in runs) and len(runs) == 2, "each check recorded its cost")
     shadow_section(GW, jwt, op_jwt, org, proj, good, weak, SRC)
+    rollout_section(GW, C, jwt, op_jwt, org, proj, good, weak, SRC)
 
 
 # ---- F14: the shadow test. A worker replays collected traffic of the replaced model against each own model after the fact and a judge compares the answers.
@@ -211,6 +212,94 @@ def shadow_section(GW, jwt, op_jwt, org, proj, good, weak, SRC):
                 ch(f"ALTER TABLE gateway.{t} DELETE WHERE project_id = '{proj}' SETTINGS mutations_sync = 2")
             except Exception:
                 pass
+
+
+
+# ---- F15: the rollout. A split rule sends a share of the requests for the replaced model's name to the own model; deleting it sends them all back.
+def share_on_own(C, model, name, n):
+    """How many of n requests for `model` were answered by `name` (read from the response headers, so a fallback cannot hide as a success)."""
+    own = 0
+    for i in range(n):
+        raw = C.chat.completions.with_raw_response.create(model=model, messages=[{"role": "user", "content": f"rollout probe {time.time()} {i}"}])
+        own += raw.headers["x-model-used"] == name
+    return own
+
+
+def start_rollout(jwt, org, proj, src, model, pct):
+    """What the dashboard does when the customer presses 'Send N%': a split rule, two monitors, the trial. Done as the customer, so row-level security applies."""
+    rep = {"Prefer": "return=representation"}
+    st, rule = supa.as_user(jwt, "POST", "/rest/v1/model_rules", {"org_id": org, "scope": "project", "scope_id": proj, "pattern": src, "action": "model", "target": model, "priority": 100, "split_pct": pct}, rep)
+    check(st in (200, 201), f"the customer creates the {pct}% rule for {model} ({st})")
+    mons = []
+    for name, kw in ((f"Trial: {model}", {"sample_rate": 0.5, "tag": f"canary_rule={rule[0]['id'][:8]}"}), (f"Trial baseline: {src}", {"sample_rate": 0.05, "model": src})):
+        st, m = supa.as_user(jwt, "POST", "/rest/v1/quality_monitors", {"org_id": org, "project_id": proj, "name": name, "rubric_text": "Judge whether the answer is correct.", **kw}, rep)
+        mons.append(m[0]["id"])
+    st, t = supa.as_user(jwt, "POST", "/rest/v1/canary_trials", {"org_id": org, "project_id": proj, "rule_id": rule[0]["id"], "requested": src, "current_model": src, "candidate": model, "split_pct": pct,
+                                                                  "canary_monitor_id": mons[0], "baseline_monitor_id": mons[1]}, rep)
+    check(st in (200, 201), f"and the trial ({st})")
+    return rule[0]["id"], t[0]["id"], mons
+
+
+def rollout_section(GW, C, jwt, op_jwt, org, proj, good, weak, SRC):
+    rpc = lambda j, fn, body: supa.as_user(j, "POST", f"/rest/v1/rpc/{fn}", body)
+    supa.service("DELETE", f"/rest/v1/quality_monitors?project_id=eq.{proj}")
+    st, ro = rpc(jwt, "own_model_rollout", {"p_request": good})
+    check(st == 200 and ro["state"] == "none" and ro["model"] == "gate-good-v1" and ro["requested"] == SRC, f"before: no rollout ({ro})")
+    n = share_on_own(C, SRC, "gate-good-v1", 40)
+    check(n == 0, f"before: all 40 requests for {SRC} are answered by {SRC} ({n} by the own model)")
+
+    # 25%: about a quarter go to the own model. 100 requests: mean 25, standard deviation 4.3; the range is wide on purpose (never flaky)
+    rule, trial, mons = start_rollout(jwt, org, proj, SRC, "gate-good-v1", 25)
+    st, ro = rpc(jwt, "own_model_rollout", {"p_request": good})
+    check(ro["state"] == "running" and ro["pct"] == 25 and ro["trial_id"] == trial and ro["rule_id"] == rule, f"the state says running at 25% ({ro['state']} {ro['pct']})")
+    time.sleep(2.5)
+    n = share_on_own(C, SRC, "gate-good-v1", 100)
+    check(8 <= n <= 45, f"25%: about a quarter of 100 requests were answered by the own model ({n})")
+
+    # 5%: the same rule and trial, a smaller share (mean 5, so only an upper bound is asserted: zero is possible by chance)
+    supa.as_user(jwt, "PATCH", f"/rest/v1/model_rules?id=eq.{rule}", {"split_pct": 5})
+    supa.as_user(jwt, "PATCH", f"/rest/v1/canary_trials?id=eq.{trial}", {"split_pct": 5})
+    time.sleep(2.5)
+    n5 = share_on_own(C, SRC, "gate-good-v1", 100)
+    check(n5 <= 20, f"5%: only a few of 100 requests went to the own model ({n5})")
+    st, ro = rpc(jwt, "own_model_rollout", {"p_request": good})
+    check(ro["pct"] == 5 and ro["state"] == "running", "the state follows the rule: 5%")
+
+    # roll back: every request goes to the replaced model again; exactly none to the own model (deterministic)
+    st, r = rpc(jwt, "own_model_rollout_stop", {"p_request": good})
+    check(st == 200 and r["rules_removed"] == 1, f"the customer rolls back: one rule removed ({r})")
+    time.sleep(2.5)
+    n = share_on_own(C, SRC, "gate-good-v1", 60)
+    check(n == 0, f"after the roll back all 60 requests for {SRC} are answered by {SRC} ({n} by the own model)")
+    st, t = supa.service("GET", f"/rest/v1/canary_trials?id=eq.{trial}&select=status,ended_at,note")
+    check(t[0]["status"] == "discarded" and t[0]["ended_at"] is not None and t[0]["note"].startswith("Rolled back by a team member"), f"the trial is closed with the reason ({t[0]})")
+    st, m = supa.service("GET", f"/rest/v1/quality_monitors?id=in.({','.join(mons)})&select=enabled")
+    check(all(not x["enabled"] for x in m), "and its two monitors are paused")
+    st, ro = rpc(jwt, "own_model_rollout", {"p_request": good})
+    check(ro["state"] == "none", "the state is none again")
+
+    # the safety net: the operator retires a model that has a rollout; its rule goes with it and requests keep working
+    rule2, trial2, mons2 = start_rollout(jwt, org, proj, SRC, "gate-weak-v1", 25)
+    time.sleep(2.5)
+    nw = share_on_own(C, SRC, "gate-weak-v1", 100)
+    check(8 <= nw <= 45, f"a rollout of the second model: about a quarter went to it ({nw})")
+    st, x = supa.as_user(op_jwt, "POST", "/rest/v1/rpc/platform_own_model_move", {"p_request": weak, "p_to": "retired"})
+    check(st == 200 and x["status"] == "retired", "the operator retires it")
+    st, rules = supa.service("GET", f"/rest/v1/model_rules?org_id=eq.{org}&target=eq.gate-weak-v1&select=id")
+    st, t = supa.service("GET", f"/rest/v1/canary_trials?id=eq.{trial2}&select=status,note")
+    check(rules == [] and t[0]["status"] == "discarded" and t[0]["note"].startswith("Stopped automatically"), "its rule is gone and its trial says it was stopped automatically")
+    time.sleep(3)  # both the key cache and the catalog refresh once; in production the gap is up to a minute for each
+    ok = 0
+    for i in range(40):
+        raw = C.chat.completions.with_raw_response.create(model=SRC, messages=[{"role": "user", "content": f"after the retire {i} {time.time()}"}])
+        ok += raw.headers["x-model-used"] == SRC
+    check(ok == 40, f"after the retire all 40 requests for {SRC} succeed and are answered by {SRC} ({ok})")
+    try:
+        C.chat.completions.create(model="gate-weak-v1", messages=[{"role": "user", "content": "hi"}])
+        check(False, "a retired model must not answer")
+    except openai.NotFoundError:
+        check(True, "and the retired model itself is no longer callable")
+    supa.service("DELETE", f"/rest/v1/quality_monitors?project_id=eq.{proj}")
 
 
 if __name__ == "__main__":

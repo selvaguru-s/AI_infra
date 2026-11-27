@@ -4,7 +4,10 @@ import { requireCap } from "@/lib/data";
 import { can } from "@/lib/roles";
 import { ownModelFormProblem, type OwnModelForm } from "@/lib/own-models";
 import { createClient } from "@/lib/supabase/server";
+import { createTrial } from "@/lib/trial-create";
+import { ROLLOUT_STEPS, rolloutDoneMessage, type Rollout } from "@/lib/own-models";
 import type { ActionResult } from "./actions";
+import { applyTrial } from "./trial-actions";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -52,4 +55,63 @@ export async function cancelOwnModelRequest(id: string, note: string): Promise<A
   revalidatePath("/own-models");
   revalidatePath(`/own-models/${id}`);
   return { ok: true, message: "Request cancelled." };
+}
+
+/**
+ * Rollout of a live own model (F15). It is the canary machinery that already exists: a split rule that sends a share of the requests for the replaced model's name
+ * to the own model, plus two quality monitors that judge both. 5% or 25% starts it (or moves it), 100% applies it, and stopOwnModelRollout puts everything back.
+ * The state (what is running now) is read from the database, never from the page.
+ */
+export async function setOwnModelRollout(id: string, pct: number): Promise<ActionResult> {
+  const ctx = await requireCap("keys.manage");
+  if (!UUID.test(id) || !ROLLOUT_STEPS.includes(pct)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { data: r } = await supabase.from("own_model_requests").select("id, project_id, name, source_model, status, model_id").eq("id", id).eq("org_id", ctx.org.id).maybeSingle();
+  if (!r || r.status !== "live" || !r.model_id) return { ok: false, error: "Only a model that is live can be rolled out." };
+  const { data: roData, error: roErr } = await supabase.rpc("own_model_rollout", { p_request: id });
+  const ro = roData as Rollout | null;
+  if (roErr || !ro?.model) return { ok: false, error: "Could not read the rollout. Try again." };
+  const model = ro.model;
+  const done = (message: string): ActionResult => { revalidatePath(`/own-models/${id}`); revalidatePath("/rules"); revalidatePath("/advisor"); revalidatePath("/quality"); return { ok: true, message }; };
+
+  if (ro.state === "rules") return { ok: false, error: `A rule you made on the Model rules page already sends requests to ${model}. Change or remove it there first.` };
+  if (pct === 100) {
+    if (ro.state === "full") return { ok: false, error: `Every request for ${ro.requested} already goes to ${model}.` };
+    if (ro.state !== "running" || !ro.trial_id) return { ok: false, error: "Start with 5% or 25% first, so you can see how it does before everything moves." };
+    const res = await applyTrial(ro.trial_id);
+    return res.ok ? done(rolloutDoneMessage(100, ro.requested, model)) : res;
+  }
+  if (ro.state === "full") return { ok: false, error: `Every request for ${ro.requested} already goes to ${model}. Roll back first if you want to start again with a share.` };
+  if (ro.state === "running" || ro.state === "paused") {
+    if (!ro.rule_id || !ro.trial_id) return { ok: false, error: "Could not find the rollout rule. Roll back and start again." };
+    const { error: e1 } = await supabase.from("model_rules").update({ split_pct: pct, enabled: true }).eq("id", ro.rule_id);
+    if (e1) return { ok: false, error: "Could not change the share. Try again." };
+    await supabase.from("canary_trials").update({ split_pct: pct }).eq("id", ro.trial_id);
+    return done(rolloutDoneMessage(pct, ro.requested, model));
+  }
+  // none: a trial that is still "running" but whose rule was deleted by hand would block a new one; close it first
+  const { data: running } = await supabase.from("canary_trials").select("id, rule_id, canary_monitor_id, baseline_monitor_id").eq("project_id", r.project_id).eq("requested", r.source_model).eq("status", "running");
+  for (const t of running ?? []) {
+    if (t.rule_id) return { ok: false, error: `A trial for ${r.source_model} is already running on the Recommendations page. Apply or discard it first.` };
+    await supabase.from("canary_trials").update({ status: "discarded", ended_at: new Date().toISOString(), note: "Closed: its rule was deleted." }).eq("id", t.id);
+    const mons = [t.canary_monitor_id, t.baseline_monitor_id].filter((x): x is string => !!x);
+    if (mons.length) await supabase.from("quality_monitors").update({ enabled: false }).in("id", mons);
+  }
+  const { data: clash } = await supabase.from("model_rules").select("id").eq("org_id", ctx.org.id).eq("scope", "project").eq("scope_id", r.project_id).eq("pattern", r.source_model).eq("enabled", true);
+  if (clash?.length) return { ok: false, error: `This project already has a rule for ${r.source_model}. Change or turn it off on the Model rules page first.` };
+  const made = await createTrial(supabase, { orgId: ctx.org.id, projectId: r.project_id, requested: r.source_model, currentModel: r.source_model, candidate: model, pct,
+    ruleNote: `Rollout of ${model}: ${pct}% of requests use it.`, trialNote: `Rollout of the own model ${r.name}.` });
+  if (!made.ok) return made;
+  return done(rolloutDoneMessage(pct, r.source_model, model));
+}
+
+/** Roll back: every rule that sends requests to the model is deleted and the trial is closed. Takes effect when the gateway refreshes its key cache (about a minute). */
+export async function stopOwnModelRollout(id: string): Promise<ActionResult> {
+  await requireCap("keys.manage");
+  if (!UUID.test(id)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("own_model_rollout_stop", { p_request: id });
+  if (error) return why(error, "Could not roll back. Try again.");
+  revalidatePath(`/own-models/${id}`); revalidatePath("/rules"); revalidatePath("/advisor"); revalidatePath("/quality");
+  return { ok: true, message: "Rolled back. Requests go back to the model they used before within about a minute." };
 }

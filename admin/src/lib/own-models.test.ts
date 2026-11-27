@@ -142,3 +142,19 @@ describe("shadow settings (F14)", () => {
     expect(shadowLine(sh({ enabled: false }))).toBe("Switched off.");
   });
 });
+
+import { canStopRollout, rolloutLine, type Rollout } from "./own-models";
+describe("rollout, operator view (F15)", () => {
+  const ro = (o: Partial<Rollout> = {}): Rollout => ({ state: "running", pct: 25, since: "2026-11-27T10:00:00Z", model: "support-bot-v1", requested: "gpt-5-mini", ...o });
+  it("says where it stands", () => {
+    expect(rolloutLine(ro())).toBe("25% of the requests for gpt-5-mini go to support-bot-v1 since 27 Nov.");
+    expect(rolloutLine(ro({ state: "full", pct: 100 }))).toBe("Every request for gpt-5-mini goes to support-bot-v1 since 27 Nov.");
+    expect(rolloutLine(ro({ state: "rules", rules: 2, since: undefined }))).toBe("2 rules the customer made by hand send requests to support-bot-v1.");
+    expect(rolloutLine(ro({ state: "none", pct: 0 }))).toContain("No requests for gpt-5-mini are sent to support-bot-v1 by rule");
+  });
+  it("the stop button is there whenever something sends requests to the model", () => {
+    expect(canStopRollout(null)).toBe(false);
+    expect(canStopRollout(ro({ state: "none" }))).toBe(false);
+    for (const state of ["running", "full", "paused", "rules"] as const) expect(canStopRollout(ro({ state }))).toBe(true);
+  });
+});

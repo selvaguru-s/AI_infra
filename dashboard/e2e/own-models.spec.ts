@@ -31,6 +31,9 @@ async function wipe() {
   await deleteRows(`own_model_requests?project_id=eq.${project}`);
   await deleteRows(`eval_runs?project_id=eq.${project}`);   // the quality check started by delivery refers to the dataset
   await deleteRows(`datasets?project_id=eq.${project}`);
+  await deleteRows(`model_rules?org_id=eq.${org}&target=eq.pw-live-v1`);   // the rollout (F15)
+  await deleteRows(`canary_trials?project_id=eq.${project}`);
+  await deleteRows(`quality_monitors?project_id=eq.${project}`);
   await deleteRows(`models?owner_org_id=eq.${org}&public_name=eq.pw-live-v1`);
   await deleteRows("providers?id=eq.selfhost-pw-om");
   await deleteRows("catalog_changes?label=like.*pw-live-v1*");
@@ -285,6 +288,72 @@ test.describe.serial("own models", () => {
     await expect(live).toContainText("gpt-5-mini");   // the model it falls back to
     await expect(live).toContainText("normal price");
     expect(await axeSerious(page)).toEqual([]);
+
+    // the rollout (F15): a share of the requests for gpt-5-mini goes to the own model; the database rows are what the gateway reads
+    const ro = page.getByTestId("rollout");
+    const text = ro.getByTestId("rollout-text");
+    const ruleRows = () => rows(`model_rules?org_id=eq.${org}&target=eq.pw-live-v1&select=id,scope,pattern,split_pct,enabled`) as Promise<{ id: string; scope: string; pattern: string; split_pct: number; enabled: boolean }[]>;
+    const trialRows = () => rows(`canary_trials?project_id=eq.${project}&select=id,status,split_pct,candidate,requested,canary_monitor_id,baseline_monitor_id&order=started_at.desc`) as Promise<{ id: string; status: string; split_pct: number; candidate: string; requested: string }[]>;
+    await expect(text).toContainText("Every request for gpt-5-mini still goes to gpt-5-mini. Start with a small share");
+    await expect(ro.getByTestId("rollout-100")).toBeDisabled();   // nothing to send all of yet
+    await expect(ro.getByTestId("rollout-back")).toHaveCount(0);
+    await ro.getByTestId("rollout-5").click();
+    await expect(text).toContainText("5% of the requests for gpt-5-mini go to pw-live-v1");
+    await expect(text).toContainText("The other 95% still go to gpt-5-mini.");
+    let rl = await ruleRows();
+    expect(rl).toHaveLength(1);
+    expect(rl[0]).toMatchObject({ scope: "project", pattern: "gpt-5-mini", split_pct: 5, enabled: true });
+    expect(await trialRows()).toMatchObject([{ status: "running", split_pct: 5, candidate: "pw-live-v1", requested: "gpt-5-mini" }]);
+    expect(await rows(`quality_monitors?project_id=eq.${project}&select=id`)).toHaveLength(2);
+    await expect(ro.getByTestId("rollout-scores")).toContainText("Judged so far: pw-live-v1 no score yet (0 judged) · gpt-5-mini no score yet (0 judged)");
+    await expect(ro.getByTestId("rollout-5")).toBeDisabled();     // already at 5%
+    await ro.getByTestId("rollout-25").click();
+    await expect(text).toContainText("25% of the requests for gpt-5-mini go to pw-live-v1");
+    const rl2 = await ruleRows();
+    expect(rl2).toHaveLength(1);                                  // the same rule moved, no second one
+    expect(rl2[0].id).toBe(rl[0].id);
+    expect(rl2[0].split_pct).toBe(25);
+    expect((await trialRows())[0].split_pct).toBe(25);
+    expect(await axeSerious(page)).toEqual([]);
+    // all requests: asks first, then applies the trial
+    await ro.getByTestId("rollout-100").click();
+    const all = page.getByRole("dialog", { name: "Send all requests to your model?" });
+    await expect(all).toContainText("If your model cannot answer, gpt-5-mini still answers instead");
+    await all.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    expect(await axeSerious(page)).toEqual([]);
+    await all.getByRole("button", { name: "Send all requests" }).click();
+    await expect(text).toContainText("Every request for gpt-5-mini goes to pw-live-v1");
+    expect((await ruleRows())[0].split_pct).toBe(100);
+    expect((await trialRows())[0].status).toBe("applied");
+    for (const b of ["rollout-5", "rollout-25", "rollout-100"]) await expect(ro.getByTestId(b)).toBeDisabled();
+    // rolling back asks first and puts everything back
+    await ro.getByTestId("rollout-back").click();
+    const back = page.getByRole("dialog", { name: "Roll back?" });
+    await expect(back).toContainText("within about a minute");
+    await back.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    expect(await axeSerious(page)).toEqual([]);
+    await back.getByRole("button", { name: "Roll back" }).click();
+    await expect(text).toContainText("Every request for gpt-5-mini still goes to gpt-5-mini.");
+    expect(await ruleRows()).toHaveLength(0);
+    expect((await trialRows())[0].status).toBe("applied");        // a record of what was tried
+    await expect(ro.getByTestId("rollout-back")).toHaveCount(0);
+    // a rule made by hand on the Model rules page is reported, and 100% cannot be sent without a share running
+    await insertRows("model_rules", [{ org_id: org, scope: "org", scope_id: null, pattern: "gpt-5-mini", action: "model", target: "pw-live-v1", priority: 100, enabled: true, split_pct: 100 }]);
+    await page.reload();
+    await expect(text).toContainText("A rule you made on the Model rules page sends requests for gpt-5-mini to pw-live-v1");
+    await ro.getByTestId("rollout-back").click();
+    await page.getByRole("dialog", { name: "Roll back?" }).getByRole("button", { name: "Roll back" }).click();
+    await expect(text).toContainText("still goes to gpt-5-mini.");
+    expect(await ruleRows()).toHaveLength(0);
+    // 390 px: the card and its buttons fit
+    await page.setViewportSize({ width: 390, height: 900 });
+    await ro.getByTestId("rollout-25").click();
+    await expect(text).toContainText("25% of the requests");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    expect(await axeSerious(page)).toEqual([]);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // the rollout is left running on purpose: retiring the model below must remove it by itself
+
     await page.goto("/models");
     const mine = page.getByTestId("your-model").filter({ hasText: "pw-live-v1" });
     await expect(mine).toBeVisible();
@@ -297,7 +366,10 @@ test.describe.serial("own models", () => {
     await page.goto(`/models/pw-live-v1`);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("pw-live-v1");
     // retiring switches it off again: it leaves the Models page
+    expect(await ruleRows()).toHaveLength(1);   // the 25% rollout is still there
     await operatorRpc("platform_own_model_move", { p_request: id, p_to: "retired" });
+    expect(await ruleRows()).toHaveLength(0);   // retiring removed its rule in the same step
+    expect((await trialRows())[0]).toMatchObject({ status: "discarded" });
     await page.goto("/models");
     await expect(page.getByTestId("your-models")).toHaveCount(0);
   });

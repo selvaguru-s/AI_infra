@@ -205,3 +205,42 @@ export function shadowSentence(s: Shadow): string {
 export function shadowUsage(s: Shadow): string {
   return `Today ${s.today.toLocaleString("en-US")} of ${s.daily_cap.toLocaleString("en-US")} replays. All replays so far cost ${usd(s.cost_usd)}, charged to your credit.`;
 }
+
+// ---- Rollout of a live own model (F15). The numbers come from the database (own_model_rollout); these are only the words and the rules for the buttons.
+
+export const ROLLOUT_STEPS = [5, 25, 100];
+export type RolloutState = "none" | "running" | "full" | "paused" | "rules";
+export type Rollout = { state: RolloutState; pct: number; since?: string; trial_id?: string; rule_id?: string; model: string | null; requested: string; rules?: number };
+
+const sinceWord = (iso: string | undefined) => (iso ? ` since ${new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}` : "");
+
+/** Where the rollout stands, in plain words. */
+export function rolloutSentence(r: Rollout): string {
+  const m = r.model ?? "your model";
+  switch (r.state) {
+    case "running": return `${r.pct}% of the requests for ${r.requested} go to ${m}${sinceWord(r.since)}. The other ${100 - r.pct}% still go to ${r.requested}.`;
+    case "full": return `Every request for ${r.requested} goes to ${m}${sinceWord(r.since)}.`;
+    case "paused": return `A rollout rule exists but it is switched off on the Model rules page, so no requests go to ${m}.`;
+    case "rules": return `A rule you made on the Model rules page sends requests for ${r.requested} to ${m}. Change or remove it there, or roll it back here.`;
+    default: return `Every request for ${r.requested} still goes to ${r.requested}. Start with a small share and watch how ${m} does.`;
+  }
+}
+
+/** Which buttons make sense now: the first step is a share (5% or 25%), 100% only once a share is running, and rolling back whenever something sends requests to the model. */
+export function rolloutButtons(r: Rollout): { pct: number; enabled: boolean }[] {
+  const small = r.state === "none" || r.state === "running" || r.state === "paused";
+  return ROLLOUT_STEPS.map((pct) => ({ pct, enabled: pct === 100 ? r.state === "running" : small && !(r.state === "running" && r.pct === pct) }));
+}
+export const canRollBack = (r: Rollout) => r.state !== "none";
+
+export function rolloutDoneMessage(pct: number, requested: string, model: string): string {
+  return pct === 100
+    ? `Every request for ${requested} now goes to ${model}. You can roll back at any time.`
+    : `${pct}% of the requests for ${requested} now go to ${model}. If ${model} cannot answer, ${requested} answers instead.`;
+}
+
+/** What the two trial monitors have judged so far (the numbers come from the analytics store; empty while nothing is judged). */
+export function rolloutScoreLine(model: string, source: string, canary: { n: number; avg: number | null }, baseline: { n: number; avg: number | null }): string {
+  const one = (name: string, s: { n: number; avg: number | null }) => `${name} ${s.avg !== null ? s.avg.toFixed(2) : "no score yet"} (${s.n} judged)`;
+  return `Judged so far: ${one(model, canary)} · ${one(source, baseline)}`;
+}
