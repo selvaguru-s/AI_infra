@@ -16,7 +16,7 @@ import type { BuildReport } from "@/lib/training-build";
 import type { ItemMessage } from "@/lib/dataset-filter";
 import { clip, describeSource, messageText, questionOf } from "@/lib/datasets";
 
-export type ItemRow = { id: string; input_messages: ItemMessage[]; original_answer: string | null; expected_answer: string | null; label: string | null; included: boolean; held_out?: boolean };
+export type ItemRow = { id: string; input_messages: ItemMessage[]; original_answer: string | null; expected_answer: string | null; label: string | null; included: boolean; held_out?: boolean; relabelled_by?: string | null };
 export type VersionLink = { id: string; version: number; frozen: boolean };
 
 export function DatasetDetailView({ dataset, report, items, versions, page, pages, total, canManage }: {
@@ -75,7 +75,7 @@ export function DatasetDetailView({ dataset, report, items, versions, page, page
               <TableRow key={it.id} data-testid="item-row" data-id={it.id} data-included={it.included} className={it.included ? "" : "opacity-60"}>
                 <TableCell className="max-w-xs">{clip(questionOf(it.input_messages))}</TableCell>
                 <TableCell className="max-w-xs text-muted-foreground">{clip(it.original_answer) || "—"}</TableCell>
-                <TableCell className="max-w-xs">{clip(it.expected_answer) || <span className="text-muted-foreground">—</span>}</TableCell>
+                <TableCell className="max-w-xs">{clip(it.expected_answer) || <span className="text-muted-foreground">—</span>}{it.relabelled_by ? <Tone tone="neutral" className="ml-1" ><span data-testid="rewritten-by">Rewritten by {it.relabelled_by}</span></Tone> : null}</TableCell>
                 <TableCell>{it.label ?? <span className="text-muted-foreground">—</span>}{it.held_out ? <Tone tone="neutral" className="ml-1">Held out</Tone> : null}</TableCell>
                 <TableCell>
                   <Switch checked={it.included} disabled={!editable || pending} aria-label={`Use in evaluations: ${clip(questionOf(it.input_messages), 40)}`} onCheckedChange={(v) => act(() => updateItem(it.id, { included: v }))} />

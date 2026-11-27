@@ -17,6 +17,8 @@ import { deleteAllTrainingSamples, deleteTrainingBuild, deleteTrainingSample, qu
 import { EmptyState } from "@/components/empty-state";
 import { Label } from "@gateway/ui/components/ui/label";
 import { Switch } from "@gateway/ui/components/ui/switch";
+import { estimateKey, estimateSentence, relabelProblem, suggestedCap, type RelabelEstimate, type Teacher } from "@/lib/relabel";
+import { estimateRelabelCost } from "@/app/(app)/training-data-actions";
 import { buildFormProblem, DEFAULT_BUILD_FORM, filtersSentence, isActive, MAX_BUILD_ITEMS, STATUS_WORD, type BuildForm, type BuildReport, type BuildStatus } from "@/lib/training-build";
 import { EXPORT_LIMIT, hasSampleFilters, maskCountsText, previewOf, type SampleFilters, type SampleRow } from "@/lib/training-samples";
 import type { Summary } from "@/lib/training-store";
@@ -59,9 +61,9 @@ function Breakdown({ title, rows }: { title: string; rows: { k: string; n: numbe
   );
 }
 
-export function TrainingView({ rows, next, filters, options, summary, totalAll, collecting, projectName, canDelete, canBuild, builds, error, baseQuery, isFirstPage, thumbsCapped }: {
+export function TrainingView({ rows, next, filters, options, summary, totalAll, collecting, projectName, canDelete, canBuild, builds, teachers, error, baseQuery, isFirstPage, thumbsCapped }: {
   rows: Row[]; next: string | null; filters: SampleFilters; options: { models: string[]; useCases: string[] }; summary: Summary | null; totalAll: number; collecting: boolean;
-  projectName: string; canDelete: boolean; canBuild: boolean; builds: BuildRow[]; error: string | null; baseQuery: string; isFirstPage: boolean; thumbsCapped: boolean;
+  projectName: string; canDelete: boolean; canBuild: boolean; builds: BuildRow[]; teachers: Teacher[]; error: string | null; baseQuery: string; isFirstPage: boolean; thumbsCapped: boolean;
 }) {
   const router = useRouter();
   const [f, setF] = useState({
@@ -79,6 +81,11 @@ export function TrainingView({ rows, next, filters, options, summary, totalAll, 
   const [form, setForm] = useState<BuildForm>(DEFAULT_BUILD_FORM);
   const [buildErr, setBuildErr] = useState<string | null>(null);
   const setF2 = (patch: Partial<BuildForm>) => setForm({ ...form, ...patch });
+  const [estimate, setEstimate] = useState<RelabelEstimate | null>(null);
+  const [estimateErr, setEstimateErr] = useState<string | null>(null);
+  // the estimate only counts for the settings it was made with
+  const currentKey = estimateKey({ teacher: form.relabelTeacher, minScore: form.minScore, dropThumbsDown: form.dropThumbsDown, maxItems: form.maxItems, filters: JSON.stringify(filters) });
+  const capNumber = form.relabelCap.trim() === "" ? null : Number(form.relabelCap);
   const active = builds.some((b) => isActive(b.status));
   useEffect(() => { // while a build runs, look for the result every few seconds
     if (!active) return;
@@ -236,13 +243,13 @@ export function TrainingView({ rows, next, filters, options, summary, totalAll, 
       <Dialog isOpen={buildOpen} onClose={() => setBuildOpen(false)} title="Build a training dataset"
         footer={<><Button variant="ghost" onClick={() => setBuildOpen(false)}>Cancel</Button>
           <Button disabled={pending} onClick={() => {
-            const problem = buildFormProblem(form);
+            const problem = buildFormProblem(form) ?? relabelProblem(form, estimate, currentKey, filters.minScore);
             if (problem) { setBuildErr(problem); return; }
             start(async () => {
-              const r = await queueTrainingBuild(form, filters);
+              const r = await queueTrainingBuild(form, filters, form.relabelOn ? estimate?.usd : undefined);
               if (r.ok) { setBuildOpen(false); setFlash({ kind: "success", text: r.message ?? "Build started." }); router.refresh(); } else setBuildErr(r.error);
             });
-          }}>Start build</Button></>}>
+          }}>{form.relabelOn ? "Confirm and start build" : "Start build"}</Button></>}>
         <div className="flex flex-col gap-4 text-sm">
           {buildErr && <FlashAlert flash={{ kind: "danger", text: buildErr }} />}
           <p>Uses the samples this page is showing: <strong>{filtersSentence(filters)}</strong>. Change the filters first if you want something else. The result is a new version of the dataset with the same name.</p>
@@ -253,6 +260,34 @@ export function TrainingView({ rows, next, filters, options, summary, totalAll, 
           <Toggle id="b-dedupe" label="Remove exact duplicates" hint="The same conversation and answer only counts once; the better scored one stays." checked={form.dedupe} onChange={(v) => setF2({ dedupe: v })} />
           <Toggle id="b-near" label="Remove near-duplicates" hint="Examples that are almost the same (90% alike) only count once." checked={form.nearDedupe} onChange={(v) => setF2({ nearDedupe: v })} />
           <Toggle id="b-balance" label="Balance use cases" hint="If there are more samples than the limit, take each use case in turns so one kind of request does not fill the set." checked={form.balance} onChange={(v) => setF2({ balance: v })} />
+          {canBuild && (teachers.length === 0
+            ? <p className="text-muted-foreground" data-testid="relabel-unavailable">Rewriting weak answers with a stronger model is not available yet: no teacher model has been approved for it.</p>
+            : (
+              <div className="flex flex-col gap-3 rounded-lg border p-3" data-testid="relabel-section">
+                <Toggle id="b-relabel" label="Rewrite weak answers with a stronger model" hint="Instead of leaving out answers with a thumbs-down or a low score, a stronger model writes a better answer. The new answer is what the model learns; the original is kept. It is charged to your credit." checked={form.relabelOn} onChange={(v) => { setEstimate(null); setEstimateErr(null); setF2({ relabelOn: v, relabelTeacher: v && !form.relabelTeacher ? teachers[0].id : form.relabelTeacher }); }} />
+                {form.relabelOn && (
+                  <>
+                    <SimpleSelect label="Teacher model" showLabel value={form.relabelTeacher} onChange={(v) => setF2({ relabelTeacher: v })} items={teachers.map((t) => [t.id, `${t.id} ($${t.inputPer1m} in / $${t.outputPer1m} out per 1M tokens)`] as const)} />
+                    <TextInput label="The most you will spend, in dollars" value={form.relabelCap} onChange={(v) => setF2({ relabelCap: v.replace(/[^0-9.]/g, "") })} inputMode="decimal" className="max-w-xs" hint="The job stops by itself when the next answer could take it over this amount." />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button type="button" variant="outline" disabled={pending} onClick={() => {
+                        setEstimateErr(null); setBuildErr(null);
+                        const key = currentKey;
+                        start(async () => {
+                          const r = await estimateRelabelCost(form, filters);
+                          if (r.ok) { setEstimate({ ...r.estimate, key }); if (form.relabelCap.trim() === "") setF2({ relabelCap: String(suggestedCap(r.estimate.usd)) }); } else { setEstimate(null); setEstimateErr(r.error); }
+                        });
+                      }}>Estimate cost</Button>
+                    </div>
+                    <div role="status" aria-live="polite" data-testid="relabel-estimate" className="text-sm">
+                      {estimateErr && <span className="text-[color:var(--destructive-text)]">{estimateErr}</span>}
+                      {!estimateErr && estimate && estimate.key === currentKey && <span>{estimateSentence(estimate, capNumber)} By pressing Confirm and start build you agree to this and to the cap above.</span>}
+                      {!estimateErr && (!estimate || estimate.key !== currentKey) && <span className="text-muted-foreground">Press Estimate cost to see what this would cost. Nothing is sent or charged until you confirm.</span>}
+                    </div>
+                  </>
+                )}
+              </div>
+            ))}
           <Toggle id="b-held" label="Hold back 10% for testing" hint="These examples are marked and not used for training; they test the finished model." checked={form.heldOut} onChange={(v) => setF2({ heldOut: v })} />
         </div>
       </Dialog>

@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { baseModelPatch, validateBaseModelForm, type BaseModelForm } from "@/lib/base-models";
+import { enableProblem } from "@/lib/teacher-models";
 import { ADAPTER_NAME, overrideProblem, quoteProblem, toleranceProblem, type MoveTo, type QuoteForm } from "@/lib/own-models";
 import {
   modelPatch, offerPatch, providerPatch, validateAliasForm, validateModelForm, validateOfferForm, validatePricePatch, validateProviderForm,
@@ -309,4 +310,15 @@ export async function setOwnModelTolerance(id: string, typed: string): Promise<A
   if (error) return fail(error, "Could not change the allowed difference.");
   revalidatePath(`/own-models/${id}`);
   return { ok: true, message: "Saved." };
+}
+
+/** Offer a public model to customers as a teacher for rewriting weak answers (or stop offering it). Switching on needs the operator's confirmation that the provider's terms allow it. */
+export async function setTeacherModel(model: string, enabled: boolean, termsChecked: boolean): Promise<ActionResult> {
+  if (!/^[a-z0-9][a-z0-9._/-]{0,99}$/.test(model) || typeof enabled !== "boolean") return { ok: false, error: "Invalid request." };
+  if (enabled) { const bad = enableProblem(termsChecked); if (bad) return { ok: false, error: bad }; }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("platform_set_teacher_model", { p_model: model, p_enabled: enabled, p_terms_checked: termsChecked });
+  if (error) return fail(error, "Could not change the model.");
+  revalidatePath("/base-models");
+  return { ok: true, message: enabled ? `${model} is offered to customers as a teacher now.` : `${model} is no longer offered as a teacher. Builds already queued with it will still run.` };
 }

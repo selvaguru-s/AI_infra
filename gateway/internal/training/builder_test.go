@@ -51,6 +51,8 @@ type fakeSupa struct {
 	prevVersion int // an existing version of the dataset name
 	conflicts   int // answer 409 to this many dataset inserts
 	ratings     string
+	orgBilling  string // the org's markup row (F6); "" = no override
+	startedSeen bool   // the worker recorded that rewriting started
 }
 
 func (f *fakeSupa) handler(t *testing.T) http.Handler {
@@ -66,6 +68,14 @@ func (f *fakeSupa) handler(t *testing.T) http.Handler {
 		switch {
 		case path == "feedback":
 			w.Write([]byte(f.ratings))
+		case path == "org_billing":
+			if f.orgBilling == "" {
+				w.Write([]byte(`[]`))
+			} else {
+				w.Write([]byte(f.orgBilling))
+			}
+		case path == "billing_settings":
+			w.Write([]byte(`[{"default_markup_pct": 5}]`))
 		case path == "datasets" && r.Method == "GET":
 			if f.prevVersion > 0 {
 				w.Write([]byte(`[{"id":"prev-id","version":` + itoa(f.prevVersion) + `}]`))
@@ -104,6 +114,9 @@ func (f *fakeSupa) handler(t *testing.T) http.Handler {
 			json.Unmarshal(b, &in)
 			f.items = append(f.items, in...)
 		case path == "dataset_builds" && r.Method == "PATCH":
+			if strings.Contains(string(b), "relabel_started_at") {
+				f.startedSeen = true
+			}
 			json.Unmarshal(b, &f.buildPatch)
 		default:
 			t.Errorf("unexpected call %s %s", r.Method, r.URL)

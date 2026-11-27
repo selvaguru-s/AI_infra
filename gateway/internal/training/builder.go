@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/selva/ai-gateway/gateway/internal/evals"
 	"github.com/selva/ai-gateway/gateway/internal/reqlog"
 )
 
@@ -23,6 +24,7 @@ type BuildRow struct {
 	Name      string          `json:"name"`
 	Params    json.RawMessage `json:"params"`
 	Status    string          `json:"status"`
+	Report    json.RawMessage `json:"report"` // a build that was taken over after a crash may already say it started rewriting
 }
 
 // Builder turns collected samples into a training dataset (Phase 5, F5). It reads ClickHouse (read-only) and Postgres through PostgREST with
@@ -35,6 +37,14 @@ type Builder struct {
 	Now         func() time.Time
 	MaxRead     int // newest samples looked at (default 30,000)
 	Log         *slog.Logger
+
+	// Rewriting weak answers with a teacher model (F6). Without a Gateway and Keys a build that asks for a rewrite fails with a plain message.
+	Gateway evals.Gateway
+	Keys    interface {
+		Secret(ctx context.Context, orgID, projectID string) (string, error)
+	}
+	RelabelWorkers   int // calls at the same time (default 4)
+	RelabelMaxTokens int // the longest rewritten answer (default 1024)
 }
 
 const itemBatch = 500
@@ -185,7 +195,14 @@ func (b *Builder) build(ctx context.Context, row BuildRow) (string, *Report, err
 			cands[i].Rating = ratings[cands[i].Sample.RequestID]
 		}
 	}
-	items, rep := Build(cands, p.Opts())
+	items, rep := Select(cands, p.Opts())
+	if p.Relabel != nil {
+		var err error
+		if items, err = b.rewrite(ctx, row, p, items, &rep); err != nil {
+			return "", nil, err
+		}
+	}
+	fillReport(&rep, items)
 	if hitLimit {
 		rep.Warnings = append(rep.Warnings, fmt.Sprintf("There are more samples than one build reads, so only the newest %d were looked at.", b.maxRead()))
 	}
@@ -197,6 +214,119 @@ func (b *Builder) build(ctx context.Context, row BuildRow) (string, *Report, err
 		return "", nil, err
 	}
 	return id, &rep, nil
+}
+
+// rewrite sends the weak answers to the teacher the customer confirmed, within the budget cap they set, and records the outcome in the report. It spends the customer's
+// credit, so a build that was already rewriting when its worker died is NOT started again by another worker: it fails and the customer starts a new one.
+func (b *Builder) rewrite(ctx context.Context, row BuildRow, p Params, items []Item, rep *Report) ([]Item, error) {
+	if b.Gateway == nil || b.Keys == nil {
+		return nil, fmt.Errorf("rewriting answers is not set up on this worker")
+	}
+	var prev struct {
+		Started string `json:"relabel_started_at"`
+	}
+	if len(row.Report) > 0 && json.Unmarshal(row.Report, &prev) == nil && prev.Started != "" {
+		return nil, fmt.Errorf("this build stopped while it was rewriting answers, and some of that may already be charged. Start a new build")
+	}
+	weak := 0
+	for _, it := range items {
+		if it.Weak {
+			weak++
+		}
+	}
+	if weak > 0 {
+		markup, err := b.markup(ctx, row.OrgID)
+		if err != nil {
+			return nil, err
+		}
+		secret, err := b.Keys.Secret(ctx, row.OrgID, row.ProjectID)
+		if err != nil {
+			return nil, fmt.Errorf("could not get the project's key to call the teacher model: %w", err)
+		}
+		if err := b.markStarted(ctx, row.ID); err != nil {
+			return nil, err
+		}
+		t := Teacher{Gateway: b.Gateway, Secret: secret, Model: p.Relabel.Model, BuildID: row.ID, MarkupPct: markup, CapUSD: p.Relabel.MaxCostUSD,
+			EstimateUSD: p.Relabel.EstimateUSD, Workers: b.RelabelWorkers, MaxTokens: b.RelabelMaxTokens}
+		kept, rr := t.Rewrite(ctx, items)
+		rep.Relabel = &rr
+		if rr.Failed > 0 {
+			rep.Removed[RemRelabelFailed] += rr.Failed
+		}
+		if rr.SkippedBudget > 0 {
+			rep.Removed[RemRelabelBudget] += rr.SkippedBudget
+		}
+		rep.Warnings = append(rep.Warnings, relabelWarnings(rr)...)
+		return kept, ctx.Err()
+	}
+	rep.Relabel = &RelabelReport{Model: p.Relabel.Model, CapUSD: p.Relabel.MaxCostUSD, EstimateUSD: p.Relabel.EstimateUSD}
+	rep.Warnings = append(rep.Warnings, "Rewriting was on, but no answer was weak (nothing had a thumbs-down or a score below the minimum), so nothing was sent to "+p.Relabel.Model+" and nothing was charged.")
+	return items, nil
+}
+
+func relabelWarnings(r RelabelReport) []string {
+	w := []string{fmt.Sprintf("%d weak answers were rewritten with %s. That cost %s (your cap was %s).", r.Rewritten, r.Model, usd(r.CostUSD), usd(r.CapUSD))}
+	switch r.StoppedBecause {
+	case "budget":
+		w = append(w, fmt.Sprintf("The budget cap was reached, so %d weak answers were not rewritten and were left out of the dataset.", r.SkippedBudget))
+	case "credit":
+		w = append(w, fmt.Sprintf("Your credit ran out while rewriting, so %d weak answers were not rewritten and were left out. Add credit and build again.", r.SkippedBudget))
+	case "key":
+		w = append(w, fmt.Sprintf("The gateway refused the project's key while rewriting, so %d weak answers were left out.", r.SkippedBudget))
+	}
+	if r.Failed > 0 {
+		w = append(w, fmt.Sprintf("%s gave no usable answer for %d weak answers; they were left out.", r.Model, r.Failed))
+	}
+	return w
+}
+
+func usd(v float64) string { return fmt.Sprintf("$%.2f", v) }
+
+// markStarted records that the rewrite began (see rewrite): the report column is otherwise empty until the build ends.
+func (b *Builder) markStarted(ctx context.Context, id string) error {
+	st, body, err := b.sb(ctx, http.MethodPatch, "dataset_builds?id=eq."+url.QueryEscape(id), map[string]any{"report": map[string]any{"relabel_started_at": b.now().UTC().Format(time.RFC3339)}}, "return=minimal", nil)
+	if err != nil {
+		return err
+	}
+	if st/100 != 2 {
+		return sbErr("record that rewriting started", st, body)
+	}
+	return nil
+}
+
+// markup is the percentage the organization pays on top of the provider's cost: its own override, else the platform default.
+func (b *Builder) markup(ctx context.Context, orgID string) (float64, error) {
+	read := func(path, col string) (*float64, error) {
+		st, body, err := b.sb(ctx, http.MethodGet, path, nil, "", nil)
+		if err != nil {
+			return nil, err
+		}
+		if st != http.StatusOK {
+			return nil, sbErr("read the price markup", st, body)
+		}
+		var rows []map[string]*float64
+		if err := json.Unmarshal(body, &rows); err != nil {
+			return nil, err
+		}
+		if len(rows) == 0 {
+			return nil, nil
+		}
+		return rows[0][col], nil
+	}
+	if v, err := read("org_billing?org_id=eq."+url.QueryEscape(orgID)+"&select=markup_pct", "markup_pct"); err != nil || v != nil {
+		if err != nil {
+			return 0, err
+		}
+		return *v, nil
+	}
+	v, err := read("billing_settings?id=eq.1&select=default_markup_pct", "default_markup_pct")
+	if err != nil {
+		return 0, err
+	}
+	if v == nil {
+		return 5, nil
+	}
+	return *v, nil
 }
 
 func (b *Builder) maxRead() int {
@@ -345,9 +475,13 @@ func (b *Builder) writeDataset(ctx context.Context, row BuildRow, p Params, item
 			if s.UseCase != "" {
 				label = truncate(s.UseCase, 100)
 			}
+			expected, by := s.Answer, any(nil)
+			if it.Rewritten != "" { // the teacher's answer is the one to learn; the answer from production stays in original_answer
+				expected, by = it.Rewritten, it.RewrittenBy
+			}
 			batch = append(batch, map[string]any{
-				"org_id": row.OrgID, "dataset_id": id, "input_messages": s.Messages, "original_answer": s.Answer, "expected_answer": s.Answer,
-				"label": label, "included": true, "source_request_id": s.RequestID, "held_out": it.HeldOut,
+				"org_id": row.OrgID, "dataset_id": id, "input_messages": s.Messages, "original_answer": s.Answer, "expected_answer": expected,
+				"label": label, "included": true, "source_request_id": s.RequestID, "held_out": it.HeldOut, "relabelled_by": by,
 			})
 		}
 		st, body, err := b.sb(ctx, http.MethodPost, "dataset_items", batch, "return=minimal", nil)

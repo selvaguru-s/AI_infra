@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -26,10 +27,22 @@ type Params struct {
 	Balance       bool
 	HeldOut       bool
 	MaxItems      int
+	Relabel       *Relabel // rewrite the weak answers with a stronger model (F6); nil = drop them as before
+}
+
+// Relabel is the customer's confirmed request to have weak answers (a thumbs-down, a score below the minimum) rewritten by a teacher model: which model, the most they
+// agreed to spend, and the estimate they saw when they confirmed. The database refuses a build without all three; the worker checks again.
+type Relabel struct {
+	Model       string
+	MaxCostUSD  float64
+	EstimateUSD float64
 }
 
 // MaxBuildItems is the most examples one build writes.
 const MaxBuildItems = 20_000
+
+// MaxRelabelCapUSD is the largest budget cap a rewrite may carry (the database refuses more too).
+const MaxRelabelCapUSD = 1000
 
 var (
 	dateRE  = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
@@ -53,6 +66,11 @@ type rawParams struct {
 	Balance       *bool    `json:"balance"`
 	HeldOut       *bool    `json:"held_out"`
 	MaxItems      *int     `json:"max_items"`
+	Relabel       *struct {
+		Model       *string  `json:"model"`
+		MaxCostUSD  *float64 `json:"max_cost_usd"`
+		EstimateUSD *float64 `json:"estimate_usd"`
+	} `json:"relabel"`
 }
 
 // ParseParams validates the JSON and fills the defaults: last 30 days, drop thumbs-down, remove duplicates and near-duplicates (0.9),
@@ -113,6 +131,19 @@ func ParseParams(raw []byte) (Params, error) {
 	if p.MaxItems < 1 || p.MaxItems > MaxBuildItems {
 		return Params{}, fmt.Errorf("the number of examples must be between 1 and %d", MaxBuildItems)
 	}
+	if r.Relabel != nil {
+		rl := r.Relabel
+		if rl.Model == nil || rl.MaxCostUSD == nil || rl.EstimateUSD == nil {
+			return Params{}, fmt.Errorf("rewriting answers needs a teacher model, a budget cap and the cost estimate you confirmed")
+		}
+		if !tokenRE.MatchString(*rl.Model) || strings.TrimSpace(*rl.Model) == "" {
+			return Params{}, fmt.Errorf("the teacher model name may only contain letters, digits and _ . - : /")
+		}
+		if *rl.MaxCostUSD <= 0 || *rl.MaxCostUSD > MaxRelabelCapUSD || *rl.EstimateUSD < 0 {
+			return Params{}, fmt.Errorf("the budget cap must be more than 0 and at most %d dollars", MaxRelabelCapUSD)
+		}
+		p.Relabel = &Relabel{Model: *rl.Model, MaxCostUSD: *rl.MaxCostUSD, EstimateUSD: *rl.EstimateUSD}
+	}
 	if p.DropThumbDown && p.OnlyThumbUp {
 		p.DropThumbDown = false // "only thumbs up" already excludes every thumbs-down
 	}
@@ -130,7 +161,7 @@ func validDate(s string) bool {
 // Opts converts the request into the builder's options.
 func (p Params) Opts() Opts {
 	return Opts{MaxItems: p.MaxItems, MinScore: p.MinScore, RequireScore: p.RequireScore, DropThumbsDown: p.DropThumbDown, OnlyThumbsUp: p.OnlyThumbUp,
-		Dedupe: p.Dedupe, NearDedupe: p.NearDedupe, Similarity: p.Similarity, Balance: p.Balance, HeldOut: p.HeldOut}
+		Dedupe: p.Dedupe, NearDedupe: p.NearDedupe, Similarity: p.Similarity, Balance: p.Balance, HeldOut: p.HeldOut, Relabel: p.Relabel != nil}
 }
 
 // Window is the time window of the request as [from, to). to is zero for "until now".

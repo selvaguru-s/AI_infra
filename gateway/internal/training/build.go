@@ -16,6 +16,7 @@ type Candidate struct {
 	Sample Sample
 	Score  *float64 // average judge score 0-1, nil = never scored
 	Rating string   // the user's thumb: "up", "down" or ""
+	Weak   bool     // kept only to be rewritten by a teacher model (a thumbs-down or a low score while Opts.Relabel is on)
 }
 
 // Opts says how to build. Zero values are NOT defaults: callers (ParseParams) fill them.
@@ -30,12 +31,15 @@ type Opts struct {
 	Similarity     float64 // near-duplicate threshold, 0.5 to 1
 	Balance        bool    // take use cases in turns instead of newest first
 	HeldOut        bool    // hold back about 10% for testing
+	Relabel        bool    // keep the answers that would be dropped for a thumbs-down or a low score, marked Weak, so a teacher can rewrite them
 }
 
 // Item is one example that made it into the dataset.
 type Item struct {
 	Candidate
-	HeldOut bool
+	HeldOut     bool
+	Rewritten   string // the teacher's answer (F6); empty = the collected answer is the example's answer
+	RewrittenBy string // the teacher model
 }
 
 // Removal reasons (the keys of Report.Removed).
@@ -47,6 +51,8 @@ const (
 	RemDuplicate     = "duplicate"
 	RemNearDuplicate = "near_duplicate"
 	RemOverLimit     = "over_limit"
+	RemRelabelFailed = "relabel_failed" // the teacher gave no usable answer
+	RemRelabelBudget = "relabel_budget" // the budget cap (or the credit) ran out before this one
 )
 
 // Report is the health report stored on the dataset and the build. read = kept + the sum of removed.
@@ -66,6 +72,7 @@ type Report struct {
 	To       string         `json:"to,omitempty"`
 	Warnings []string       `json:"warnings"`
 	Options  Opts           `json:"options"`
+	Relabel  *RelabelReport `json:"relabel,omitempty"`
 }
 
 type TokenStats struct {
@@ -81,6 +88,13 @@ const NotLabelled = "not labelled"
 // Candidates are ranked best first (scored above unscored, higher score, newer, request id), so when two samples are duplicates the
 // better one survives and the result does not depend on the input order.
 func Build(in []Candidate, o Opts) ([]Item, Report) {
+	items, rep := Select(in, o)
+	fillReport(&rep, items)
+	return items, rep
+}
+
+// Select is Build without the closing statistics: the worker may rewrite weak answers between the two (F6), then call fillReport on what is left.
+func Select(in []Candidate, o Opts) ([]Item, Report) {
 	rep := Report{Read: len(in), Removed: map[string]int{}, UseCases: map[string]int{}, Models: map[string]int{}, Warnings: []string{}, Options: o}
 	cands := append([]Candidate(nil), in...)
 	sort.SliceStable(cands, func(i, j int) bool { return better(cands[i], cands[j]) })
@@ -88,12 +102,18 @@ func Build(in []Candidate, o Opts) ([]Item, Report) {
 	var keep []Candidate
 	for _, c := range cands {
 		switch {
+		case o.DropThumbsDown && c.Rating == "down" && o.Relabel:
+			c.Weak = true
+			keep = append(keep, c)
 		case o.DropThumbsDown && c.Rating == "down":
 			rep.Removed[RemThumbsDown]++
 		case o.OnlyThumbsUp && c.Rating != "up":
 			rep.Removed[RemNotThumbsUp]++
 		case o.RequireScore && c.Score == nil:
 			rep.Removed[RemNoScore]++
+		case o.MinScore != nil && c.Score != nil && *c.Score < *o.MinScore && o.Relabel:
+			c.Weak = true
+			keep = append(keep, c)
 		case o.MinScore != nil && c.Score != nil && *c.Score < *o.MinScore:
 			rep.Removed[RemLowScore]++
 		default:
@@ -132,7 +152,6 @@ func Build(in []Candidate, o Opts) ([]Item, Report) {
 	if o.HeldOut {
 		markHeldOut(items)
 	}
-	fillReport(&rep, items)
 	return items, rep
 }
 

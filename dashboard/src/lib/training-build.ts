@@ -13,9 +13,12 @@ export type BuildForm = {
   nearDedupe: boolean;
   balance: boolean;
   heldOut: boolean;
+  relabelOn: boolean; // rewrite weak answers with a stronger model (F6)
+  relabelTeacher: string;
+  relabelCap: string; // the most to spend, in dollars (text from the input)
 };
 
-export const DEFAULT_BUILD_FORM: BuildForm = { name: "training-data", maxItems: "5000", minScore: "", dropThumbsDown: true, dedupe: true, nearDedupe: true, balance: true, heldOut: true };
+export const DEFAULT_BUILD_FORM: BuildForm = { name: "training-data", maxItems: "5000", minScore: "", dropThumbsDown: true, dedupe: true, nearDedupe: true, balance: true, heldOut: true, relabelOn: false, relabelTeacher: "", relabelCap: "" };
 
 /** What is wrong with the form, in plain words; null when it can be sent. */
 export function buildFormProblem(f: BuildForm): string | null {
@@ -31,7 +34,7 @@ export function buildFormProblem(f: BuildForm): string | null {
 }
 
 /** The dataset_builds.params object for the form and the filters the Training data page is showing. */
-export function buildParams(f: BuildForm, filters: SampleFilters): Record<string, unknown> {
+export function buildParams(f: BuildForm, filters: SampleFilters, relabelEstimateUsd?: number): Record<string, unknown> {
   const p: Record<string, unknown> = {
     range: filters.range === "24h" || filters.range === "7d" || filters.range === "30d" || filters.range === "custom" ? filters.range : "30d",
     drop_thumbs_down: f.dropThumbsDown, dedupe: f.dedupe, near_dedupe: f.nearDedupe, balance: f.balance, held_out: f.heldOut, max_items: Number(f.maxItems),
@@ -44,6 +47,8 @@ export function buildParams(f: BuildForm, filters: SampleFilters): Record<string
   const min = f.minScore.trim() !== "" ? Number(f.minScore) : filters.minScore;
   if (min !== undefined) p.min_score = min;
   if (filters.thumbs === "up") { p.only_thumbs_up = true; p.drop_thumbs_down = false; }
+  // rewriting weak answers: the teacher, the most to spend and the estimate the person confirmed (the database refuses a build without all three)
+  if (f.relabelOn && relabelEstimateUsd !== undefined) p.relabel = { model: f.relabelTeacher, max_cost_usd: Number(f.relabelCap), estimate_usd: relabelEstimateUsd };
   return p;
 }
 
@@ -63,6 +68,7 @@ export type BuildReport = {
   read: number; kept: number; train: number; held_out: number; removed: Record<string, number>; masked?: Record<string, number>;
   tokens: { p50: number; p95: number; total: number }; use_cases: Record<string, number>; models: Record<string, number>;
   avg_score: number | null; scored: number; from?: string; to?: string; warnings: string[];
+  relabel?: { model: string; cap_usd: number; estimate_usd: number; cost_usd: number; weak: number; rewritten: number; failed: number; skipped_budget: number; stopped_because?: "budget" | "credit" | "key" };
 };
 
 const REMOVED_WORDS: Record<string, (n: number) => string> = {
@@ -73,6 +79,8 @@ const REMOVED_WORDS: Record<string, (n: number) => string> = {
   duplicate: (n) => `${n.toLocaleString("en-US")} were exact duplicates`,
   near_duplicate: (n) => `${n.toLocaleString("en-US")} were near-duplicates`,
   over_limit: (n) => `${n.toLocaleString("en-US")} did not fit under the limit`,
+  relabel_failed: (n) => `${n.toLocaleString("en-US")} weak answers could not be rewritten`,
+  relabel_budget: (n) => `${n.toLocaleString("en-US")} weak answers were not rewritten because the budget ran out`,
 };
 
 /** The removed counts as plain sentences, biggest first. */

@@ -4,6 +4,7 @@ import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { parseSampleFilters, THUMBS_ID_LIMIT } from "@/lib/training-samples";
 import type { BuildRow } from "@/components/training-view";
+import { loadTeachers } from "@/lib/relabel-store";
 import { listSamples, loadSummary, projectSampleCount, ratingsFor, sampleOptions, thumbIds, type Summary } from "@/lib/training-store";
 import { EmptyState } from "@/components/empty-state";
 import { Database } from "lucide-react";
@@ -17,10 +18,11 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
   const filters = parseSampleFilters(sp);
   const before = typeof sp.before === "string" ? sp.before : null;
   const supabase = await createClient();
-  const [ids, settings, builds] = await Promise.all([
+  const [ids, settings, builds, teachers] = await Promise.all([
     thumbIds(supabase, ctx.project.id, filters.thumbs),
     supabase.from("project_training_settings").select("collect").eq("project_id", ctx.project.id).maybeSingle(),
     supabase.from("dataset_builds").select("id, name, status, dataset_id, report, error, created_at, finished_at").eq("project_id", ctx.project.id).order("created_at", { ascending: false }).limit(8),
+    can(ctx.role, "keys.manage") ? loadTeachers(supabase, ctx.org.id) : Promise.resolve([]),
   ]);
   let data: Awaited<ReturnType<typeof listSamples>> | null = null;
   let summary: Summary | null = null;
@@ -52,6 +54,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
       canDelete={can(ctx.role, "projects.manage")}
       canBuild={can(ctx.role, "keys.manage")}
       builds={(builds.data ?? []) as BuildRow[]}
+      teachers={teachers}
       error={error}
       baseQuery={new URLSearchParams(Object.entries(rest).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : []))).toString()}
       isFirstPage={!before}
