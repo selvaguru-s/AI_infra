@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { deleteRows, ensureUser, insertRows, PASSWORD, rows } from "./helpers";
+import { chExec, chUp, deleteRows, ensureUser, insertRows, PASSWORD, rows } from "./helpers";
 
 // Phase 5 F8: the own-model wizard, the request page and the list. Works on its OWN project ("pw-own-model"); the base models, the dataset and the
 // operator are created here and removed afterwards. The operator quotes through the real database function.
@@ -24,6 +24,7 @@ async function wipe() {
   await deleteRows(`own_model_requests?project_id=eq.${project}`);
   await deleteRows(`datasets?project_id=eq.${project}`);
   await deleteRows("tunable_base_models?hf_repo=like.pw-om/*");
+  if (project && (await chUp())) await chExec(`ALTER TABLE gateway.requests DELETE WHERE project_id = '${project}' SETTINGS mutations_sync = 2`).catch(() => {});
   if (opId) await deleteRows(`platform_admins?user_id=eq.${opId}`);
 }
 
@@ -36,15 +37,22 @@ test.beforeAll(async () => {
   await wipe();
   const lic = { license: "MIT", license_url: "https://example.com/license", license_checked_at: "2026-11-26", enabled: true };
   await insertRows("tunable_base_models", [
-    { hf_repo: "pw-om/Tiny-1B", display_name: "PW Tiny 1B", params_b: 1.5, context_length: 8192, good_for: ["support"], min_examples: 3, max_examples: 100, train_price_usd_per_1k: 2, ...lic },
-    { hf_repo: "pw-om/Large-27B", display_name: "PW Large 27B", params_b: 27, context_length: 8192, good_for: [], min_examples: 3, max_examples: 100, train_price_usd_per_1k: 9, ...lic },
-    { hf_repo: "pw-om/Hungry-7B", display_name: "PW Hungry 7B", params_b: 7, context_length: 8192, good_for: [], min_examples: 1000, max_examples: 5000, train_price_usd_per_1k: 4, ...lic },
+    { hf_repo: "pw-om/Tiny-1B", display_name: "PW Tiny 1B", params_b: 1.5, context_length: 8192, good_for: ["support"], min_examples: 3, max_examples: 100, train_price_usd_per_1k: 2, input_price_per_1m: 0.4, output_price_per_1m: 1.2, ...lic },
+    { hf_repo: "pw-om/Large-27B", display_name: "PW Large 27B", params_b: 27, context_length: 8192, good_for: [], min_examples: 3, max_examples: 100, train_price_usd_per_1k: 9, input_price_per_1m: 0, output_price_per_1m: 0, ...lic },
+    { hf_repo: "pw-om/Hungry-7B", display_name: "PW Hungry 7B", params_b: 7, context_length: 8192, good_for: [], min_examples: 1000, max_examples: 5000, train_price_usd_per_1k: 4, input_price_per_1m: 0, output_price_per_1m: 0, ...lic },
   ]);
   const ds = (await insertRows("datasets", { org_id: org, project_id: project, name: "pw-train", purpose: "training",
     report: { read: 8, kept: 8, train: 6, held_out: 2, removed: {}, tokens: { p50: 100, p95: 800, total: 800 }, use_cases: { support: 8 }, models: { "gpt-5-mini": 8 }, avg_score: null, scored: 0, warnings: [] } }))[0];
   datasetId = ds.id as string;
   await insertRows("dataset_items", [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ org_id: org, dataset_id: datasetId, input_messages: [{ role: "user", content: `question ${i}` }], original_answer: `a${i}`, expected_answer: `a${i}`, held_out: i > 6 })));
   await insertRows("platform_admins", { user_id: opId });
+  // 10 answered requests on gpt-5-mini: 1,000,000 prompt + 500,000 completion tokens, $10 billed; plus rows that must NOT count (cache hit, error, playground, 40 days old)
+  if (await chUp()) {
+    const row = (i: string, o: Record<string, unknown>) => JSON.stringify({ request_id: `req_pwom${i}`, created_at: new Date(Date.now() - 3600_000).toISOString(), org_id: org, project_id: project, model: "gpt-5-mini", status: 200, prompt_tokens: 100_000, completion_tokens: 50_000, cost_usd: 0.5, billed_usd: 1, cache: "", source: "app", ...o });
+    const good = Array.from({ length: 10 }, (_, i) => row(String(i), {}));
+    const ignored = [row("h", { cache: "hit" }), row("e", { status: 500 }), row("p", { source: "playground" }), row("o", { created_at: new Date(Date.now() - 40 * 86400_000).toISOString() })];
+    await chExec("INSERT INTO gateway.requests SETTINGS date_time_input_format='best_effort' FORMAT JSONEachRow", [...good, ...ignored].join("\n"));
+  }
 });
 test.afterAll(async () => { if (project) await wipe(); });
 
@@ -91,6 +99,11 @@ test.describe.serial("own models", () => {
     await expect(option(page, "PW Tiny 1B").getByText("Recommended")).toHaveCount(0);
     expect(await axeSerious(page)).toEqual([]);
     // a bad name is explained on the page and nothing is sent
+    // the savings estimate follows the chosen base model and matches the hand calculation (the 4 rows that must not count are left out)
+    await page.getByRole("radio", { name: /Cheaper/ }).check();
+    await expect(page.getByTestId("savings")).toContainText("$10.00/month now → about $1.00/month on your own model.");
+    await expect(page.getByTestId("savings")).toContainText("You would save about $9.00 a month. Training costs $0.01 once, so it pays for itself in less than a month.");
+    await page.getByRole("radio", { name: /Better/ }).check();
     await page.getByLabel("Name of your model").fill("Bad Name!");
     await page.getByRole("button", { name: "Send request" }).click();
     await expect(page.locator("[data-slot=alert-root]")).toContainText("lowercase letters");
@@ -101,6 +114,7 @@ test.describe.serial("own models", () => {
     await expect(page.getByTestId("request-status")).toHaveText("Waiting for a price");
     await expect(page.getByTestId("history")).toContainText("You: Waiting for a price");
     await expect(page.getByText("PW Large 27B")).toBeVisible();
+    await expect(page.getByTestId("savings")).toContainText("$10.00/month now → about $0.00/month"); // the large model has the default price 0 in this seed
     expect(await axeSerious(page)).toEqual([]);
   });
 
@@ -121,6 +135,9 @@ test.describe.serial("own models", () => {
     const quote = page.getByTestId("quote-card");
     await expect(quote).toContainText("Training $100.00 once, then $0.40 per 1M input tokens and $1.20 per 1M output tokens.");
     await expect(quote).toContainText("Fixed price for this dataset.");
+    // the estimate now uses the quote's prices: $10 now, $1 on the own model, $100 to train = 11.1 months to pay back
+    await expect(page.getByTestId("savings")).toContainText("$10.00/month now → about $1.00/month on your own model.");
+    await expect(page.getByTestId("savings")).toContainText("Training costs $100.00 once, so it pays for itself in about 11.1 months.");
     await quote.getByRole("button", { name: "Accept this price" }).click();
     const dlg = page.getByRole("dialog", { name: "Accept this price?" });
     await expect(dlg).toContainText("ask us to start training");

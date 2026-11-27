@@ -1,7 +1,10 @@
 import { notFound } from "next/navigation";
 import { OwnModelDetailView } from "@/components/own-model-detail-view";
 import { requireCap } from "@/lib/data";
-import { loadRequest } from "@/lib/own-models-store";
+import { loadTrafficByModel } from "@/lib/own-model-traffic";
+import { estimateSavings } from "@/lib/savings-own-model";
+import { loadBaseModels, loadRequest } from "@/lib/own-models-store";
+import { hasQuote, trainingEstimate } from "@/lib/own-models";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
@@ -14,5 +17,10 @@ export default async function OwnModelPage({ params }: { params: Promise<{ id: s
   const supabase = await createClient();
   const found = await loadRequest(supabase, ctx.project.id, id);
   if (!found) notFound();
-  return <OwnModelDetailView request={found.request} events={found.events} canAccept={can(ctx.role, "projects.manage")} canCancel={can(ctx.role, "keys.manage")} />;
+  const r = found.request;
+  const [traffic, bases] = await Promise.all([loadTrafficByModel(ctx.org.id, ctx.project.id), loadBaseModels(supabase)]);
+  const base = bases.find((b) => b.hf_repo === r.base_model_repo);
+  const prices = hasQuote(r) ? r : { input_price_per_1m: base?.input_price_per_1m ?? null, output_price_per_1m: base?.output_price_per_1m ?? null };
+  const savings = estimateSavings(traffic[r.source_model], { input: prices.input_price_per_1m, output: prices.output_price_per_1m }, hasQuote(r) ? r.train_price_usd : base ? trainingEstimate(base, r.train_examples) : null);
+  return <OwnModelDetailView savings={savings} request={found.request} events={found.events} canAccept={can(ctx.role, "projects.manage")} canCancel={can(ctx.role, "keys.manage")} />;
 }

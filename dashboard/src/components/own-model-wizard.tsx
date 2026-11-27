@@ -14,8 +14,9 @@ import { submitOwnModelRequest } from "@/app/(app)/own-models-actions";
 import { EmptyState } from "@/components/empty-state";
 import { GOALS, ownModelFormProblem, rankModels, suggestName, trainingEstimate, type BaseModelOption, type Goal, type OwnModelForm } from "@/lib/own-models";
 import type { TrainingDataset } from "@/lib/own-models-store";
+import { estimateSavings, savingsDetail, savingsHeadline, type Traffic } from "@/lib/savings-own-model";
 
-export function OwnModelWizard({ projectName, datasets, baseModels, sourceModels }: { projectName: string; datasets: TrainingDataset[]; baseModels: BaseModelOption[]; sourceModels: string[] }) {
+export function OwnModelWizard({ projectName, datasets, baseModels, sourceModels, traffic }: { projectName: string; datasets: TrainingDataset[]; baseModels: BaseModelOption[]; sourceModels: string[]; traffic: Record<string, Traffic> }) {
   const router = useRouter();
   const first = datasets[0];
   const mostUsed = (d?: TrainingDataset) => {
@@ -33,6 +34,7 @@ export function OwnModelWizard({ projectName, datasets, baseModels, sourceModels
   const baseId = baseManual && ranked.some((r) => r.model.id === f.baseId && r.fits) ? f.baseId : recommended; // follow the recommendation until the person picks one
   const chosen = ranked.find((r) => r.model.id === baseId);
   const form: OwnModelForm = { ...f, baseId };
+  const savings = chosen && dataset ? estimateSavings(traffic[f.sourceModel], { input: chosen.model.input_price_per_1m, output: chosen.model.output_price_per_1m }, trainingEstimate(chosen.model, dataset.stats.trainExamples)) : null;
 
   const set = (patch: Partial<OwnModelForm>) => setF({ ...f, ...patch });
   const pickDataset = (d: TrainingDataset) => setF({ ...f, datasetId: d.id, sourceModel: mostUsed(d), name: nameManual ? f.name : suggestName(d.name) });
@@ -131,6 +133,13 @@ export function OwnModelWizard({ projectName, datasets, baseModels, sourceModels
           <TextAreaInput label="Anything we should know? (optional)" value={f.note} onChange={(v) => set({ note: v })} />
         </CardContent>
       </Card>
+
+      {savings && (
+        <Card data-testid="savings">
+          <CardHeader><CardTitle>What it could save</CardTitle><CardDescription>Your last 30 days on {f.sourceModel}, priced on the chosen base model. An estimate: it assumes the same traffic.</CardDescription></CardHeader>
+          <CardContent className="flex flex-col gap-1 text-sm"><p className="font-medium">{savingsHeadline(savings)}</p>{savingsDetail(savings) && <p className="text-muted-foreground">{savingsDetail(savings)}</p>}</CardContent>
+        </Card>
+      )}
 
       <Card data-testid="review">
         <CardHeader><CardTitle>Review</CardTitle></CardHeader>

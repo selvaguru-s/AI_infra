@@ -12,12 +12,13 @@ import { Badge } from "@gateway/ui/components/ui/badge";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { acceptOwnModelQuote, cancelOwnModelRequest } from "@/app/(app)/own-models-actions";
-import { canAccept, canCancel, GOALS, hasQuote, quoteSentence, STATUS_NOTE, STATUS_WORD, timelineSteps } from "@/lib/own-models";
+import { canAccept, canCancel, GOALS, hasQuote, isFinal, quoteSentence, STATUS_NOTE, STATUS_WORD, timelineSteps } from "@/lib/own-models";
 import type { EventRow, RequestRow } from "@/lib/own-models-store";
+import { savingsDetail, savingsHeadline, type Savings } from "@/lib/savings-own-model";
 
 const WHO = { customer: "You", operator: "Our team", system: "System" } as const;
 
-export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, canCancel: mayCancel }: { request: RequestRow; events: EventRow[]; canAccept: boolean; canCancel: boolean }) {
+export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, canCancel: mayCancel, savings }: { request: RequestRow; events: EventRow[]; canAccept: boolean; canCancel: boolean; savings: Savings }) {
   const router = useRouter();
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
@@ -58,6 +59,13 @@ export function OwnModelDetailView({ request: r, events, canAccept: mayAccept, c
                 : <p className="text-muted-foreground">Only owners and admins can accept a price.</p>)}
             </CardContent>
           )}
+        </Card>
+      )}
+
+      {!isFinal(r.status) && (
+        <Card data-testid="savings">
+          <CardHeader><CardTitle>What it could save</CardTitle><CardDescription>Your last 30 days on {r.source_model}, priced on {hasQuote(r) ? "our quote" : "the base model"}. An estimate: it assumes the same traffic.</CardDescription></CardHeader>
+          <CardContent className="flex flex-col gap-1 text-sm"><p className="font-medium">{savingsHeadline(savings)}</p>{savingsDetail(savings) && <p className="text-muted-foreground">{savingsDetail(savings)}</p>}</CardContent>
         </Card>
       )}
 

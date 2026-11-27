@@ -782,3 +782,9 @@
 - Accepting a quote changes the status ONLY. Nothing is charged or refunded until F10b, so this must not be shown to real customers before F10b is in. The accept dialog promises only that the customer agrees to the price and asks us to start.
 - The base model is chosen from the operator's enabled list (F7) with a rules-based recommendation: it must fit (enough and not too many training examples, context at least 1.25x the dataset's 95th percentile tokens), then small models score higher for cheaper/faster and large ones for better, a use-case match adds points, plenty of examples adds a little. Models that do not fit stay visible with the reason. The base model's name and repo are copied onto the request so the operator editing the list later does not rewrite history.
 - The model it replaces must be a public, enabled model (it is also the fallback served if the new model is unavailable, F12).
+
+## 2026-11-27: F9 savings estimate (design choices)
+- "Now" is what the project was really charged (billed_usd, else the provider cost) for the replaced model over the last 30 days; the own-model side prices the same tokens at the base model's per-token prices (the quote's once there is one, else the operator's default). Same traffic and answer length are assumed, and the page says it is an estimate.
+- Only answered requests (2xx) from the app count: no cache hits (they cost nothing), no playground, eval or monitor traffic. The filter is the replaced model only, not the use case: the own model also answers as its fallback for all of that model's traffic.
+- ClickHouse down or no traffic gives a plain "cannot estimate yet" sentence, never a made-up number. If the own model would not be cheaper the page says so and points to faster/better.
+- Payback months = one-time training price / monthly saving; in the wizard the training price is the suggested one (training price per 1,000 examples), on the request page it is the quote.
