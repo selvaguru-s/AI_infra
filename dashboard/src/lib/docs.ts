@@ -30,6 +30,7 @@ export const DOCS: DocEntry[] = [
   // ---- Developer docs
   { audience: "developers", slug: "quickstart", title: "Quickstart", summary: "Change the base URL and the key; keep your OpenAI or Anthropic code. curl, Python and Node examples.", pair: "how-it-works" },
   { audience: "developers", slug: "sdks", title: "SDKs and keeping your key safe", summary: "OpenAI, Anthropic and Vercel AI SDK setup (base URLs, TypeScript and Python), how to keep the key on the server, and what protects a key." },
+  { audience: "developers", slug: "python-sdk", title: "Python SDK (qantuslab)", summary: "A small Python client for the gateway: agents, stored prompts, tags, feedback and errors you can catch by name. Not published yet." },
   { audience: "developers", slug: "architecture", title: "Architecture and data flow", summary: "What runs where: the gateway, Redis, Supabase, ClickHouse and the workers, one request step by step, and how a log record reaches a dashboard.", pair: "seeing-what-happens" },
   { audience: "developers", slug: "headers", title: "Headers and errors", summary: "Every request header the gateway reads, every response header it sets, and the error codes you can get." },
   { audience: "developers", slug: "model-selection", title: "Model selection", summary: "How the model for a request is decided: agents, @name, X-Agent, rules, lock, defaults and the exact order.", pair: "choosing-models" },

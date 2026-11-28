@@ -5,6 +5,7 @@ import { AUDIENCES, DOCS, hrefOf, neighbours, pairOf } from "../src/lib/docs";
 // Public documentation: a visitor who is NOT signed in. Every page of the registry must load, link to real pages, read well in light and dark and fit a phone.
 test.use({ storageState: { cookies: [], origins: [] } });
 
+const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");   // a title may hold regex characters, such as the brackets in "Python SDK (qantuslab)"
 const setTheme = (page: Page, theme: string) => page.addInitScript((t) => { try { localStorage.setItem("gw-theme", t); } catch { /* private mode */ } }, theme);
 
 
@@ -60,8 +61,8 @@ test.describe("docs (signed out)", () => {
       if (pair) await expect(page.locator("[data-doc-pair] a")).toHaveAttribute("href", hrefOf(pair));
       else await expect(page.locator("[data-doc-pair]")).toHaveCount(0);
       const { prev, next } = neighbours(d);
-      if (prev) await expect(page.getByRole("link", { name: new RegExp(`Previous\\s*${prev.title}`) })).toHaveAttribute("href", hrefOf(prev));
-      if (next) await expect(page.getByRole("link", { name: new RegExp(`Next\\s*${next.title}`) })).toHaveAttribute("href", hrefOf(next));
+      if (prev) await expect(page.getByRole("link", { name: new RegExp(`Previous\\s*${esc(prev.title)}`) })).toHaveAttribute("href", hrefOf(prev));
+      if (next) await expect(page.getByRole("link", { name: new RegExp(`Next\\s*${esc(next.title)}`) })).toHaveAttribute("href", hrefOf(next));
     }
   });
 

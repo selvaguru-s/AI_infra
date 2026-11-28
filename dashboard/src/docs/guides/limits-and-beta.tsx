@@ -48,6 +48,7 @@ export default function LimitsAndBeta() {
       <ul>
         <li><strong>Security guardrails:</strong> redacting personal data, detecting prompt injection, content rules. The hook where they will run exists; the checks do not.</li>
         <li><strong>Images, audio and other endpoints</strong> beyond chat, messages, responses, embeddings and models.</li>
+        <li><strong>The Python SDK (<code>qantuslab</code>)</strong> is built and tested but not published, so it cannot be installed yet. See <Link href="/docs/developers/python-sdk">Python SDK</Link>. A TypeScript package does not exist.</li>
       </ul>
 
       <Callout kind="tip" title="Rely on it for">
