@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanSearch, hubUrl, licenceText, parseHfDatasets, topUseCases, useCaseToQuery, USE_CASE_QUERIES } from "./public-datasets";
+import { cleanSearch, cleanSort, hubUrl, looksLikeChatData, licenceText, parseHfDatasets, topUseCases, useCaseToQuery, USE_CASE_QUERIES } from "./public-datasets";
 
 describe("useCaseToQuery", () => {
   it("maps only the fixed words", () => {
@@ -32,10 +32,40 @@ describe("cleanSearch and hubUrl", () => {
   });
 });
 
+describe("looksLikeChatData", () => {
+  it("counts conversation and instruction tags or names", () => {
+    expect(looksLikeChatData("a/b", ["task_categories:conversational"])).toBe(true);
+    expect(looksLikeChatData("a/b", ["format:instruction"])).toBe(true);
+    expect(looksLikeChatData("a/b", ["task_ids:dialogue-modeling"])).toBe(true);
+    expect(looksLikeChatData("a/b", ["instruction-tuning"])).toBe(true);
+    expect(looksLikeChatData("HuggingFaceH4/ultrachat_200k", [])).toBe(true);
+    expect(looksLikeChatData("org/code-instruct", [])).toBe(true);
+    expect(looksLikeChatData("tatsu-lab/alpaca", [])).toBe(true);
+  });
+  it("does not count plain text-generation or question-answering, licences or look-alike words", () => {
+    expect(looksLikeChatData("a/android-times-articles", ["task_categories:text-generation", "task_categories:summarization"])).toBe(false);
+    expect(looksLikeChatData("a/b", ["task_categories:question-answering"])).toBe(false);
+    expect(looksLikeChatData("a/b", ["license:chat-1"])).toBe(false);
+    expect(looksLikeChatData("a/machine-translation", ["task_categories:translation"])).toBe(false);
+    expect(looksLikeChatData("org/instrumentation", [])).toBe(false);
+  });
+});
+
+describe("sorting", () => {
+  it("accepts only the three known sorts", () => {
+    expect(cleanSort("likes")).toBe("likes");
+    expect(cleanSort("lastModified")).toBe("lastModified");
+    expect(cleanSort("evil;drop")).toBe("downloads");
+    expect(cleanSort(undefined)).toBe("downloads");
+    expect(new URL(hubUrl("https://huggingface.co", { sort: "likes" })).searchParams.get("sort")).toBe("likes");
+    expect(new URL(hubUrl("https://huggingface.co", {})).searchParams.get("sort")).toBe("downloads");
+  });
+});
+
 describe("parseHfDatasets", () => {
   const row = { id: "org/data", downloads: 1200, likes: 5, lastModified: "2026-10-01T10:00:00.000Z", tags: ["license:apache-2.0", "task_categories:question-answering", "size_categories:10K<n<100K"] };
   it("reads a row and its licence, tasks, size and chat fit", () => {
-    expect(parseHfDatasets([row])).toEqual([{ id: "org/data", url: "https://huggingface.co/datasets/org/data", downloads: 1200, likes: 5, updated: "2026-10-01", licence: "Apache-2.0", tasks: ["question-answering"], size: "10K<n<100K", chatFit: true }]);
+    expect(parseHfDatasets([row])).toEqual([{ id: "org/data", url: "https://huggingface.co/datasets/org/data", downloads: 1200, likes: 5, updated: "2026-10-01", licence: "Apache-2.0", tasks: ["question-answering"], size: "10K<n<100K", chatFit: false }]);
   });
   it("drops private, disabled and malformed rows and survives junk", () => {
     expect(parseHfDatasets([{ ...row, private: true }, { ...row, disabled: true }, { id: "../x" }, null, 5, { id: 3 }])).toEqual([]);

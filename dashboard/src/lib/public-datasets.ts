@@ -20,6 +20,13 @@ export const USE_CASE_QUERIES: Record<string, UseCaseQuery> = {
   other: { label: "General instructions", search: "instruction chat" },
 };
 
+export const SORTS = { downloads: "Most downloaded", likes: "Most liked", lastModified: "Recently updated" } as const;
+export type Sort = keyof typeof SORTS;
+export const cleanSort = (v: string | undefined | null): Sort => (v === "likes" || v === "lastModified" ? v : "downloads");
+
+/** What the page shows before anyone searches: the popular chat and instruction datasets. */
+export const BROWSE_USE_CASE = "other";
+
 export const MAX_SEARCH_LENGTH = 60;
 export const RESULT_LIMIT = 20;
 
@@ -34,13 +41,13 @@ export function useCaseToQuery(useCase: string): UseCaseQuery | null {
 }
 
 /** The Hub list URL for a search. `base` comes from HF_HUB_URL (a mock in dev and tests). */
-export function hubUrl(base: string, q: { search?: string; filter?: string }): string {
+export function hubUrl(base: string, q: { search?: string; filter?: string; sort?: Sort }): string {
   const u = new URL(base);
   u.pathname = `${u.pathname.replace(/\/$/, "")}/api/datasets`;
   const search = cleanSearch(q.search);
   if (search) u.searchParams.set("search", search);
   if (q.filter && /^[a-z_]+:[a-z0-9-]+$/.test(q.filter)) u.searchParams.set("filter", q.filter);
-  u.searchParams.set("sort", "downloads");
+  u.searchParams.set("sort", cleanSort(q.sort));
   u.searchParams.set("direction", "-1");
   u.searchParams.set("limit", String(RESULT_LIMIT));
   return u.toString();
@@ -48,7 +55,11 @@ export function hubUrl(base: string, q: { search?: string; filter?: string }): s
 
 export type PublicDataset = { id: string; url: string; downloads: number; likes: number; updated: string | null; licence: string; tasks: string[]; size: string | null; chatFit: boolean };
 
-const CHAT_TAGS = new Set(["task_categories:conversational", "task_categories:text-generation", "task_categories:question-answering", "task_ids:dialogue-modeling", "format:instruction"]);
+// Chat fit is a hint, not a promise: only tags or a name that say conversation or instructions count. A plain text-generation or
+// question-answering tag does not (a pile of articles has it too).
+const CHAT_TAG = /^(task_categories:conversational|task_ids:dialogue-modeling|task_ids:dialogue-generation|format:instruction)$|(^|[:_-])(instruction|instructions|instruct|chat|dialog|dialogue|conversation|conversational|sft)([_-]|$)/i;
+const CHAT_NAME = /(^|[\/_.-])(chat|instruct|instruction|instructions|dialog|dialogue|conversation|conversations|sft|alpaca|sharegpt|ultrachat)([_.-]|$)/i;
+export const looksLikeChatData = (id: string, tags: string[]): boolean => CHAT_NAME.test(id) || tags.some((t) => !t.startsWith("license:") && !t.startsWith("size_categories:") && CHAT_TAG.test(t));
 
 /** "mit" -> "MIT", "cc-by-4.0" -> "CC-BY-4.0"; no licence tag -> a plain warning in words. */
 export function licenceText(tags: string[]): string {
@@ -74,7 +85,7 @@ export function parseHfDatasets(json: unknown): PublicDataset[] {
       downloads: Number.isFinite(Number(o.downloads)) ? Number(o.downloads) : 0, likes: Number.isFinite(Number(o.likes)) ? Number(o.likes) : 0,
       updated: typeof o.lastModified === "string" ? o.lastModified.slice(0, 10) : null,
       licence: licenceText(tags), tasks: tags.filter((t) => t.startsWith("task_categories:")).map((t) => t.slice("task_categories:".length)).slice(0, 4),
-      size: size ? size.slice("size_categories:".length) : null, chatFit: tags.some((t) => CHAT_TAGS.has(t)),
+      size: size ? size.slice("size_categories:".length) : null, chatFit: looksLikeChatData(o.id, tags),
     });
   }
   return out;

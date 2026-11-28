@@ -1,5 +1,5 @@
 import "server-only";
-import { hubUrl, parseHfDatasets, RESULT_LIMIT, topUseCases, useCaseToQuery, type PublicDataset } from "@/lib/public-datasets";
+import { hubUrl, parseHfDatasets, RESULT_LIMIT, topUseCases, useCaseToQuery, type PublicDataset, type Sort } from "@/lib/public-datasets";
 import { loadSummary } from "@/lib/training-store";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -9,7 +9,7 @@ type Supa = Awaited<ReturnType<typeof createClient>>;
 export const hubBase = () => process.env.HF_HUB_URL || "https://huggingface.co";
 
 /** One search on the Hub (a public list, no key). Cached for an hour; a failure is a plain sentence, never an exception. */
-export async function searchHub(q: { search?: string; filter?: string }): Promise<{ ok: true; items: PublicDataset[] } | { ok: false; error: string }> {
+export async function searchHub(q: { search?: string; filter?: string; sort?: Sort }): Promise<{ ok: true; items: PublicDataset[] } | { ok: false; error: string }> {
   try {
     const r = await fetch(hubUrl(hubBase(), q), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(5000), next: { revalidate: 3600 } });
     if (!r.ok) return { ok: false, error: `The dataset hub answered with an error (${r.status}). Try again later.` };

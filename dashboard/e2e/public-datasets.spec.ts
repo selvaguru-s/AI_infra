@@ -53,27 +53,46 @@ const axeSerious = async (page: Page) => {
 };
 
 test.describe.serial("public datasets", () => {
-  test("search by use case shows licence in words, hides private datasets, links out safely", async ({ page }) => {
+  test("it opens like a shop front with popular datasets as cards, and a category narrows them", async ({ page }) => {
     await open(page, "/own-models/public-datasets");
     await expect(page.getByText("We only show these. Nothing is downloaded")).toBeVisible();
-    await page.getByLabel("Use case").selectOption("summarization");
-    await page.getByRole("button", { name: "Search", exact: true }).click();
     const res = page.getByTestId("search-results");
+    await expect(res.getByRole("heading", { name: "Popular for chat and instructions" })).toBeVisible();
+    await expect(res.getByTestId("public-dataset")).toHaveCount(6);   // the seventh mock row is private and never shown
+    await expect(res).not.toContainText("hidden-one");
+    await expect(page.getByRole("link", { name: "Popular (selected)" })).toHaveAttribute("aria-current", "page");
+    await page.getByRole("link", { name: "Summarization" }).click();
+    await expect(page).toHaveURL(/uc=summarization/);
+    await expect(res.getByRole("heading", { name: "2 datasets for Summarization" })).toBeVisible();
     await expect(res.getByTestId("public-dataset")).toHaveCount(2);
     await expect(res).toContainText("mock-org/news-summaries");
-    await expect(res).toContainText("CC-BY-4.0");
-    await expect(res).toContainText("Unknown: check before use");
-    await expect(res).not.toContainText("hidden-one");
+    await expect(res).toContainText("Licence: CC-BY-4.0");
+    await expect(res).toContainText("Licence: Unknown: check before use");
+    await expect(page.getByRole("link", { name: "Summarization (selected)" })).toHaveAttribute("aria-current", "page");
     const link = res.getByRole("link", { name: /mock-org\/news-summaries/ });
     await expect(link).toHaveAttribute("href", "https://huggingface.co/datasets/mock-org/news-summaries");
     await expect(link).toHaveAttribute("rel", /noopener/);
     expect(await axeSerious(page)).toEqual([]);
   });
 
+  test("sorting changes the order of the cards", async ({ page }) => {
+    await open(page, "/own-models/public-datasets");
+    const first = () => page.getByTestId("public-dataset").first();
+    await expect(first()).toContainText("mock-org/code-instruct");          // most downloaded
+    await page.getByLabel("Sort by").selectOption("likes");
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(page).toHaveURL(/sort=likes/);
+    await expect(first()).toContainText("mock-org/code-instruct");          // 300 likes
+    await expect(page.getByTestId("public-dataset").nth(1)).toContainText("mock-org/support-chats"); // 120 likes
+    await page.getByLabel("Sort by").selectOption("lastModified");
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(first()).toContainText("mock-org/no-licence-set");         // updated 2026-11-27
+  });
+
   test("typed words are searched; a hub failure is a plain sentence", async ({ page }) => {
     await open(page, "/own-models/public-datasets?q=support");
     await expect(page.getByTestId("search-results")).toContainText("mock-org/support-chats");
-    await expect(page.getByTestId("search-results")).toContainText("Looks suitable");
+    await expect(page.getByTestId("search-results")).toContainText("looks suitable");
     await page.goto("/own-models/public-datasets?q=break-the-hub");
     await expect(page.getByRole("alert").filter({ hasText: "answered with an error" })).toBeVisible();
   });
