@@ -25,7 +25,7 @@ test("Own models is a section of its own, with Datasets under both it and Intell
   expect(s.map(([t]) => t)).toEqual(["", "Build", "Intelligence", "Own models", "Monitor", "Account"]);
   const of = (t: string) => s.find(([x]) => x === t)![1];
   expect(of("Own models")).toEqual(["Training data", "Datasets", "Own models"]);
-  expect(of("Intelligence")).toEqual(["Agents", "Prompts", "Datasets", "Evaluations", "Quality", "Model rules", "Auto routing", "Savings", "Recommendations"]);
+  expect(of("Intelligence")).toEqual(["Start here", "Agents", "Prompts", "Datasets", "Evaluations", "Quality", "Model rules", "Auto routing", "Savings", "Recommendations"]);
   // one page, two entries: both are the current page
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Datasets" })).toHaveCount(2);

@@ -11,6 +11,12 @@ export type Facts = {
   datasetsWithItems: number | null;  // datasets of this project with at least one item
   runningMonitors: number | null;    // quality monitors that are switched on
   maxTenantSamples: number | null;   // the most scored answers any (task, model) has from this org's own results
+  // used by the "Start here" goals (goals.ts)
+  feedbackCount: number | null;      // thumbs up or down sent for this project's requests
+  evalRunsDone: number | null;       // finished evaluation runs in this project
+  trialsStarted: number | null;      // 10% trials ever started in this project
+  promptsCount: number | null;       // stored prompts in this project
+  promptRequests30d: number | null;  // answered requests in the last 30 days that used a stored prompt
 };
 export type PageKey = "agents" | "datasets" | "evals" | "quality" | "routing" | "savings" | "advisor";
 export type Fix = { href: string; label: string };
