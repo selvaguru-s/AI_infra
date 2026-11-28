@@ -13,6 +13,7 @@ import { PageHeader } from "@gateway/ui/components/page-header";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { describeSource, MAX_UPLOAD_BYTES, parseJsonl, type LineError } from "@/lib/datasets";
+import { UseInCode } from "@/components/use-in-code";
 
 export type DatasetRow = { id: string; name: string; version: number; size: number; frozen: boolean; source: Record<string, unknown>; created_at: string };
 
@@ -69,6 +70,7 @@ export function DatasetsView({ datasets, models, project, canManage }: { dataset
         actions={canManage ? <Button onClick={begin}>New dataset</Button> : undefined}
       />
       <FlashAlert flash={flash} />
+      <UseInCode kind="tags" collapsed intro={<>To build a dataset from one customer or one feature, tag your requests. Tags and thumbs only filter requests sent after you start sending them.</>} />
       <TableFrame>
         <Table aria-label="Datasets">
           <TableHeader><TableRow><TableHead>Dataset</TableHead><TableHead>Version</TableHead><TableHead>Items</TableHead><TableHead>Built from</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>

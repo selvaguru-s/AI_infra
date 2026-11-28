@@ -7,6 +7,7 @@ import { Dialog } from "@gateway/ui/components/dialog";
 import { EmptyState } from "@/components/empty-state";
 import { SimpleSelect, SwitchField, TableFrame, TextInput, Tone } from "@gateway/ui/components/form";
 import { MultiPick } from "@/components/multi-pick";
+import { UseInCode } from "@/components/use-in-code";
 import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
 import { PageHeader } from "@gateway/ui/components/page-header";
 import { Button } from "@gateway/ui/components/ui/button";
@@ -39,6 +40,7 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
   const [dlg, setDlg] = useState<{ id: string | null; input: AgentInput } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<AgentRow | null>(null);
+  const [codeFor, setCodeFor] = useState<AgentRow | null>(null);
   const set = (patch: Partial<AgentInput>) => dlg && setDlg({ ...dlg, input: { ...dlg.input, ...patch } });
   const setLimit = (patch: Partial<Limits>) => dlg && setDlg({ ...dlg, input: { ...dlg.input, limits: { ...dlg.input.limits, ...patch } } });
   const setCascade = (patch: Partial<CascadeForm>) => dlg && setDlg({ ...dlg, input: { ...dlg.input, cascade: { ...dlg.input.cascade, ...patch } } });
@@ -97,12 +99,11 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
                 <TableCell>{a.project_id ? projects.find((p) => p.id === a.project_id)?.name ?? "One project" : "Whole organization"}</TableCell>
                 {canManage && <TableCell>{keysOf(a.id).map((k) => k.name).join(", ") || <span className="text-muted-foreground">None</span>}</TableCell>}
                 <TableCell>
-                  {canManage && (
-                    <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="outline" onClick={() => open(a)} aria-label={`Edit ${a.name}`}>Edit</Button>
-                      <Button size="sm" variant="outline" className="text-[color:var(--destructive-text)]" onClick={() => setConfirmDelete(a)} aria-label={`Delete ${a.name}`}>Delete</Button>
-                    </div>
-                  )}
+                  <div className="flex justify-end gap-1">
+                    <Button size="sm" variant="outline" onClick={() => setCodeFor(a)} aria-label={`Use ${a.name} in code`}>Use in code</Button>
+                    {canManage && <Button size="sm" variant="outline" onClick={() => open(a)} aria-label={`Edit ${a.name}`}>Edit</Button>}
+                    {canManage && <Button size="sm" variant="outline" className="text-[color:var(--destructive-text)]" onClick={() => setConfirmDelete(a)} aria-label={`Delete ${a.name}`}>Delete</Button>}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
@@ -162,6 +163,16 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
             {err && <p role="alert" className="text-sm text-[color:var(--destructive-text)]">{err}</p>}
             <button type="submit" hidden />
           </form>
+        )}
+      </Dialog>
+
+      <Dialog isOpen={codeFor !== null} onClose={() => setCodeFor(null)} title={`Use ${codeFor?.name ?? "this agent"} in your code`}
+        footer={<Button variant="outline" onClick={() => setCodeFor(null)}>Close</Button>}>
+        {codeFor && (
+          <UseInCode kind="agent" opts={{ agent: codeFor.name }}
+            intro={keysOf(codeFor.id).length > 0
+              ? <>Keys that use this agent already follow it, so <b>no code change is needed for: {keysOf(codeFor.id).map((k) => k.name).join(", ")}</b>. For any other key, ask for the agent by name:</>
+              : <>Ask for the agent by name. The agent decides which model answers, so you can change the model later without touching your code.</>} />
         )}
       </Dialog>
 

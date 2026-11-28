@@ -1,23 +1,11 @@
 import Link from "next/link";
+import { snippet } from "@/lib/code-snippets";
 import { GLOSSARY, PAGE_HELP } from "@/lib/help";
 import { getContext } from "@/lib/data";
 import { navFor } from "@/lib/roles";
 import { PageHeader } from "@gateway/ui/components/page-header";
 
-function feedbackSnippet(gw: string) {
-  return `import os, httpx
-from openai import OpenAI
-
-client = OpenAI(base_url="${gw}/v1", api_key=os.environ["GATEWAY_API_KEY"])
-raw = client.chat.completions.with_raw_response.create(
-    model="gpt-5-mini", messages=[{"role": "user", "content": "Tag this ticket: my card was charged twice"}])
-request_id = raw.headers["x-request-id"]
-
-# later, when your user rates the answer ("up" or "down", or "score": 0.0-1.0)
-httpx.post("${gw}/v1/feedback",
-    headers={"Authorization": f"Bearer {os.environ['GATEWAY_API_KEY']}"},
-    json={"request_id": request_id, "rating": "down", "comment": "wrong category"})`;
-}
+const feedbackSnippet = (gw: string) => snippet("feedback", "python", { baseUrl: gw });
 
 export default async function HelpPage() {
   const ctx = await getContext();

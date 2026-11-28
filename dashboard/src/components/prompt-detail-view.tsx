@@ -9,9 +9,10 @@ import { TableFrame, TextInput, SimpleSelect, Tone } from "@gateway/ui/component
 import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
 import { PageHeader } from "@gateway/ui/components/page-header";
 import { PromptEditor } from "@/components/prompt-editor";
+import { UseInCode } from "@/components/use-in-code";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
-import { diffLines, hasChanges, labelMap, messagesText, promoteWording, type PromptMessage } from "@/lib/prompts";
+import { diffLines, hasChanges, labelMap, messagesText, promoteWording, variablesOf, type PromptMessage } from "@/lib/prompts";
 
 export type VersionRow = { id: string; version: number; messages: PromptMessage[]; default_model: string | null; params: { temperature?: number; max_tokens?: number }; note: string | null; created_at: string };
 export type LabelRow = { id: string; label: string; version_id: string };
@@ -31,6 +32,9 @@ export function PromptDetailView({ prompt, versions, labels, models, canManage }
   const map = useMemo(() => labelMap(labels, versions), [labels, versions]);
   const prod = map["production"];
   const byNumber = (n: number) => versions.find((v) => v.version === n);
+  // what the "Use in your code" box shows: the production label if there is one, else the first label, else the newest version by number
+  const codeLabel = map["production"] !== undefined ? "production" : Object.keys(map)[0];
+  const codeVersion = byNumber(codeLabel ? map[codeLabel] : (versions[0]?.version ?? 1));
 
   function toInput(v: VersionRow) {
     return { messages: v.messages.map((m) => ({ ...m })), defaultModel: v.default_model ?? "", temperature: v.params?.temperature !== undefined ? String(v.params.temperature) : "", maxTokens: v.params?.max_tokens !== undefined ? String(v.params.max_tokens) : "", note: "" };
@@ -80,6 +84,12 @@ export function PromptDetailView({ prompt, versions, labels, models, canManage }
             <Button type="submit" variant="outline" disabled={pending}>Set label</Button>
           </form>
         )}
+      </section>
+
+      <section aria-labelledby="code-h" className="flex flex-col gap-3">
+        <h2 id="code-h" className="text-lg font-semibold">Use it in your code</h2>
+        <UseInCode kind="prompt" opts={{ model: codeVersion?.default_model ?? models[0], prompt: { slug: prompt.slug, ...(codeLabel ? { label: codeLabel } : { version: codeVersion?.version }), variables: codeVersion ? variablesOf(codeVersion.messages) : [] } }}
+          intro={<>This asks for <b>{codeLabel ? `the version the “${codeLabel}” label points at (v${codeVersion?.version})` : `version ${codeVersion?.version}`}</b>.{codeVersion && variablesOf(codeVersion.messages).length > 0 ? <> The values are examples: put your real data in <code>variables</code>.</> : <> This prompt has no <code>{"{{variables}}"}</code>.</>} Your messages are added after the stored ones{codeVersion?.default_model ? <>, and <code>model</code> falls back to <b>{codeVersion.default_model}</b> if left out of a raw HTTP request</> : null}.</>} />
       </section>
 
       <section aria-labelledby="versions-h" className="flex flex-col gap-3">

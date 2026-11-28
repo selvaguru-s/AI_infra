@@ -17,6 +17,7 @@ import { BUILTIN_RUBRICS } from "@/lib/eval-rubrics";
 import type { MonitorStats, By } from "@/lib/quality";
 import { avgText, change, changeText, emptyMonitor, statusInfo, type MonitorInput, type SummaryRow } from "@/lib/quality-math";
 import { usdText } from "@/lib/eval-report";
+import { UseInCode } from "@/components/use-in-code";
 
 export type MonitorView = {
   id: string; name: string; enabled: boolean; sample_rate: number; model: string | null; agent: string | null; tag: string | null; rubric_kind: string; rubric_text: string;
@@ -77,6 +78,8 @@ export function QualityView({ monitors, stats, daily, summary, error, range, by,
         actions={canManage ? <Button onClick={() => open(null)}>Add monitor</Button> : undefined}
       />
       <FlashAlert flash={flash} />
+      <UseInCode kind="tags" collapsed intro={<>A monitor can look only at requests with a tag. Your code adds tags with one header; nothing else is needed for monitors that look at everything.</>} />
+      <UseInCode kind="feedback" collapsed intro={<>A thumbs up or down from your users counts as a quality score too, next to the judge&apos;s scores.</>} />
       {!storeBodies && (
         <p role="status" data-testid="bodies-notice" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
           Monitors read the stored prompts and answers, and storing them is off. Turn on “Store prompt and response bodies” in <Link href="/settings" className="link">Settings</Link>, or nothing can be judged.

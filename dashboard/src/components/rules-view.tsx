@@ -15,6 +15,7 @@ import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { Switch } from "@gateway/ui/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
+import { UseInCode } from "@/components/use-in-code";
 
 export type ModelRuleRow = {
   id: string; scope: "org" | "project" | "agent" | "key"; scope_id: string | null; pattern: string; action: "model" | "default" | "auto";
@@ -72,6 +73,7 @@ export function RulesView({ rules, agents, keys, models, projects, project, hits
         actions={canManage ? <Button onClick={() => { setErr(null); setDlg({ id: null, input: empty(project?.id ?? "") }); }}>New rule</Button> : undefined}
       />
       <FlashAlert flash={flash} />
+      <p className="text-sm text-muted-foreground" data-testid="rules-no-code">No code change is needed for a rule: it applies when your code asks for the model named in the rule. To change which model an app uses, edit or add a rule here.</p>
       <WhyThisModel keys={keys} project={project} />
       <TableFrame>
         <Table aria-label="Model rules">
