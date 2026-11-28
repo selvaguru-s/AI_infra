@@ -11,6 +11,8 @@ import { PageHeader } from "@gateway/ui/components/page-header";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { isFinal, progressPct, STATUS_LABEL, usdText, type RunStatus } from "@/lib/eval-report";
+import { ReadinessCard } from "@/components/readiness-card";
+import type { Step } from "@/lib/readiness";
 
 export type RunRow = {
   id: string; name: string | null; candidates: string[]; judge_model: string; rubric_kind: string; status: RunStatus; progress_done: number; progress_total: number;
@@ -74,7 +76,7 @@ export function useLiveProgress(ids: string[], onFinished: () => void, onTick?: 
   return live;
 }
 
-export function EvalsView({ runs, project, canManage }: { runs: RunRow[]; project: { id: string; name: string } | null; canManage: boolean }) {
+export function EvalsView({ runs, project, canManage, readiness }: { readiness?: Step[]; runs: RunRow[]; project: { id: string; name: string } | null; canManage: boolean }) {
   const router = useRouter();
   const open = runs.filter((r) => !isFinal(r.status)).map((r) => r.id);
   const refresh = useThrottledRefresh(router);
@@ -96,6 +98,7 @@ export function EvalsView({ runs, project, canManage }: { runs: RunRow[]; projec
         description={<>Run a dataset through several models and let a judge score the answers, so you can see which model is good enough and how much it costs before you switch. Showing project <b className="text-foreground">{project.name}</b>.</>}
         actions={canManage ? <Button asChild><Link href="/evals/new">New evaluation</Link></Button> : undefined}
       />
+      <ReadinessCard steps={readiness} page="evals" />
       <TableFrame>
         <Table aria-label="Evaluation runs">
           <TableHeader><TableRow><TableHead>Run</TableHead><TableHead>Models</TableHead><TableHead>Status</TableHead><TableHead>Progress</TableHead><TableHead className="text-right">Cost so far</TableHead><TableHead>Started</TableHead></TableRow></TableHeader>

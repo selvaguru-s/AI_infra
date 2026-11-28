@@ -18,6 +18,8 @@ import type { MonitorStats, By } from "@/lib/quality";
 import { avgText, change, changeText, emptyMonitor, statusInfo, type MonitorInput, type SummaryRow } from "@/lib/quality-math";
 import { usdText } from "@/lib/eval-report";
 import { UseInCode } from "@/components/use-in-code";
+import { ReadinessCard } from "@/components/readiness-card";
+import type { Step } from "@/lib/readiness";
 
 export type MonitorView = {
   id: string; name: string; enabled: boolean; sample_rate: number; model: string | null; agent: string | null; tag: string | null; rubric_kind: string; rubric_text: string;
@@ -35,7 +37,8 @@ function toInput(m: MonitorView): MonitorInput {
   return { name: m.name, enabled: m.enabled, ratePct: String(Math.round(m.sample_rate * 10000) / 100), model: m.model ?? "", agent: m.agent ?? "", tag: m.tag ?? "", rubricKind: m.rubric_kind, rubricText: m.rubric_kind === "custom" ? m.rubric_text : "", judgeModel: m.judge_model, dailyBudgetUsd: String(m.daily_budget_usd) };
 }
 
-export function QualityView({ monitors, stats, daily, summary, error, range, by, storeBodies, models, project, canManage }: {
+export function QualityView({ monitors, stats, daily, summary, error, range, by, storeBodies, models, project, canManage, readiness }: {
+  readiness?: Step[];
   monitors: MonitorView[]; stats: Record<string, MonitorStats>; daily: { keys: string[]; points: Record<string, string | number | null>[] } | null; summary: SummaryRow[] | null;
   error: string | null; range: number; by: By; storeBodies: boolean; models: string[]; project: { id: string; name: string } | null; canManage: boolean;
 }) {
@@ -78,6 +81,7 @@ export function QualityView({ monitors, stats, daily, summary, error, range, by,
         actions={canManage ? <Button onClick={() => open(null)}>Add monitor</Button> : undefined}
       />
       <FlashAlert flash={flash} />
+      <ReadinessCard steps={readiness} page="quality" />
       <UseInCode kind="tags" collapsed intro={<>A monitor can look only at requests with a tag. Your code adds tags with one header; nothing else is needed for monitors that look at everything.</>} />
       <UseInCode kind="feedback" collapsed intro={<>A thumbs up or down from your users counts as a quality score too, next to the judge&apos;s scores.</>} />
       {!storeBodies && (

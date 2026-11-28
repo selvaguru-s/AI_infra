@@ -911,3 +911,9 @@
 - A snippet that only looks right is worthless: `tests/e2e/snippets_e2e.py` RUNS the Python and curl snippets against a mock-backed gateway. The TypeScript snippets are only syntax-checked until the OpenAI npm package is available in the test environment.
 - The Agents box is open to every role that can see agents (read-only users need the code too); Edit and Delete stay for owners, admins and developers.
 - "Our SDK" tab: not shown until the Python SDK (I4) exists.
+
+## 2026-11-28: I2 "What this page still needs" card
+- Why: some pages are empty or quiet because something they depend on is missing, and nothing says so (Datasets and Quality need "Store prompt and response bodies", Evaluations need a dataset, Recommendations need requests and scored answers, Auto routing needs requests sent with model "auto"). Each of seven pages now shows a short list of what it needs, in words ("Done" / "Not yet"), with numbers ("12 so far") and a link or a plain hint for the fix. It is shown only while something is open; Prompts and Model rules need nothing first, so they have no card.
+- Facts are cheap counts read per page (`lib/readiness-store.ts`): the organization's bodies setting, active keys, answered requests of the last 30 days from ClickHouse, datasets with items, running monitors, and the most scored answers any (task, model) has from the org's own results. A fact that cannot be read (ClickHouse down, a role that cannot see keys) is null and makes NO step: the card never guesses. The numbers 20 requests and 30 scored answers come from `advisor-math` (`MIN_REQUESTS`, `MIN_SAMPLES`), so the card and the Recommendations page cannot disagree.
+- Savings reads the whole organization, so its traffic check counts the whole organization too; every other page counts the selected project.
+- Read only: the card changes nothing. One-click actions belong to the "Start here" page (I3).

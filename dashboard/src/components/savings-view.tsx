@@ -5,12 +5,15 @@ import { PageHeader } from "@gateway/ui/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { Button } from "@gateway/ui/components/ui/button";
 import { money, type Insight } from "@/lib/insights-math";
+import { ReadinessCard } from "@/components/readiness-card";
+import type { Step } from "@/lib/readiness";
 
-export function SavingsView({ insights, error }: { insights: Insight[] | null; error: string | null }) {
+export function SavingsView({ insights, error, readiness }: { readiness?: Step[]; insights: Insight[] | null; error: string | null }) {
   const total = (insights ?? []).reduce((s, i) => s + (i.usdPerMonth ?? 0), 0);
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Savings" description="Where your last 30 days of traffic could cost less. Every figure is an estimate; nothing changes until you press a button." />
+      <ReadinessCard steps={readiness} page="savings" />
       {error && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{error}</p>}
       {insights && insights.length === 0 && <div className="rounded-xl border"><EmptyState icon={PiggyBank} title="No savings found" hint="Either traffic is efficient or there is not enough yet. Check back after more requests." /></div>}
       {insights && insights.length > 0 && (

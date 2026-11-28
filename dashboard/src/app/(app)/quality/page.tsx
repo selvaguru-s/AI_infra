@@ -1,6 +1,7 @@
 import { QualityView, type MonitorView } from "@/components/quality-view";
 import { loadPickerModels } from "@/lib/catalog";
 import { requireCap } from "@/lib/data";
+import { loadReadiness } from "@/lib/readiness-store";
 import { monitorStats, qualityDaily, qualitySummary, type By } from "@/lib/quality";
 import { lastDays, pivotDaily, topKeys } from "@/lib/quality-math";
 import { can } from "@/lib/roles";
@@ -17,6 +18,7 @@ export default async function QualityPage({ searchParams }: { searchParams: Prom
     pid ? supabase.from("quality_monitors").select("id, name, enabled, sample_rate, model, agent, tag, rubric_kind, rubric_text, judge_model, daily_budget_usd, status, status_note, last_run_at, created_at").eq("project_id", pid).order("created_at") : Promise.resolve({ data: [] }),
     supabase.from("orgs").select("store_bodies").eq("id", ctx.org.id).single(),
   ]);
+  const readiness = await loadReadiness(supabase, ctx.org.id, pid, "quality", can(ctx.role, "keys.manage"));
   const monitorList = (mons.data ?? []) as MonitorView[];
   const chatModels = (await loadPickerModels(ctx.org.id, { keep: monitorList.flatMap((m) => [m.model, m.judge_model]) })).map((m) => m.id); // callable models, plus what saved monitors already use
   let daily = null, summary = null, stats = {} as Awaited<ReturnType<typeof monitorStats>>, error: string | null = null;
@@ -33,7 +35,7 @@ export default async function QualityPage({ searchParams }: { searchParams: Prom
   return (
     <QualityView
       monitors={(mons.data ?? []) as MonitorView[]} stats={stats} daily={daily} summary={summary} error={error} range={range} by={by}
-      storeBodies={!!org.data?.store_bodies} models={chatModels} project={ctx.project ? { id: ctx.project.id, name: ctx.project.name } : null} canManage={can(ctx.role, "keys.manage")}
+      storeBodies={!!org.data?.store_bodies} models={chatModels} project={ctx.project ? { id: ctx.project.id, name: ctx.project.name } : null} canManage={can(ctx.role, "keys.manage")} readiness={readiness}
     />
   );
 }

@@ -1,5 +1,8 @@
 import { RoutingView } from "@/components/routing-view";
 import { requireCap } from "@/lib/data";
+import { loadReadiness } from "@/lib/readiness-store";
+import { createClient } from "@/lib/supabase/server";
+import { can } from "@/lib/roles";
 import { recentCascade, recentRouting } from "@/lib/routing";
 import type { CascadeRow } from "@/lib/cascade-math";
 import type { RoutingRow } from "@/lib/routing-math";
@@ -16,5 +19,6 @@ export default async function RoutingPage({ searchParams }: { searchParams: Prom
       error = "The analytics store is not reachable right now. Try again in a moment.";
     }
   }
-  return <RoutingView project={ctx.project ? { id: ctx.project.id, name: ctx.project.name } : null} days={days} rows={rows} total={total} cascade={cascade} error={error} />;
+  const readiness = await loadReadiness(await createClient(), ctx.org.id, ctx.project?.id ?? null, "routing", can(ctx.role, "keys.manage"));
+  return <RoutingView project={ctx.project ? { id: ctx.project.id, name: ctx.project.name } : null} days={days} rows={rows} total={total} cascade={cascade} error={error} readiness={readiness} />;
 }

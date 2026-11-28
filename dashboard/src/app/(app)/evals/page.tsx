@@ -1,5 +1,6 @@
 import { EvalsView, type RunRow } from "@/components/evals-view";
 import { requireCap } from "@/lib/data";
+import { loadReadiness } from "@/lib/readiness-store";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,5 +14,6 @@ export default async function EvalsPage() {
       .eq("project_id", ctx.project.id).order("created_at", { ascending: false }).limit(100);
     runs = ((data ?? []) as unknown as (Omit<RunRow, "dataset"> & { datasets: { name: string; version: number } | null })[]).map((r) => ({ ...r, dataset: r.datasets ? `${r.datasets.name} v${r.datasets.version}` : "(deleted)" }));
   }
-  return <EvalsView runs={runs} project={ctx.project ? { id: ctx.project.id, name: ctx.project.name } : null} canManage={can(ctx.role, "keys.manage")} />;
+  const readiness = await loadReadiness(supabase, ctx.org.id, ctx.project?.id ?? null, "evals", can(ctx.role, "keys.manage"));
+  return <EvalsView runs={runs} project={ctx.project ? { id: ctx.project.id, name: ctx.project.name } : null} canManage={can(ctx.role, "keys.manage")} readiness={readiness} />;
 }

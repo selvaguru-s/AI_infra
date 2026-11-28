@@ -14,6 +14,8 @@ import { Button } from "@gateway/ui/components/ui/button";
 import { CHECKS, cascadeFromJson, describeCascade, emptyCascade, type CascadeForm } from "@/lib/agent-cascade";
 import { describeLimits, emptyLimits, limitsFromJson, type Limits } from "@/lib/agent-limits";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
+import { ReadinessCard } from "@/components/readiness-card";
+import type { Step } from "@/lib/readiness";
 
 export type AgentRow = {
   id: string; name: string; description: string | null; project_id: string | null; mode: "default" | "specific" | "auto";
@@ -32,7 +34,8 @@ export function describeAgent(a: Pick<AgentRow, "mode" | "fixed_model" | "goal">
 
 const empty = (): AgentInput => ({ name: "", description: "", projectOnly: false, mode: "specific", fixedModel: "", goal: "balanced", locked: false, fallbacks: [], keyIds: [], limits: emptyLimits(), cascade: emptyCascade() });
 
-export function AgentsView({ agents, models, keys, projects, project, canManage }: {
+export function AgentsView({ agents, models, keys, projects, project, canManage, readiness }: {
+  readiness?: Step[];
   agents: AgentRow[]; models: string[]; keys: KeyOption[]; projects: { id: string; name: string }[]; project: { id: string; name: string } | null; canManage: boolean;
 }) {
   const [flash, setFlash] = useState<Flash>(null);
@@ -74,6 +77,7 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
         actions={canManage ? <Button onClick={() => open(null)}>New agent</Button> : undefined}
       />
       <FlashAlert flash={flash} />
+      <ReadinessCard steps={readiness} page="agents" />
       <TableFrame>
         <Table aria-label="Agents">
           <TableHeader>
@@ -100,7 +104,7 @@ export function AgentsView({ agents, models, keys, projects, project, canManage 
                 {canManage && <TableCell>{keysOf(a.id).map((k) => k.name).join(", ") || <span className="text-muted-foreground">None</span>}</TableCell>}
                 <TableCell>
                   <div className="flex justify-end gap-1">
-                    <Button size="sm" variant="outline" onClick={() => setCodeFor(a)} aria-label={`Use ${a.name} in code`}>Use in code</Button>
+                    <Button size="sm" variant="outline" onClick={() => setCodeFor(a)} aria-label={`Use in code: ${a.name}`}>Use in code</Button>
                     {canManage && <Button size="sm" variant="outline" onClick={() => open(a)} aria-label={`Edit ${a.name}`}>Edit</Button>}
                     {canManage && <Button size="sm" variant="outline" className="text-[color:var(--destructive-text)]" onClick={() => setConfirmDelete(a)} aria-label={`Delete ${a.name}`}>Delete</Button>}
                   </div>

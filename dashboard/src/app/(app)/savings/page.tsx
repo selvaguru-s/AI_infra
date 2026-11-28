@@ -1,5 +1,7 @@
 import { SavingsView } from "@/components/savings-view";
 import { requireCap } from "@/lib/data";
+import { loadReadiness } from "@/lib/readiness-store";
+import { can } from "@/lib/roles";
 import { savingsInsights } from "@/lib/insights";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,5 +18,6 @@ export default async function SavingsPage() {
   } catch {
     error = "The analytics store is not reachable right now. Try again in a moment.";
   }
-  return <SavingsView insights={insights} error={error} />;
+  const readiness = await loadReadiness(supabase, ctx.org.id, ctx.project?.id ?? null, "savings", can(ctx.role, "keys.manage"));
+  return <SavingsView insights={insights} error={error} readiness={readiness} />;
 }

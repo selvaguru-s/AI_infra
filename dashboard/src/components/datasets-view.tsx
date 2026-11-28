@@ -14,13 +14,15 @@ import { Button } from "@gateway/ui/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { describeSource, MAX_UPLOAD_BYTES, parseJsonl, type LineError } from "@/lib/datasets";
 import { UseInCode } from "@/components/use-in-code";
+import { ReadinessCard } from "@/components/readiness-card";
+import type { Step } from "@/lib/readiness";
 
 export type DatasetRow = { id: string; name: string; version: number; size: number; frozen: boolean; source: Record<string, unknown>; created_at: string };
 
 const STATUS = [["ok", "Successful requests"], ["error", "Failed requests"], ["any", "All requests"]] as const;
 const FEEDBACK = [["any", "With or without a rating"], ["up", "Rated thumbs up"], ["down", "Rated thumbs down"]] as const;
 
-export function DatasetsView({ datasets, models, project, canManage }: { datasets: DatasetRow[]; models: string[]; project: { id: string; name: string } | null; canManage: boolean }) {
+export function DatasetsView({ datasets, models, project, canManage, readiness }: { readiness?: Step[]; datasets: DatasetRow[]; models: string[]; project: { id: string; name: string } | null; canManage: boolean }) {
   const router = useRouter();
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
@@ -70,6 +72,7 @@ export function DatasetsView({ datasets, models, project, canManage }: { dataset
         actions={canManage ? <Button onClick={begin}>New dataset</Button> : undefined}
       />
       <FlashAlert flash={flash} />
+      <ReadinessCard steps={readiness} page="datasets" />
       <UseInCode kind="tags" collapsed intro={<>To build a dataset from one customer or one feature, tag your requests. Tags and thumbs only filter requests sent after you start sending them.</>} />
       <TableFrame>
         <Table aria-label="Datasets">

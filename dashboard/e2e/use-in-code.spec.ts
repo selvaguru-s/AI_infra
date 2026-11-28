@@ -49,7 +49,7 @@ test.describe.serial("use in your code", () => {
   test("an agent has a Use in code button; the dialog shows Python, TypeScript and curl with its real name, and Copy says Copied", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await open(page, "/agents");
-    await page.getByRole("button", { name: `Use ${AGENT} in code` }).click();
+    await page.getByRole("button", { name: `Use in code: ${AGENT}` }).click();
     const dlg = page.getByRole("dialog", { name: `Use ${AGENT} in your code` });
     await expect(dlg).toBeVisible();
     await expect(dlg.locator('pre[aria-label="Python code"]')).toContainText(`model="@${AGENT}"`);

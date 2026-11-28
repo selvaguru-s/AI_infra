@@ -18,11 +18,14 @@ import { useCaseLabel } from "@/lib/usecase";
 import { TRIAL_MIN_DAYS, TRIAL_SPLIT_PCT } from "@/lib/trial-math";
 import type { SuggestionStatus, TrialView } from "@/lib/trials";
 import { UseInCode } from "@/components/use-in-code";
+import { ReadinessCard } from "@/components/readiness-card";
+import type { Step } from "@/lib/readiness";
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const q2 = (v: number) => v.toFixed(2);
 
-export function AdvisorView({ project, cards, error, canApply, trials = [], statuses = [] }: {
+export function AdvisorView({ project, cards, error, canApply, trials = [], statuses = [], readiness }: {
+  readiness?: Step[];
   project: { id: string; name: string } | null; cards: Card[] | null; error: string | null; canApply: boolean; trials?: TrialView[]; statuses?: SuggestionStatus[];
 }) {
   const [flash, setFlash] = useState<Flash>(null);
@@ -45,6 +48,7 @@ export function AdvisorView({ project, cards, error, canApply, trials = [], stat
     <div className="flex flex-col gap-6">
       <PageHeader title="Recommendations" description={`Which model to use for each kind of work${project ? ` in ${project.name}` : ""}, from the last 30 days of your own traffic and scores. Nothing changes until you press Apply.`} />
       <FlashAlert flash={flash} />
+      <ReadinessCard steps={readiness} page="advisor" />
       <UseInCode kind="feedback" collapsed intro={<>Recommendations need scored answers. Besides quality monitors and evaluations, your users&apos; thumbs up or down count too: send them like this.</>} />
       {newCount > 0 && (
         <div role="status" data-testid="advisor-new" data-count={newCount} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-secondary p-3 text-sm">

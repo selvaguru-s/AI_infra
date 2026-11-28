@@ -16,8 +16,11 @@ import { summarizeCascade, type CascadeRow } from "@/lib/cascade-math";
 import { failedOver, summarize, type RoutingRow } from "@/lib/routing-math";
 import { useCaseLabel } from "@/lib/usecase";
 import { UseInCode } from "@/components/use-in-code";
+import { ReadinessCard } from "@/components/readiness-card";
+import type { Step } from "@/lib/readiness";
 
-export function RoutingView({ project, days, rows, total, cascade, error }: {
+export function RoutingView({ project, days, rows, total, cascade, error, readiness }: {
+  readiness?: Step[];
   project: { id: string; name: string } | null; days: number; rows: RoutingRow[] | null; total: number; cascade: { rows: CascadeRow[]; total: number } | null; error: string | null;
 }) {
   const router = useRouter();
@@ -33,6 +36,7 @@ export function RoutingView({ project, days, rows, total, cascade, error }: {
         description={`How requests sent with model “auto” were routed${project ? ` in ${project.name}` : ""}: the task found, the score of every model, and why the others were left out.`}
         actions={<Button asChild variant="outline"><Link href="/rules">Try a prompt</Link></Button>}
       />
+      <ReadinessCard steps={readiness} page="routing" />
       <UseInCode kind="auto" collapsed opts={{ goal: "balanced" }} intro={<>Requests only show up here when your code sends <code>model: &quot;auto&quot;</code> (or uses an agent set to automatic). The goal header is optional.</>} />
       <div className="flex flex-wrap items-end gap-2">
         <SimpleSelect label="Period" value={String(days)} onChange={(v) => router.push(`/routing?days=${v}`)} items={[["1", "Last 24 hours"], ["7", "Last 7 days"], ["30", "Last 30 days"]]} showLabel className="w-48" />

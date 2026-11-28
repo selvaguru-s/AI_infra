@@ -1,5 +1,6 @@
 import { AgentsView, type AgentRow, type KeyOption } from "@/components/agents-view";
 import { requireCap } from "@/lib/data";
+import { loadReadiness } from "@/lib/readiness-store";
 import { loadPickerModels } from "@/lib/catalog";
 import { savedAgentModels } from "@/lib/models-list";
 import { can } from "@/lib/roles";
@@ -16,6 +17,7 @@ export default async function AgentsPage() {
       ? supabase.from("api_keys").select("id, name, prefix, profile_id").eq("project_id", ctx.project.id).is("revoked_at", null).is("system_purpose", null).order("created_at")
       : Promise.resolve({ data: [] }),
   ]);
+  const readiness = await loadReadiness(supabase, ctx.org.id, ctx.project?.id ?? null, "agents", canManage);
   const chatModels = (await loadPickerModels(ctx.org.id, { keep: savedAgentModels((agents.data ?? []) as AgentRow[]) })).map((m) => m.id); // callable models, plus what saved agents already use
   return (
     <AgentsView
@@ -25,6 +27,7 @@ export default async function AgentsPage() {
       projects={ctx.projects.map((p) => ({ id: p.id, name: p.name }))}
       project={ctx.project ? { id: ctx.project.id, name: ctx.project.name } : null}
       canManage={canManage}
+      readiness={readiness}
     />
   );
 }
