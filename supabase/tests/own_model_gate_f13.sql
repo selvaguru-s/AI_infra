@@ -34,7 +34,10 @@ insert into public.providers (id, display_name, badge, kind, adapter, enabled) v
 insert into public.tunable_base_models (hf_repo, display_name, family, context_length, min_examples, max_examples, license, license_url, license_checked_at, enabled)
   values ('gt-test/Ok-1B', 'GT Ok 1B', 'gtfam', 4096, 1, 100, 'MIT', 'https://example.com/l', current_date, true) returning id as b_ok \gset
 select public_name as src from public.models where owner_org_id is null and enabled and coalesce((capabilities ->> 'chat')::boolean, false) order by public_name limit 1 \gset
+-- F22: only the builder (service role) or a training upload makes training datasets, so this fixture row is seeded as the service role
+reset role; select set_config('request.jwt.claims', '{"role":"service_role"}', true); set local role service_role;
 insert into public.datasets (org_id, project_id, name, purpose) values (:'org', :'proj', 'gt-set', 'training') returning id as ds \gset
+reset role;
 insert into public.dataset_items (org_id, dataset_id, input_messages, original_answer, expected_answer, held_out) select :'org', :'ds', '[{"role":"user","content":"q"}]'::jsonb, 'a' || g, 'a' || g, g > 6 from generate_series(1, 10) g;
 select private.billing_apply(:'org', 'adjustment', 1000000000, 'gt-credit', 'test', '{}', null);
 create function pg_temp.mk(p_name text) returns uuid language plpgsql as $$
@@ -69,7 +72,10 @@ select pg_temp.check((select enabled and not released from public.models where p
 select pg_temp.check((select gate_tolerance = -0.05 from public.own_model_requests where id = :'r1'), 'the tolerance starts at -0.05');
 -- the held-out filter is part of the run's setup
 select pg_temp.denied(format($f$update public.eval_runs set held_out_only = false where id = %L$f$, :'run1'), 'a run''s held-out setting cannot change', '42501');
+-- F22: only the builder (service role) or a training upload makes training datasets, so this fixture row is seeded as the service role
+reset role; select set_config('request.jwt.claims', '{"role":"service_role"}', true); set local role service_role;
 insert into public.datasets (org_id, project_id, name, purpose) values (:'org', :'proj', 'gt-nohold', 'training') returning id as ds0 \gset
+reset role;
 insert into public.dataset_items (org_id, dataset_id, input_messages, held_out) values (:'org', :'ds0', '[{"role":"user","content":"q"}]', false);
 select pg_temp.denied(format($f$insert into public.eval_runs (org_id, project_id, dataset_id, candidates, judge_model, rubric_kind, rubric_text, held_out_only) values (%L, %L, %L, array['a'], 'm', 'correctness', 'long enough rubric text', true)$f$, :'org', :'proj', :'ds0'),
   'a held-out run needs held-out items', '23514');
@@ -174,7 +180,10 @@ insert into public.eval_results (org_id, run_id, item_id, model, score, error) s
 select pg_temp.check((select g ->> 'status' = 'failed' and g ->> 'reason' like '%only 1 of 4%' from (select private.own_model_gate_calc(:'r3') g) x), 'an own model that answered 1 of 4 fails however well it scored on that one');
 
 -- ---- a dataset with no held-out examples is delivered with no check: the gate says none and going live needs an override
+-- F22: only the builder (service role) or a training upload makes training datasets, so this fixture row is seeded as the service role
+reset role; select set_config('request.jwt.claims', '{"role":"service_role"}', true); set local role service_role;
 insert into public.datasets (org_id, project_id, name, purpose) values (:'org', :'proj', 'gt-set2', 'training') returning id as ds2 \gset
+reset role;
 insert into public.dataset_items (org_id, dataset_id, input_messages, original_answer, held_out) values (:'org', :'ds2', '[{"role":"user","content":"q"}]', 'a', false);
 select pg_temp.as_user('00000000-0000-0000-0000-0000005500a1');
 select public.request_own_model(:'proj', 'gt-four', :'ds2', :'b_ok', :'src', 'cheaper') as r4 \gset

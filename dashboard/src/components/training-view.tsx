@@ -122,7 +122,7 @@ export function TrainingView({ rows, next, filters, options, summary, totalAll, 
 
       <p className="text-sm text-muted-foreground">
         Collection is <strong>{collecting ? "On" : "Off"}</strong> for this project. <Link className="underline" href="/settings">Change it in Settings</Link>. Samples are used only to build your own training datasets.
-        The download holds up to {EXPORT_LIMIT.toLocaleString("en-US")} samples in the OpenAI chat fine-tuning format (one JSON object per line).
+        The download holds up to {EXPORT_LIMIT.toLocaleString("en-US")} samples in the OpenAI chat fine-tuning format (one JSON object per line). It is for your own analysis: to ask for an own model you do not need it, because the request page can build a dataset or take your file directly.
       </p>
 
       {summary && (
@@ -151,6 +151,7 @@ export function TrainingView({ rows, next, filters, options, summary, totalAll, 
                   {b.status === "done" && b.report && <span className="text-muted-foreground">{b.report.kept.toLocaleString("en-US")} examples kept of {b.report.read.toLocaleString("en-US")}</span>}
                   {b.status === "failed" && <span role="alert" className="text-[color:var(--destructive-text)]">{b.error ?? "The build failed."}</span>}
                   {b.status === "done" && b.dataset_id && <Link className="underline" href={`/datasets/${b.dataset_id}`}>Open dataset and report</Link>}
+                  {b.status === "done" && b.dataset_id && canBuild && <Button size="sm" variant="outline" asChild><Link href={`/own-models/new?dataset=${b.dataset_id}`}>Use for own model</Link></Button>}
                   {canBuild && !isActive(b.status) && <Button size="sm" variant="ghost" aria-label={`Remove build ${b.name} from the list`} onClick={() => start(async () => { const r = await deleteTrainingBuild(b.id); setFlash(r.ok ? { kind: "success", text: r.message ?? "Removed." } : { kind: "danger", text: r.error }); if (r.ok) router.refresh(); })}>Remove</Button>}
                 </li>
               ))}

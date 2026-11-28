@@ -5,6 +5,7 @@ import { can } from "@/lib/roles";
 import { ownModelFormProblem, type OwnModelForm } from "@/lib/own-models";
 import { createClient } from "@/lib/supabase/server";
 import { createTrial } from "@/lib/trial-create";
+import { parseTrainingJsonl } from "@/lib/training-upload";
 import { isSiblingModel, ROLLOUT_STEPS, rolloutDoneMessage, rolloutPriority, type Rollout } from "@/lib/own-models";
 import type { ActionResult } from "./actions";
 import { applyTrial } from "./trial-actions";
@@ -31,6 +32,25 @@ export async function submitOwnModelRequest(form: OwnModelForm): Promise<ActionR
   if (error) return why(error, "Could not send the request. Try again.");
   revalidatePath("/own-models");
   return { ok: true, id: data as string, message: "Request sent. We will look at your dataset and send you a price." };
+}
+
+/**
+ * Own file as a TRAINING dataset (F22). The text is read again here (the browser's check is not trusted) and the database function checks the role,
+ * makes the dataset, holds back a part for testing and writes the report. All or nothing.
+ */
+export async function createTrainingUpload(nameIn: string, fileName: string, text: string): Promise<(ActionResult & { datasetId?: string; lineErrors?: { line: number; message: string }[] })> {
+  const ctx = await requireCap("logs.view");
+  if (!ctx.project || !can(ctx.role, "keys.manage")) return { ok: false, error: "Only owners, admins and developers can add training data. Select a project first." };
+  const name = nameIn.trim();
+  if (name.length < 1 || name.length > 100) return { ok: false, error: "Name: 1 to 100 characters." };
+  const parsed = parseTrainingJsonl(text);
+  if (parsed.errors.length > 0) return { ok: false, error: `${parsed.errors.length >= 50 ? "50 or more" : parsed.errors.length} problem${parsed.errors.length === 1 ? "" : "s"} in the file. Nothing was created.`, lineErrors: parsed.errors };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_training_upload", { p_project: ctx.project.id, p_name: name, p_file_name: fileName.slice(0, 200), p_items: parsed.items });
+  if (error) return error.code === "23505" ? { ok: false, error: "A dataset with this name already exists in this project. Choose another name." } : why(error, "Could not save the file. Nothing was created.");
+  revalidatePath("/own-models/new");
+  revalidatePath("/datasets");
+  return { ok: true, datasetId: data as string, message: `Added “${name}” with ${parsed.items.length.toLocaleString("en-US")} examples.` };
 }
 
 /** Accept the price (owners and admins). */

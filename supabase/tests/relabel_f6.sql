@@ -75,7 +75,10 @@ select pg_temp.check((select count(*) = 1 from public.dataset_builds where name 
 reset role;
 
 -- ---- relabelled_by on items and versions
+-- F22: only the builder (service role) or a training upload makes training datasets, so this fixture row is seeded as the service role
+reset role; select set_config('request.jwt.claims', '{"role":"service_role"}', true); set local role service_role;
 insert into public.datasets (org_id, project_id, name, purpose) values (:'org', :'proj', 'rl-set', 'training') returning id as ds \gset
+reset role;
 insert into public.dataset_items (org_id, dataset_id, input_messages, original_answer, expected_answer, relabelled_by)
   values (:'org', :'ds', '[{"role":"user","content":"q"}]', 'weak answer', 'better answer', 'rl-teacher'), (:'org', :'ds', '[{"role":"user","content":"q2"}]', 'fine', 'fine', null);
 select pg_temp.denied(format($f$insert into public.dataset_items (org_id, dataset_id, input_messages, relabelled_by) values (%L, %L, '[{"role":"user","content":"q"}]', 'Bad Name!')$f$, :'org', :'ds'), 'relabelled_by must be a model name', '23514');

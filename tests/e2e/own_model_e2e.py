@@ -75,6 +75,19 @@ try:
     st, d = supa.service("GET", f"/rest/v1/datasets?id=eq.{ds_id}&select=frozen")
     check(d[0]["frozen"] is True, "the dataset was frozen by the request")
 
+    # ---- F22: the customer's own file as a training dataset (database function), and no way round the builder
+    items = [{"input_messages": [{"role": "user", "content": f"u{i}"}], "expected_answer": f"u-answer{i}"} for i in range(1, 5)]
+    st, up = rpc(jwt, "create_training_upload", {"p_project": proj, "p_name": "om-upload", "p_file_name": "mine.jsonl", "p_items": items})
+    check(st == 200 and isinstance(up, str), f"the customer adds their own file as a training dataset ({st})")
+    st, d = supa.service("GET", f"/rest/v1/datasets?id=eq.{up}&select=purpose,size,source")
+    check(d and d[0]["purpose"] == "training" and d[0]["size"] == 4 and d[0]["source"]["kind"] == "upload", "it is a training dataset of 4 examples from an upload")
+    st, r2 = rpc(jwt, "request_own_model", {"p_project": proj, "p_name": "upload-bot", "p_dataset": up, "p_base": b_ok, "p_source": SRC, "p_goal": "cheaper"})
+    check(st == 200 and isinstance(r2, str), f"a request can use the uploaded dataset ({st})")
+    st, _ = supa.as_user(jwt, "POST", "/rest/v1/datasets", {"org_id": org, "project_id": proj, "name": "sneaky", "purpose": "training"})
+    check(st in (401, 403), f"writing a training dataset straight into the table is refused ({st})")
+    st, _ = rpc(other_jwt, "create_training_upload", {"p_project": proj, "p_name": "intruder-file", "p_file_name": None, "p_items": items})
+    check(st in (401, 403), f"another org cannot upload into this project ({st})")
+
     # ---- refusals
     st, b = rpc(jwt, "request_own_model", {"p_project": proj, "p_name": "too-small", "p_dataset": ds_id, "p_base": b_big, "p_source": SRC, "p_goal": "cheaper"})
     check(st == 400 and "needs at least 50 training examples" in msg(b), f"too few examples for the base model is refused in plain words ({st}: {msg(b)[:70]})")

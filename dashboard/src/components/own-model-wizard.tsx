@@ -2,23 +2,28 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
-import { Database, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { Sparkles } from "lucide-react";
 import { SimpleSelect, TextAreaInput, TextInput } from "@gateway/ui/components/form";
 import { FlashAlert } from "@gateway/ui/components/notice";
 import { PageHeader } from "@gateway/ui/components/page-header";
 import { Badge } from "@gateway/ui/components/ui/badge";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
-import { submitOwnModelRequest } from "@/app/(app)/own-models-actions";
+import { createTrainingUpload, submitOwnModelRequest } from "@/app/(app)/own-models-actions";
+import { queueTrainingBuild } from "@/app/(app)/training-data-actions";
 import { EmptyState } from "@/components/empty-state";
 import { GOALS, ownModelFormProblem, rankModels, suggestName, trainingEstimate, type BaseModelOption, type Goal, type OwnModelForm } from "@/lib/own-models";
 import type { TrainingDataset } from "@/lib/own-models-store";
+import { DEFAULT_BUILD_FORM, isActive } from "@/lib/training-build";
+import { parseTrainingJsonl } from "@/lib/training-upload";
 import { estimateSavings, savingsDetail, savingsHeadline, type Traffic } from "@/lib/savings-own-model";
 
-export function OwnModelWizard({ projectName, datasets, baseModels, sourceModels, traffic }: { projectName: string; datasets: TrainingDataset[]; baseModels: BaseModelOption[]; sourceModels: string[]; traffic: Record<string, Traffic> }) {
+type BuildState = { id: string; name: string; status: string; error: string | null };
+
+export function OwnModelWizard({ projectName, datasets, baseModels, sourceModels, traffic, initialDatasetId, collecting, builds }: { projectName: string; datasets: TrainingDataset[]; baseModels: BaseModelOption[]; sourceModels: string[]; traffic: Record<string, Traffic>; initialDatasetId: string; collecting: boolean; builds: BuildState[] }) {
   const router = useRouter();
-  const first = datasets[0];
+  const first = datasets.find((d) => d.id === initialDatasetId) ?? datasets[0];
   const mostUsed = (d?: TrainingDataset) => {
     const best = Object.entries(d?.models ?? {}).filter(([k]) => sourceModels.includes(k)).sort((a, b) => b[1] - a[1])[0]?.[0];
     return best ?? sourceModels[0] ?? "";
@@ -48,15 +53,45 @@ export function OwnModelWizard({ projectName, datasets, baseModels, sourceModels
     });
   };
 
-  if (datasets.length === 0) {
-    return (
-      <div className="mx-auto max-w-4xl">
-        <EmptyState icon={Database} title="You need a training dataset first."
-          hint="Collect traffic, then build a training dataset on the Training data page. It cleans your samples and keeps a part back for testing."
-          action={<Button asChild variant="outline"><Link href="/training">Go to Training data</Link></Button>} />
-      </div>
-    );
-  }
+  // Adding a dataset without leaving the page: build one from the last 30 days of traffic, or take the person's own file
+  const [buildName, setBuildName] = useState("training-data");
+  const [buildMsg, setBuildMsg] = useState<string | null>(null);
+  const [upName, setUpName] = useState("");
+  const [upFile, setUpFile] = useState<{ name: string; text: string } | null>(null);
+  const [upErrors, setUpErrors] = useState<{ line: number; message: string }[]>([]);
+  const [upErr, setUpErr] = useState<string | null>(null);
+  const activeBuild = builds.find((b) => isActive(b.status));
+  const failedBuild = !activeBuild && builds[0]?.status === "failed" ? builds[0] : null;
+  useEffect(() => { // while a build runs, look for the result every few seconds
+    if (!activeBuild) return;
+    const t = setInterval(() => router.refresh(), 3000);
+    return () => clearInterval(t);
+  }, [activeBuild, router]);
+  const startBuild = () => {
+    setBuildMsg(null);
+    start(async () => {
+      const r = await queueTrainingBuild({ ...DEFAULT_BUILD_FORM, name: buildName }, { range: "30d" });
+      if (r.ok) { setBuildMsg(r.message ?? "Build started."); router.refresh(); } else setBuildMsg(r.error);
+    });
+  };
+  const pickFile = async (file: File | undefined) => {
+    setUpErrors([]); setUpErr(null); setUpFile(null);
+    if (!file) return;
+    const text = await file.text();
+    const parsed = parseTrainingJsonl(text);
+    if (parsed.errors.length > 0) { setUpErrors(parsed.errors); setUpErr(`${parsed.errors.length >= 50 ? "50 or more" : parsed.errors.length} problem${parsed.errors.length === 1 ? "" : "s"} in the file. Fix them and choose it again.`); return; }
+    setUpFile({ name: file.name, text });
+    if (!upName) setUpName(file.name.replace(/\.(jsonl|json|txt)$/i, "").slice(0, 100));
+  };
+  const sendUpload = () => {
+    if (!upFile) { setUpErr("Choose a file first."); return; }
+    setUpErr(null); setUpErrors([]);
+    start(async () => {
+      const r = await createTrainingUpload(upName, upFile.name, upFile.text);
+      if (r.ok && r.datasetId) router.push(`/own-models/new?dataset=${r.datasetId}`);
+      else if (!r.ok) { setUpErr(r.error); setUpErrors(r.lineErrors ?? []); }
+    });
+  };
   if (baseModels.length === 0) {
     return <div className="mx-auto max-w-4xl"><EmptyState icon={Sparkles} title="No base models are on offer yet." hint="We have not switched any open-source model on for customers yet. Please check back soon." action={<Button asChild variant="outline"><Link href="/own-models">Back</Link></Button>} /></div>;
   }
@@ -82,9 +117,48 @@ export function OwnModelWizard({ projectName, datasets, baseModels, sourceModels
               </label>
             ))}
           </fieldset>
+          {datasets.length === 0 && <p className="text-sm text-muted-foreground">You have no training dataset yet. Build one from your traffic or add your own file below.</p>}
         </CardContent>
       </Card>
 
+      <Card data-testid="add-dataset">
+        <CardHeader><CardTitle>{datasets.length === 0 ? "Add a training dataset" : "Need a different dataset?"}</CardTitle><CardDescription>Build one from your collected traffic, or add your own file. No download needed.</CardDescription></CardHeader>
+        <CardContent className="grid gap-6 md:grid-cols-2">
+          <div className="flex flex-col gap-3" data-testid="build-here">
+            <h3 className="text-sm font-medium">Build from my traffic</h3>
+            {collecting ? (
+              <>
+                <p className="text-sm text-muted-foreground">Uses the last 30 days of your collected samples. It removes duplicates and low-quality answers and keeps about 10% back for testing. Fine-tune the filters on the <Link className="underline" href="/training">Training data page</Link>.</p>
+                {activeBuild ? <p role="status" className="text-sm">Building “{activeBuild.name}”… this page updates by itself.</p> : (
+                  <>
+                    <TextInput label="Dataset name" value={buildName} onChange={setBuildName} className="max-w-xs" />
+                    <Button className="self-start" disabled={pending} onClick={startBuild}>Build dataset</Button>
+                  </>
+                )}
+                {failedBuild && <p role="alert" className="text-sm">The last build “{failedBuild.name}” failed: {failedBuild.error ?? "unknown reason"}.</p>}
+                {buildMsg && <p role="status" className="text-sm">{buildMsg}</p>}
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">Collection is Off for this project. <Link className="underline" href="/settings">Turn it on in Settings</Link>, let some traffic arrive, then build here. Or add your own file.</p>
+            )}
+          </div>
+          <div className="flex flex-col gap-3" data-testid="upload-here">
+            <h3 className="text-sm font-medium">Add my own file</h3>
+            <p className="text-sm text-muted-foreground">A .jsonl file, one chat per line: <code>{`{"messages":[{"role":"user","content":"…"},{"role":"assistant","content":"…"}]}`}</code>. The last assistant message is the answer to learn. Up to 5,000 lines and 5 MB. We do not mask personal data in your own file: check it first.</p>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium">File</span>
+              <input type="file" accept=".jsonl,.json,.txt" aria-label="Training file" className="text-sm" onChange={(e) => void pickFile(e.target.files?.[0])} />
+            </label>
+            <TextInput label="Dataset name" value={upName} onChange={setUpName} className="max-w-xs" />
+            <Button className="self-start" variant="outline" disabled={pending || !upFile} onClick={sendUpload}>Add file as training dataset</Button>
+            {upErr && <p role="alert" className="text-sm font-medium">{upErr}</p>}
+            {upErrors.length > 0 && <ul className="list-disc pl-5 text-sm" data-testid="upload-errors">{upErrors.map((e) => <li key={`${e.line}-${e.message}`}>{e.line > 0 ? `Line ${e.line}: ` : ""}{e.message}</li>)}</ul>}
+          </div>
+        </CardContent>
+      </Card>
+
+      {!dataset ? null : (
+      <>
       <Card>
         <CardHeader><CardTitle>2. What do you want?</CardTitle><CardDescription>This decides which base model we recommend.</CardDescription></CardHeader>
         <CardContent>
@@ -154,6 +228,8 @@ export function OwnModelWizard({ projectName, datasets, baseModels, sourceModels
           </div>
         </CardContent>
       </Card>
+      </>
+      )}
     </div>
   );
 }

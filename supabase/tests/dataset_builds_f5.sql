@@ -71,7 +71,10 @@ reset role;
 
 -- datasets: purpose, report, held_out
 select pg_temp.as_user('00000000-0000-0000-0000-0000004300a3');
+-- F22: only the builder (service role) or a training upload makes training datasets, so this fixture row is seeded as the service role
+reset role; select set_config('request.jwt.claims', '{"role":"service_role"}', true); set local role service_role;
 insert into public.datasets (org_id, project_id, name, purpose) values (:'org', :'proj', 'train-set', 'training') returning id as ds \gset
+reset role; select pg_temp.as_user('00000000-0000-0000-0000-0000004300a3');
 select pg_temp.denied(format($f$insert into public.datasets (org_id, project_id, name, purpose) values (%L, %L, 'bad', 'other')$f$, :'org', :'proj'), 'purpose is eval or training', '23514');
 insert into public.dataset_items (org_id, dataset_id, input_messages, original_answer, expected_answer, held_out)
   select :'org', :'ds', '[{"role":"user","content":"q"}]'::jsonb, 'a' || g, 'a' || g, g > 3 from generate_series(1, 5) g;
