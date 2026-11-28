@@ -2,8 +2,14 @@
 // Pure and client-safe. Every snippet uses the OFFICIAL OpenAI SDK (Python, TypeScript) or plain curl; the key is always read from the
 // environment (GATEWAY_API_KEY), never written into a snippet. Names and values are escaped for the language they appear in.
 
-export type Lang = "python" | "typescript" | "curl";
+export type Lang = "python" | "typescript" | "curl" | "sdk";
 export const LANGS: { id: Lang; label: string }[] = [{ id: "python", label: "Python" }, { id: "typescript", label: "TypeScript" }, { id: "curl", label: "curl" }];
+/** Our own Python package (sdk/python, name "qantuslab"). Its snippets are generated and tested, but the tab stays hidden until the package is published:
+ *  showing an import people cannot install would only confuse them. Flip this when it is on PyPI. */
+export const SDK_PUBLISHED = false;
+export const SDK_LANG: { id: Lang; label: string } = { id: "sdk", label: "qantuslab (Python)" };
+/** The tabs the boxes show. */
+export const visibleLangs = (): { id: Lang; label: string }[] => (SDK_PUBLISHED ? [...LANGS, SDK_LANG] : LANGS);
 
 export type Goal = "cost" | "balanced" | "quality" | "speed";
 export type SnippetKind = "agent" | "prompt" | "auto" | "tags" | "feedback";
@@ -105,8 +111,28 @@ function feedbackSnippet(lang: Lang, o: SnippetOpts): string {
   return `# 1. send a request and keep the request id (-D - prints the response headers)\ncurl -s -D - -o /dev/null ${sh(url + "/v1/chat/completions")} \\\n  -H "Authorization: Bearer $GATEWAY_API_KEY" -H "Content-Type: application/json" \\\n  -d ${sh(body({ model, messages: userMessage }))} | grep -i '^x-request-id'\n\n# 2. later, send the rating for that request id\ncurl ${sh(url + "/v1/feedback")} \\\n  -H "Authorization: Bearer $GATEWAY_API_KEY" -H "Content-Type: application/json" \\\n  -d ${sh(body({ request_id: "req_PASTE_THE_ID_HERE", rating: "down", comment: "wrong category" }))}`;
 }
 
+/** The same feature with our own package: one import, and the answer carries the gateway's details. */
+function sdkSnippet(kind: SnippetKind, o: SnippetOpts): string {
+  const model = o.model ?? DEFAULT_MODEL;
+  const head = `from qantuslab import Gateway\n\ngw = Gateway(base_url=${lit(root(o.baseUrl))})  # the key is read from GATEWAY_API_KEY`;
+  const details = `print(answer.text)\nprint(answer.gateway.model_used, answer.gateway.cost_usd)  # which model answered, and what it cost`;
+  switch (kind) {
+    case "agent": return `${head}\nanswer = gw.chat(${lit(QUESTION)}, agent=${lit(o.agent ?? "my-agent")})  # the agent decides which model answers\n${details}`;
+    case "prompt": {
+      const p = o.prompt ?? { slug: "my-prompt" };
+      const ref = p.version ? `${p.slug}@${p.version}` : `${p.slug}@${p.label ?? "production"}`;
+      const vars = (p.variables ?? []).length > 0 ? `, variables=${pyDict(Object.fromEntries((p.variables ?? []).map((v) => [v, exampleValue(v)])), 0)}` : "";
+      return `${head}\nanswer = gw.chat(${lit(QUESTION)}, prompt=${lit(ref)}${vars})  # your message is added after the stored prompt's own messages\n${details}`;
+    }
+    case "auto": return `${head}\nanswer = gw.chat(${lit(QUESTION)}, goal=${lit(o.goal ?? "balanced")})  # the gateway picks the model; goal: cost, balanced, quality or speed\n${details}`;
+    case "tags": return `${head}\nanswer = gw.chat(${lit(QUESTION)}, model=${lit(model)}, tags=${pyDict(o.tags ?? { customer: "acme", feature: "chat" }, 0)})  # shows up in Logs, Usage, budgets and dataset filters\n${details}`;
+    case "feedback": return `${head}\nanswer = gw.chat(${lit(QUESTION)}, model=${lit(model)})\n\n# later, when your user rates the answer\ngw.feedback(answer, good=False, comment="wrong category")  # good=True for a thumbs up, or score=0.0 to 1.0`;
+  }
+}
+
 /** The copy-paste code for one gateway feature in one language. */
 export function snippet(kind: SnippetKind, lang: Lang, opts: SnippetOpts): string {
+  if (lang === "sdk") return sdkSnippet(kind, opts);
   switch (kind) {
     case "agent": return agentSnippet(lang, opts);
     case "prompt": return promptSnippet(lang, opts);

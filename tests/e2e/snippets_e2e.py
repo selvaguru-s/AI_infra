@@ -54,9 +54,9 @@ try:
     dump = subprocess.run([os.path.join(ROOT, "node_modules/.bin/vite-node"), os.path.join(HERE, "snippets_dump.ts"), GW, AGENT, SLUG, "gpt-5-mini"], capture_output=True, text=True, cwd=ROOT, timeout=120)
     assert dump.returncode == 0, dump.stderr[-500:]
     S = json.loads(dump.stdout.strip().splitlines()[-1])
-    check(set(S) == {"agent", "prompt", "auto", "tags", "feedback"} and all(set(S[k]) == {"python", "typescript", "curl"} for k in S), "15 snippets generated: 5 kinds x python, typescript, curl")
+    check(set(S) == {"agent", "prompt", "auto", "tags", "feedback"} and all(set(S[k]) == {"python", "typescript", "curl", "sdk"} for k in S), "20 snippets generated: 5 kinds x python, typescript, curl, sdk (qantuslab)")
 
-    env = {**os.environ, "GATEWAY_API_KEY": secret}
+    env = {**os.environ, "GATEWAY_API_KEY": secret, "PYTHONPATH": os.path.join(ROOT, "sdk", "python", "src")}   # the SDK snippets import qantuslab from the repo
     tmp = tempfile.mkdtemp(prefix="snip-")
 
     def run_py(code):
@@ -80,6 +80,20 @@ try:
     r = run_py(S["feedback"]["python"])
     st, rows = svc("GET", f"/rest/v1/feedback?project_id=eq.{proj}&select=rating,comment,source")
     check(r.returncode == 0 and isinstance(rows, list) and any(x["rating"] == -1 and x["comment"] == "wrong category" for x in rows), f"feedback / python: the thumbs-down (stored as -1) reached the database ({r.stderr.strip()[-120:]} {rows})")
+
+    # ---- our own package (qantuslab), same five features
+    r = run_py(S["agent"]["sdk"])
+    check(r.returncode == 0 and "Mock reply" in r.stdout and "gpt-5-mini" in r.stdout, f"agent / sdk: answers and prints which model answered ({r.stdout.strip()[:70]!r} {r.stderr.strip()[-120:]})")
+    r = run_py(S["prompt"]["sdk"])
+    check(r.returncode == 0 and "Help your customer in a your tone tone." in r.stdout, f"prompt / sdk: the stored prompt was rendered with the example variables ({r.stdout.strip()[:90]!r} {r.stderr.strip()[-120:]})")
+    r = run_py(S["auto"]["sdk"])
+    check(r.returncode == 0 and "Mock reply" in r.stdout, f"auto / sdk: goal 'cost' answers ({r.stdout.strip()[:70]!r} {r.stderr.strip()[-120:]})")
+    r = run_py(S["tags"]["sdk"])
+    check(r.returncode == 0 and "Mock reply" in r.stdout, f"tags / sdk: a request with tags is accepted ({r.stderr.strip()[-120:]})")
+    svc("DELETE", f"/rest/v1/feedback?project_id=eq.{proj}")
+    r = run_py(S["feedback"]["sdk"])
+    st, rows = svc("GET", f"/rest/v1/feedback?project_id=eq.{proj}&select=rating,comment")
+    check(r.returncode == 0 and isinstance(rows, list) and any(x["rating"] == -1 and x["comment"] == "wrong category" for x in rows), f"feedback / sdk: the thumbs-down reached the database ({r.stderr.strip()[-120:]} {rows})")
 
     # ---- curl
     for kind in ("agent", "prompt", "auto", "tags"):

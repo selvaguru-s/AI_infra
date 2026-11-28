@@ -6,7 +6,7 @@ import { Check, Copy } from "lucide-react";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gateway/ui/components/ui/tabs";
 import { GATEWAY } from "@/docs/shared";
-import { DOCS_LINK, LANGS, snippet, type SnippetKind, type SnippetOpts } from "@/lib/code-snippets";
+import { DOCS_LINK, snippet, visibleLangs, type SnippetKind, type SnippetOpts } from "@/lib/code-snippets";
 
 /** One snippet with a Copy button. The result is said in words ("Copied"), not only by an icon. */
 function CodeBlock({ code, label }: { code: string; label: string }) {
@@ -37,8 +37,8 @@ export function UseInCode({ kind, opts, intro, collapsed = false, id }: { kind: 
     <div className="flex flex-col gap-3" data-testid={`use-in-code-${kind}`} id={id}>
       {intro && <p className="text-sm text-muted-foreground">{intro}</p>}
       <Tabs defaultValue="python">
-        <TabsList aria-label="Language">{LANGS.map((l) => <TabsTrigger key={l.id} value={l.id}>{l.label}</TabsTrigger>)}</TabsList>
-        {LANGS.map((l) => <TabsContent key={l.id} value={l.id}><CodeBlock code={snippet(kind, l.id, full)} label={`${l.label} code`} /></TabsContent>)}
+        <TabsList aria-label="Language">{visibleLangs().map((l) => <TabsTrigger key={l.id} value={l.id}>{l.label}</TabsTrigger>)}</TabsList>
+        {visibleLangs().map((l) => <TabsContent key={l.id} value={l.id}><CodeBlock code={snippet(kind, l.id, full)} label={`${l.label} code`} /></TabsContent>)}
       </Tabs>
       <p className="text-sm text-muted-foreground">Set <code>GATEWAY_API_KEY</code> to one of your API keys. More: <Link className="underline" href={docs.href}>{docs.label}</Link>.</p>
     </div>

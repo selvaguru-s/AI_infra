@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qantuslab"
+version = "0.1.0"
+description = "A tiny Python client for AI Gateway: the OpenAI SDK plus agents, stored prompts, tags, feedback and clear errors."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["openai>=1.30"]
+license = { text = "Proprietary" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
