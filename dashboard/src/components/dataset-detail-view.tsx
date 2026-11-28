@@ -72,10 +72,10 @@ export function DatasetDetailView({ dataset, report, items, versions, page, page
           <TableBody>
             {items.length === 0 && <TableRow><TableCell colSpan={6} className="text-muted-foreground">No test cases.</TableCell></TableRow>}
             {items.map((it) => (
-              <TableRow key={it.id} data-testid="item-row" data-id={it.id} data-included={it.included} className={it.included ? "" : "opacity-60"}>
-                <TableCell className="max-w-xs">{clip(questionOf(it.input_messages))}</TableCell>
-                <TableCell className="max-w-xs text-muted-foreground">{clip(it.original_answer) || "—"}</TableCell>
-                <TableCell className="max-w-xs">{clip(it.expected_answer) || <span className="text-muted-foreground">—</span>}{it.relabelled_by ? <Tone tone="neutral" className="ml-1" ><span data-testid="rewritten-by">Rewritten by {it.relabelled_by}</span></Tone> : null}</TableCell>
+              <TableRow key={it.id} data-testid="item-row" data-id={it.id} data-included={it.included} className={`[&>td]:align-top ${it.included ? "" : "opacity-60"}`}>
+                <TableCell className="min-w-48 max-w-xs whitespace-normal break-words">{clip(questionOf(it.input_messages))}</TableCell>
+                <TableCell className="min-w-48 max-w-xs whitespace-normal break-words text-muted-foreground">{clip(it.original_answer) || "—"}</TableCell>
+                <TableCell className="min-w-48 max-w-xs whitespace-normal break-words">{clip(it.expected_answer) || <span className="text-muted-foreground">—</span>}{it.relabelled_by ? <Tone tone="neutral" className="ml-1" ><span data-testid="rewritten-by">Rewritten by {it.relabelled_by}</span></Tone> : null}</TableCell>
                 <TableCell>{it.label ?? <span className="text-muted-foreground">—</span>}{it.held_out ? <Tone tone="neutral" className="ml-1">Held out</Tone> : null}</TableCell>
                 <TableCell>
                   <Switch checked={it.included} disabled={!editable || pending} aria-label={`Use in evaluations: ${clip(questionOf(it.input_messages), 40)}`} onCheckedChange={(v) => act(() => updateItem(it.id, { included: v }))} />

@@ -196,10 +196,10 @@ export function TrainingView({ rows, next, filters, options, summary, totalAll, 
             {rows.map((r) => {
               const p = previewOf(r);
               return (
-                <TableRow key={r.request_id}>
+                <TableRow key={r.request_id} className="[&>td]:align-top">
                   <TableCell className="whitespace-nowrap text-xs">{r.created_at.slice(0, 19).replace("T", " ")}</TableCell>
-                  <TableCell className="max-w-72 text-xs">{p.prompt || "—"}</TableCell>
-                  <TableCell className="max-w-72 text-xs">{p.answer || "—"}</TableCell>
+                  <TableCell className="min-w-56 max-w-80 whitespace-normal break-words text-xs">{p.prompt || "—"}</TableCell>
+                  <TableCell className="min-w-56 max-w-80 whitespace-normal break-words text-xs">{p.answer || "—"}</TableCell>
                   <TableCell className="whitespace-nowrap text-xs">{r.model}</TableCell>
                   <TableCell className="whitespace-nowrap text-xs">{r.use_case || "—"}</TableCell>
                   <TableCell className="whitespace-nowrap text-xs">{API_LABEL[r.api] ?? r.api}{r.stream ? <Badge variant="outline" className="ml-1">stream</Badge> : null}</TableCell>
