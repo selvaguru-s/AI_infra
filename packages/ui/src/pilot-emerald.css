@@ -1,0 +1,160 @@
+/*
+ * Emerald pilot (2026-11-28, first used on /models only).
+ * EVERYTHING here is scoped to :root:has([data-pilot="emerald"]), an attribute that only the /models layout sets, and this file is imported by the dashboard only
+ * (never by the operator app). Outside that attribute nothing in this file does anything.
+ *
+ * How it works: shadcn components read CSS variables, so overriding --primary, --ring and --accent inside the scope turns buttons, badges, toggles, inputs
+ * and focus rings emerald with no change to any shared component. The rest styles shadcn parts through their data-slot attributes, plus a few helper
+ * classes (.pilot-card, .pilot-lift, .pilot-glow, .pilot-rise, .pilot-shimmer, .pilot-panel) used by the page itself.
+ *
+ * Colour: emerald is a BRAND colour, separate from --success (a status). Status colours are not changed here.
+ * Contrast (checked by dashboard/src/lib/pilot-contrast.test.ts): fills #047857 / #10b981 with their foregrounds, brand text on the page background,
+ * the focus ring against the background (3:1).
+ *
+ * Rollout (when the owner approves): move the token blocks below to :root and .dark, drop the :root:has([data-pilot]) prefix from the rules, delete the attribute.
+ * Motion: every duration is 200 ms or less, and the global prefers-reduced-motion rule in styles.css switches all of it off.
+ */
+
+/* ---------------------------------------------------------------- tokens, light */
+:root:has([data-pilot="emerald"]) {
+  --brand: #047857;               /* fills: white text 5.5:1 */
+  --brand-hover: #065f46;
+  --brand-foreground: #ffffff;
+  --brand-text: #047857;          /* text and small accents on the page background: 5.5:1 on white */
+  --brand-soft: #ecfdf5;          /* tints: row hover, selected chips, the glow behind the title */
+  --brand-edge: #10b981;          /* decorative lines only (never the only way to tell something) */
+
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --ring: #059669;                /* focus ring: 3.8:1 on white, WCAG asks for 3:1 */
+  --accent: var(--brand-soft);
+  --accent-foreground: #065f46;   /* 7.7:1 on the soft tint */
+  --secondary: #f3f6f4;           /* a hint of green in the neutral surfaces */
+  --border: #e3e8e5;
+
+  --pilot-shadow: 0 1px 2px rgb(9 9 11 / 0.04), 0 4px 12px -2px rgb(9 9 11 / 0.06);
+  --pilot-shadow-hover: 0 2px 4px rgb(9 9 11 / 0.05), 0 14px 30px -8px rgb(4 120 87 / 0.24);
+  --pilot-glow: radial-gradient(70rem 22rem at 18% -6rem, rgb(16 185 129 / 0.14), transparent 70%), radial-gradient(45rem 18rem at 92% -4rem, rgb(16 185 129 / 0.09), transparent 70%);
+}
+
+/* ---------------------------------------------------------------- tokens, dark */
+:root.dark:has([data-pilot="emerald"]) {
+  --brand: #10b981;               /* fills: the dark foreground below is 7.6:1 on it */
+  --brand-hover: #34d399;
+  --brand-foreground: #022c22;
+  --brand-text: #34d399;          /* 9.6:1 on #09090b */
+  --brand-soft: rgb(16 185 129 / 0.12);
+  --brand-edge: #10b981;
+
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --ring: #34d399;
+  --accent: rgb(16 185 129 / 0.16);
+  --accent-foreground: #6ee7b7;
+  --secondary: #1b1f1d;
+  --border: #272b29;
+
+  --pilot-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 8px 24px -10px rgb(0 0 0 / 0.65);
+  --pilot-shadow-hover: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 16px 34px -10px rgb(16 185 129 / 0.28);
+  --pilot-glow: radial-gradient(60rem 20rem at 15% -6rem, rgb(16 185 129 / 0.16), transparent 70%), radial-gradient(40rem 16rem at 95% -4rem, rgb(16 185 129 / 0.08), transparent 70%);
+}
+
+/* ---------------------------------------------------------------- focus and selection */
+:root:has([data-pilot="emerald"]) :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+:root:has([data-pilot="emerald"]) ::selection { background: color-mix(in oklab, var(--brand-edge) 28%, transparent); }
+
+/* ---------------------------------------------------------------- the page itself */
+/* the soft emerald glow behind the top of the page: on the whole page wrapper, so it spans the full window width and never ends in a hard edge */
+[data-pilot="emerald"].pilot-glow { background-image: var(--pilot-glow); background-repeat: no-repeat; background-position: top; background-size: 100% 30rem; }
+
+/* a surface that is a card but not a shadcn Card (stat cards, model cards, the filter panel) */
+:root:has([data-pilot="emerald"]) .pilot-card,
+:root:has([data-pilot="emerald"]) [data-slot="card"] {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--pilot-shadow);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+/* a thin emerald highlight along the top edge */
+:root:has([data-pilot="emerald"]) .pilot-card::before,
+:root:has([data-pilot="emerald"]) [data-slot="card"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 1rem auto 1rem;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--brand-edge), transparent);
+  opacity: 0.5;
+  pointer-events: none;
+}
+:root:has([data-pilot="emerald"]) .pilot-lift:hover,
+:root:has([data-pilot="emerald"]) .pilot-lift:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: var(--pilot-shadow-hover);
+  border-color: color-mix(in oklab, var(--brand-edge) 45%, var(--border));
+}
+:root:has([data-pilot="emerald"]) .pilot-lift:hover::before { opacity: 0.9; }
+
+/* ---------------------------------------------------------------- header, navigation */
+:root:has([data-pilot="emerald"]) header {
+  box-shadow: 0 8px 24px -18px rgb(9 9 11 / 0.35);
+}
+/* the logo tile */
+:root:has([data-pilot="emerald"]) header a > span[aria-hidden="true"] {
+  background: linear-gradient(135deg, #047857, #064e3b);
+  color: #ffffff;
+  box-shadow: 0 2px 6px -1px rgb(4 120 87 / 0.45);
+}
+/* links in the site and footer navigation: an emerald underline grows in */
+:root:has([data-pilot="emerald"]) nav[aria-label="Site"] a,
+:root:has([data-pilot="emerald"]) nav[aria-label="Footer"] a {
+  background: linear-gradient(var(--brand-edge), var(--brand-edge)) left bottom / 0 2px no-repeat;
+  padding-bottom: 3px;
+  transition: color 0.15s ease, background-size 0.2s ease;
+}
+:root:has([data-pilot="emerald"]) nav[aria-label="Site"] a:hover,
+:root:has([data-pilot="emerald"]) nav[aria-label="Footer"] a:hover,
+:root:has([data-pilot="emerald"]) nav[aria-label="Site"] a[aria-current="page"] { background-size: 100% 2px; color: var(--foreground); }
+:root:has([data-pilot="emerald"]) nav[aria-label="Site"] a[aria-current="page"] { font-weight: 500; }
+
+/* ---------------------------------------------------------------- buttons, inputs, toggles, badges, table rows */
+:root:has([data-pilot="emerald"]) [data-slot="button"] {
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+}
+:root:has([data-pilot="emerald"]) [data-slot="button"]:active:not(:disabled) { transform: scale(0.98); }
+:root:has([data-pilot="emerald"]) [data-slot="button"][data-variant="default"] { box-shadow: 0 1px 2px rgb(4 120 87 / 0.35), 0 4px 10px -4px rgb(4 120 87 / 0.5); }
+:root:has([data-pilot="emerald"]) [data-slot="button"][data-variant="default"]:hover { background: var(--brand-hover); }
+:root:has([data-pilot="emerald"]) [data-slot="button"][data-variant="outline"]:hover { border-color: color-mix(in oklab, var(--brand-edge) 55%, var(--border)); }
+
+:root:has([data-pilot="emerald"]) [data-slot="input"],
+:root:has([data-pilot="emerald"]) [data-slot="select-trigger"] { transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease; }
+:root:has([data-pilot="emerald"]) [data-slot="input"]:hover,
+:root:has([data-pilot="emerald"]) [data-slot="select-trigger"]:hover { border-color: color-mix(in oklab, var(--brand-edge) 55%, var(--border)); }
+
+:root:has([data-pilot="emerald"]) [data-slot="toggle-group-item"] { transition: background-color 0.15s ease, color 0.15s ease; }
+:root:has([data-pilot="emerald"]) [data-slot="toggle-group-item"][data-state="on"] { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--brand-edge) 60%, transparent); }
+
+:root:has([data-pilot="emerald"]) [data-slot="table-row"] { transition: background-color 0.15s ease, box-shadow 0.15s ease; }
+:root:has([data-pilot="emerald"]) [data-slot="table-body"] [data-slot="table-row"]:hover { background: var(--brand-soft); box-shadow: inset 2px 0 0 var(--brand-edge); }
+/* roomier rows */
+:root:has([data-pilot="emerald"]) [data-slot="table-cell"] { padding-block: 0.75rem; }
+:root:has([data-pilot="emerald"]) [data-slot="table-head"] { height: 2.75rem; }
+:root:has([data-pilot="emerald"]) [data-slot="table-head"] { color: var(--muted-foreground); font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* a soft emerald badge, for the few "this is yours / this is live" labels */
+:root:has([data-pilot="emerald"]) .pilot-badge-soft { background: var(--brand-soft); color: var(--accent-foreground); border-color: color-mix(in oklab, var(--brand-edge) 40%, transparent); }
+
+/* ---------------------------------------------------------------- motion helpers */
+@keyframes pilot-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes pilot-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* enters with a short rise; set style="--i: 3" to stagger by 20 ms per step (the first dozen only) */
+:root:has([data-pilot="emerald"]) .pilot-rise { animation: pilot-rise 0.2s ease-out backwards; animation-delay: calc(min(var(--i, 0), 12) * 20ms); }
+
+/* a loading placeholder */
+:root:has([data-pilot="emerald"]) .pilot-shimmer {
+  background: linear-gradient(90deg, var(--muted) 25%, color-mix(in oklab, var(--brand-soft) 70%, var(--muted)) 50%, var(--muted) 75%);
+  background-size: 200% 100%;
+  animation: pilot-shimmer 1.4s ease-in-out infinite;
+  border-radius: 0.5rem;
+}

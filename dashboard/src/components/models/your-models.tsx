@@ -20,7 +20,7 @@ export function YourModels({ models, requests }: { models: CatalogModel[]; reque
         {models.map((m) => (
           <Card key={m.id} data-testid="your-model">
             <CardHeader>
-              <CardTitle className="flex flex-wrap items-center gap-2"><Link className="underline" href={href(m.id)}>{m.id}</Link><Badge variant="secondary">Live</Badge></CardTitle>
+              <CardTitle className="flex flex-wrap items-center gap-2"><Link className="underline" href={href(m.id)}>{m.id}</Link><Badge variant="outline" className="pilot-badge-soft">Live</Badge></CardTitle>
               <CardDescription>{m.family ? `Based on ${m.family}. ` : ""}{m.context.toLocaleString("en-US")} tokens of context.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-1 text-sm">

@@ -45,9 +45,11 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addInitScript((t) => localStorage.setItem("gw-theme", t), theme);
     await page.goto("/models");
+    await page.getByRole("button", { name: /^Filters/ }).click();   // on a phone the filters sit behind this button
     await page.getByRole("combobox", { name: "Type" }).click();
     await page.getByRole("option", { name: "Image (not available yet)" }).click();
     await expect(page.locator("[data-offer]").first()).toContainText("Not available yet");
+    await expect(page.getByRole("listbox")).toHaveCount(0);   // the dropdown has finished closing (while it closes the page behind it is briefly hidden from assistive tech)
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(wide).toBeLessThanOrEqual(0);
     const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

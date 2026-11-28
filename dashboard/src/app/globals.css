@@ -1,1 +1,3 @@
 @import "@gateway/ui/styles.css";
+/* the emerald look is scoped to [data-pilot="emerald"] (only /models sets it); the operator app does not import this file */
+@import "@gateway/ui/pilot-emerald.css";

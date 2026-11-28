@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { LayoutGrid, Rows3, Search } from "lucide-react";
+import { ChevronDown, LayoutGrid, Rows3, Search, SlidersHorizontal, X } from "lucide-react";
+import { ProviderBadge } from "@/components/provider-badge";
 import { Badge } from "@gateway/ui/components/ui/badge";
+import { Button } from "@gateway/ui/components/ui/button";
 import { Input } from "@gateway/ui/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@gateway/ui/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
@@ -110,157 +112,196 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
   }, [models, q, want, vendor, stage, sort, provider, kind]);
 
   const stats = offerStats(models, offers);
+  const activeFilters = (q.trim() ? 1 : 0) + (vendor !== "all" ? 1 : 0) + (stage !== "all" ? 1 : 0) + (kind !== "all" ? 1 : 0) + (provider !== "all" ? 1 : 0) + want.length;
+  const clearFilters = () => { setQ(""); setVendor("all"); setStage("all"); setKind("all"); setProvider("all"); setWant([]); };
+  const [filtersOpen, setFiltersOpen] = useState(false); // below 1024 px the filters sit behind a button; from 1024 px they are always in the side panel
+
+  const field = (label: string, control: React.ReactNode) => (
+    <div className="flex flex-col gap-1.5"><div aria-hidden className="text-xs font-medium text-muted-foreground">{label}</div>{control}</div>
+  );
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Models</h1>
-        <p className="max-w-2xl text-muted-foreground">
+      <div className="flex flex-col gap-2 pt-2 pb-2">
+        <h1 className="pilot-rise text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl">Models</h1>
+        <p className="pilot-rise max-w-2xl text-muted-foreground lg:text-lg" style={{ "--i": 1 } as React.CSSProperties}>
           Every model you can call through one API key, and every provider that offers it with that provider&apos;s own price. Use the plain model name to let the gateway try providers in its own order,
           or write <span className="font-mono">provider/model</span> to choose one.
         </p>
       </div>
 
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-5" aria-label="Catalog totals">
-        {stats.map(([label, n]) => (
-          <div key={label} className="bg-background p-4">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="mt-1 font-mono text-2xl font-semibold">{n}</dd>
+      <dl className="grid grid-cols-2 gap-3 max-sm:[&>div:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3 lg:grid-cols-5" aria-label="Catalog totals">
+        {stats.map(([label, n], i) => (
+          <div key={label} className="pilot-card pilot-lift pilot-rise rounded-xl p-4" style={{ "--i": i + 2 } as React.CSSProperties}>
+            <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+            <dd className="mt-1 font-mono text-3xl font-semibold tabular-nums">{n}</dd>
           </div>
         ))}
       </dl>
 
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-56 flex-1">
-            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input aria-label="Search models" placeholder="Search by name, ID or vendor" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
+      <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+        <aside aria-label="Filters" className="flex flex-col gap-3 lg:sticky lg:top-20 lg:-mx-2 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:px-2 lg:py-2">
+          <Button variant="outline" className="w-full justify-between lg:hidden" aria-expanded={filtersOpen} aria-controls="filters-panel" onClick={() => setFiltersOpen(!filtersOpen)}>
+            <span className="flex items-center gap-2"><SlidersHorizontal aria-hidden className="size-4" />Filters{activeFilters > 0 && <Badge>{activeFilters}<span className="sr-only"> active</span></Badge>}</span>
+            <ChevronDown aria-hidden className={`size-4 transition-transform duration-200 ${filtersOpen ? "rotate-180" : ""}`} />
+          </Button>
+          <div id="filters-panel" className={`${filtersOpen ? "flex" : "hidden"} pilot-card flex-col gap-4 rounded-xl p-4 lg:flex`}>
+            {field("Search", (
+              <div className="relative">
+                <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input aria-label="Search models" placeholder="Name, ID or vendor" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
+              </div>
+            ))}
+            {field("Vendor", (
+              <Select value={vendor} onValueChange={setVendor}>
+                <SelectTrigger aria-label="Vendor" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All vendors</SelectItem>
+                  {vendors.map((v) => (<SelectItem key={v} value={v}>{v}</SelectItem>))}
+                </SelectContent>
+              </Select>
+            ))}
+            {field("Availability", (
+              <Select value={stage} onValueChange={(v) => setStage(v as "all" | "ga" | "preview")}>
+                <SelectTrigger aria-label="Availability" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">GA and Preview</SelectItem>
+                  <SelectItem value="ga">Generally available</SelectItem>
+                  <SelectItem value="preview">Preview</SelectItem>
+                </SelectContent>
+              </Select>
+            ))}
+            {field("Type", (
+              <Select value={kind} onValueChange={setKind}>
+                <SelectTrigger aria-label="Type" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All types</SelectItem>
+                  {kinds.map((k) => (<SelectItem key={k} value={k}>{kindLabel(k)}{callableKind(k) ? "" : " (not available yet)"}</SelectItem>))}
+                </SelectContent>
+              </Select>
+            ))}
+            {field("Provider", (
+              <Select value={provider} onValueChange={setProvider}>
+                <SelectTrigger aria-label="Provider" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All providers</SelectItem>
+                  {providerList.map(([id, name]) => (<SelectItem key={id} value={id}>{name}</SelectItem>))}
+                </SelectContent>
+              </Select>
+            ))}
+            {field("Capabilities", (
+              <ToggleGroup type="multiple" value={want} onValueChange={setWant} variant="outline" size="sm" className="flex-wrap justify-start gap-1.5 shadow-none" spacing={1} aria-label="Capabilities">
+                {Object.entries(CAP).map(([k, l]) => (<ToggleGroupItem key={k} value={k} className="px-3">{l}</ToggleGroupItem>))}
+              </ToggleGroup>
+            ))}
+            {activeFilters > 0 && (
+              <Button variant="ghost" size="sm" className="self-start" onClick={clearFilters}><X aria-hidden className="size-4" />Clear {activeFilters === 1 ? "filter" : `${activeFilters} filters`}</Button>
+            )}
           </div>
-          <Select value={vendor} onValueChange={setVendor}>
-            <SelectTrigger aria-label="Vendor" className="w-40"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All vendors</SelectItem>
-              {vendors.map((v) => (<SelectItem key={v} value={v}>{v}</SelectItem>))}
-            </SelectContent>
-          </Select>
-          <Select value={stage} onValueChange={(v) => setStage(v as "all" | "ga" | "preview")}>
-            <SelectTrigger aria-label="Availability" className="w-40"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">GA and Preview</SelectItem>
-              <SelectItem value="ga">Generally available</SelectItem>
-              <SelectItem value="preview">Preview</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={kind} onValueChange={setKind}>
-            <SelectTrigger aria-label="Type" className="w-44"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All types</SelectItem>
-              {kinds.map((k) => (<SelectItem key={k} value={k}>{kindLabel(k)}{callableKind(k) ? "" : " (not available yet)"}</SelectItem>))}
-            </SelectContent>
-          </Select>
-          <Select value={provider} onValueChange={setProvider}>
-            <SelectTrigger aria-label="Provider" className="w-44"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All providers</SelectItem>
-              {providerList.map(([id, name]) => (<SelectItem key={id} value={id}>{name}</SelectItem>))}
-            </SelectContent>
-          </Select>
-          {mode === "offers" ? (
-            <Select value={offerSort} onValueChange={(v) => setOfferSort(v as OfferSort)}>
-              <SelectTrigger aria-label="Sort by" className="w-40"><SelectValue /></SelectTrigger>
-              <SelectContent>{OFFER_SORTS.map(([v, l]) => (<SelectItem key={v} value={v}>{l}</SelectItem>))}</SelectContent>
-            </Select>
-          ) : (
-            <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
-              <SelectTrigger aria-label="Sort by" className="w-40"><SelectValue /></SelectTrigger>
-              <SelectContent>{SORTS.map(([v, l]) => (<SelectItem key={v} value={v}>{l}</SelectItem>))}</SelectContent>
-            </Select>
-          )}
-          <ToggleGroup type="single" value={mode} onValueChange={(v) => v && setMode(v as "offers" | "models")} variant="outline" aria-label="List by">
-            <ToggleGroupItem value="offers" className="px-3">By provider offer</ToggleGroupItem>
-            <ToggleGroupItem value="models" className="px-3">By model</ToggleGroupItem>
-          </ToggleGroup>
-          {mode === "models" && (
-            <ToggleGroup type="single" value={view} onValueChange={(v) => v && setView(v as "table" | "grid")} variant="outline" aria-label="View">
-              <ToggleGroupItem value="table" aria-label="Table view"><Rows3 className="size-4" /></ToggleGroupItem>
-              <ToggleGroupItem value="grid" aria-label="Grid view"><LayoutGrid className="size-4" /></ToggleGroupItem>
-            </ToggleGroup>
-          )}
-        </div>
-        <ToggleGroup type="multiple" value={want} onValueChange={setWant} variant="outline" size="sm" className="flex-wrap justify-start" aria-label="Capabilities">
-          {Object.entries(CAP).map(([k, l]) => (<ToggleGroupItem key={k} value={k} className="px-3">{l}</ToggleGroupItem>))}
-        </ToggleGroup>
-        <p className="text-sm text-muted-foreground" aria-live="polite">
-          {mode === "offers" ? `${shownOffers.length} ${shownOffers.length === 1 ? "offer" : "offers"}` : `${shown.length} ${shown.length === 1 ? "model" : "models"}`} · prices per 1M tokens unless a price says otherwise{signedIn ? ", for your organization" : ""} · <span aria-hidden>*</span> price not verified yet
-        </p>
-      </div>
+        </aside>
 
-      {(mode === "offers" ? shownOffers.length : shown.length) === 0 ? (
-        <EmptyState icon={Search} title="No models match" hint="Clear a filter or try another search." />
-      ) : mode === "offers" ? (
-        <OffersTable now={now} offers={paged.items} page={paged.page} pages={paged.pages} total={paged.total} onPage={setPage} />
-      ) : view === "table" ? (
-        <TableFrame>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Model</TableHead>
-                <TableHead className="text-right">Context</TableHead>
-                <TableHead className="text-right">Input</TableHead>
-                <TableHead className="text-right">Output</TableHead>
-                <TableHead className="text-right">Cache read</TableHead>
-                <TableHead className="text-right">Providers</TableHead>
-                <TableHead>Capabilities</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.map((m) => (
-                <TableRow key={m.id}>
-                  <TableCell>
-                    <Link href={modelHref(m.id)} className="font-medium hover:underline">{m.name}</Link>
-                    <div className="font-mono text-xs text-muted-foreground">{m.id}{m.vendor ? ` · ${m.vendor}` : ""}</div>
-                  </TableCell>
-                  <TableCell className="text-right font-mono">{tokens(m.context)}</TableCell>
-                  <ModelPriceCells m={m} />
-                  <TableCell className="text-right font-mono">{price(m.fromCached)}</TableCell>
-                  <TableCell className="text-right font-mono">{m.routes.filter((r) => r.callable).length}</TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap gap-1">
-                      {caps(m).slice(0, 3).map((c) => (<Badge key={c} variant="secondary">{CAP[c]}</Badge>))}
-                      {caps(m).length > 3 && <Badge variant="outline">+{caps(m).length - 3}</Badge>}
-                      {m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}
-                      {m.kind !== "chat" && <Badge variant="outline">{kindLabel(m.kind)}</Badge>}
-                      {modelBadges(m, now).map((t) => (<Badge key={t} variant="outline">{t}</Badge>))}
-                      {m.status === "deprecated" && <Badge variant="outline">Deprecated</Badge>}
+        <section aria-label="Results" className="flex min-w-0 flex-col gap-4">
+          <div className="sticky top-14 z-20 -mx-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-background/85 px-2 py-2 backdrop-blur">
+            <p className="min-w-0 flex-1 basis-72 text-sm text-muted-foreground" aria-live="polite">
+              {mode === "offers" ? `${shownOffers.length} ${shownOffers.length === 1 ? "offer" : "offers"}` : `${shown.length} ${shown.length === 1 ? "model" : "models"}`} · prices per 1M tokens unless a price says otherwise{signedIn ? ", for your organization" : ""} · <span aria-hidden>*</span> price not verified yet
+            </p>
+            <div className="flex flex-wrap items-center gap-2 max-sm:w-full lg:shrink-0">
+              <span aria-hidden className="text-xs font-medium text-muted-foreground max-sm:hidden">Sort by</span>
+              {mode === "offers" ? (
+                <Select value={offerSort} onValueChange={(v) => setOfferSort(v as OfferSort)}>
+                  <SelectTrigger aria-label="Sort by" className="w-40 max-sm:w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>{OFFER_SORTS.map(([v, l]) => (<SelectItem key={v} value={v}>{l}</SelectItem>))}</SelectContent>
+                </Select>
+              ) : (
+                <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
+                  <SelectTrigger aria-label="Sort by" className="w-40 max-sm:w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>{SORTS.map(([v, l]) => (<SelectItem key={v} value={v}>{l}</SelectItem>))}</SelectContent>
+                </Select>
+              )}
+              <ToggleGroup type="single" value={mode} onValueChange={(v) => v && setMode(v as "offers" | "models")} variant="outline" aria-label="List by" className="max-sm:w-full">
+                <ToggleGroupItem value="offers" className="px-3 max-sm:flex-1">By provider offer</ToggleGroupItem>
+                <ToggleGroupItem value="models" className="px-3 max-sm:flex-1">By model</ToggleGroupItem>
+              </ToggleGroup>
+              {mode === "models" && (
+                <ToggleGroup type="single" value={view} onValueChange={(v) => v && setView(v as "table" | "grid")} variant="outline" aria-label="View">
+                  <ToggleGroupItem value="table" aria-label="Table view"><Rows3 className="size-4" /></ToggleGroupItem>
+                  <ToggleGroupItem value="grid" aria-label="Grid view"><LayoutGrid className="size-4" /></ToggleGroupItem>
+                </ToggleGroup>
+              )}
+            </div>
+          </div>
+
+          {(mode === "offers" ? shownOffers.length : shown.length) === 0 ? (
+            <EmptyState icon={Search} title="No models match" hint="Clear a filter or try another search." />
+          ) : mode === "offers" ? (
+            <OffersTable now={now} offers={paged.items} page={paged.page} pages={paged.pages} total={paged.total} onPage={setPage} />
+          ) : view === "table" ? (
+            <TableFrame className="pilot-card">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Model</TableHead>
+                    <TableHead className="text-right">Context</TableHead>
+                    <TableHead className="text-right">Input</TableHead>
+                    <TableHead className="text-right">Output</TableHead>
+                    <TableHead className="hidden text-right min-[1700px]:table-cell">Cache read</TableHead>
+                    <TableHead className="text-right">Providers</TableHead>
+                    <TableHead>Capabilities</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {shown.map((m) => (
+                    <TableRow key={m.id}>
+                      <TableCell>
+                        <Link href={modelHref(m.id)} className="font-medium hover:underline">{m.name}</Link>
+                        <div className="font-mono text-xs text-muted-foreground">{m.id}{m.vendor ? ` · ${m.vendor}` : ""}</div>
+                      </TableCell>
+                      <TableCell className="text-right font-mono">{tokens(m.context)}</TableCell>
+                      <ModelPriceCells m={m} />
+                      <TableCell className="hidden text-right font-mono min-[1700px]:table-cell">{price(m.fromCached)}</TableCell>
+                      <TableCell className="text-right font-mono">{m.routes.filter((r) => r.callable).length}</TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1">
+                          {caps(m).slice(0, 3).map((c) => (<Badge key={c} variant="secondary">{CAP[c]}</Badge>))}
+                          {caps(m).length > 3 && <Badge variant="outline">+{caps(m).length - 3}</Badge>}
+                          {m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}
+                          {m.kind !== "chat" && <Badge variant="outline">{kindLabel(m.kind)}</Badge>}
+                          {modelBadges(m, now).map((t) => (<Badge key={t} variant="outline">{t}</Badge>))}
+                          {m.status === "deprecated" && <Badge variant="outline">Deprecated</Badge>}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableFrame>
+          ) : (
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {shown.map((m, i) => (
+                <li key={m.id} className="pilot-rise" style={{ "--i": i } as React.CSSProperties}>
+                  <Link href={modelHref(m.id)} className="pilot-card pilot-lift flex h-full flex-col gap-3 rounded-xl p-5">
+                    <div className="flex items-start gap-3">
+                      <ProviderBadge badge={(m.vendor ?? m.name).slice(0, 2).toUpperCase()} className="mt-0.5" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 font-medium">{m.name}{m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}{modelBadges(m, now).map((t) => (<Badge key={t} variant="outline">{t}</Badge>))}</div>
+                        <div className="truncate font-mono text-xs text-muted-foreground">{m.id}</div>
+                      </div>
                     </div>
-                  </TableCell>
-                </TableRow>
+                    {m.description && <p className="line-clamp-2 text-sm text-muted-foreground">{m.description}</p>}
+                    <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 font-mono text-xs text-muted-foreground">
+                      <span>{tokens(m.context)} context</span>
+                      {gridUnit(m) ? <span>{price(gridUnitPrice(m))}<Unverified m={m} /> {gridUnit(m)}</span> : (<>
+                        <span>{price(m.fromInput)}<Unverified m={m} /> in</span>
+                        <span>{price(m.fromOutput)}<Unverified m={m} /> out</span>
+                      </>)}
+                    </div>
+                  </Link>
+                </li>
               ))}
-            </TableBody>
-          </Table>
-        </TableFrame>
-      ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {shown.map((m) => (
-            <li key={m.id}>
-              <Link href={modelHref(m.id)} className="flex h-full flex-col gap-3 rounded-xl border p-5 transition-colors hover:bg-secondary/60">
-                <div>
-                  <div className="flex items-center gap-2 font-medium">{m.name}{m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}{modelBadges(m, now).map((t) => (<Badge key={t} variant="outline">{t}</Badge>))}</div>
-                  <div className="font-mono text-xs text-muted-foreground">{m.id}</div>
-                </div>
-                {m.description && <p className="line-clamp-2 text-sm text-muted-foreground">{m.description}</p>}
-                <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground">
-                  <span>{tokens(m.context)} context</span>
-                  {gridUnit(m) ? <span>{price(gridUnitPrice(m))}<Unverified m={m} /> {gridUnit(m)}</span> : (<>
-                    <span>{price(m.fromInput)}<Unverified m={m} /> in</span>
-                    <span>{price(m.fromOutput)}<Unverified m={m} /> out</span>
-                  </>)}
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+            </ul>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

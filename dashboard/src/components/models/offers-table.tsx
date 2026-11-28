@@ -44,7 +44,7 @@ function PriceCells({ r }: { r: Offer["route"] }) {
 export function OffersTable({ now, offers, page, pages, total, onPage }: { now: Date; offers: Offer[]; page: number; pages: number; total: number; onPage: (p: number) => void }) {
   return (
     <div className="flex flex-col gap-3">
-      <TableFrame>
+      <TableFrame className="pilot-card">
         <Table aria-label="Models by provider offer">
           <TableHeader>
             <TableRow>
@@ -52,7 +52,7 @@ export function OffersTable({ now, offers, page, pages, total, onPage }: { now: 
               <TableHead>Model</TableHead>
               <TableHead className="text-right">Input</TableHead>
               <TableHead className="text-right">Output</TableHead>
-              <TableHead className="text-right">Cache read</TableHead>
+              <TableHead className="hidden text-right min-[1700px]:table-cell">Cache read</TableHead>
               <TableHead className="text-right">Context</TableHead>
               <TableHead>Capabilities</TableHead>
             </TableRow>
@@ -73,7 +73,7 @@ export function OffersTable({ now, offers, page, pages, total, onPage }: { now: 
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <Link href={href(m.id)} className="font-medium hover:underline">{m.name}</Link>
                       {m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}
                       {retire && <Badge variant="outline">{retire}</Badge>}
@@ -85,7 +85,7 @@ export function OffersTable({ now, offers, page, pages, total, onPage }: { now: 
                     </div>
                   </TableCell>
                   <PriceCells r={r} />
-                  <TableCell className="text-right font-mono">{price(r.cached)}</TableCell>
+                  <TableCell className="hidden text-right font-mono min-[1700px]:table-cell">{price(r.cached)}</TableCell>
                   <TableCell className="text-right font-mono">{tokens(m.context)}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
