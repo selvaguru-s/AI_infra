@@ -111,7 +111,7 @@ export function EvalsView({ runs, project, canManage }: { runs: RunRow[]; projec
               return (
                 <TableRow key={r.id} data-testid="run-row" data-id={r.id} data-status={status}>
                   <TableCell className="font-medium"><Link href={`/evals/${r.id}`} className="link">{r.name || "Evaluation"}</Link><div className="text-xs font-normal text-muted-foreground">{r.dataset}</div></TableCell>
-                  <TableCell className="max-w-xs text-sm">{r.candidates.join(", ")}<div className="text-xs text-muted-foreground">judge: {r.judge_model}</div></TableCell>
+                  <TableCell className="min-w-40 max-w-xs whitespace-normal break-words text-sm">{r.candidates.join(", ")}<div className="text-xs text-muted-foreground">judge: {r.judge_model}</div></TableCell>
                   <TableCell><Tone tone={statusTone(status)}>{STATUS_LABEL[status] ?? status}</Tone></TableCell>
                   <TableCell><ProgressBar done={done} total={total} label={`Progress of ${r.name || "evaluation"}`} /></TableCell>
                   <TableCell className="text-right font-mono">{usdText(cost)}{r.estimate?.totalUsd ? <div className="text-xs text-muted-foreground">of about {usdText(r.estimate.totalUsd)}</div> : null}</TableCell>

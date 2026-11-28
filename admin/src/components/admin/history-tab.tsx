@@ -94,7 +94,7 @@ export function HistoryTab({ initial }: { initial: Change[] }) {
                       {c.note && <span className="text-xs text-muted-foreground">{c.note}</span>}
                     </div>
                   </TableCell>
-                  <TableCell className="max-w-md"><Details c={c} /></TableCell>
+                  <TableCell className="min-w-48 max-w-md whitespace-normal break-words"><Details c={c} /></TableCell>
                   <TableCell className="text-right">
                     <Button size="sm" variant="outline" disabled={!ok || pending} aria-label={`Undo change ${c.id}: ${c.label}`} title={ok ? undefined : "This item was changed again after this edit: undo the newer change first."} onClick={() => openUndo(c)}>Undo</Button>
                   </TableCell>

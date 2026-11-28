@@ -92,7 +92,7 @@ export function ModelsTab({ models, routes }: { models: AdminModel[]; routes: Ad
                   <TableCell>{m.vendor ?? "—"}</TableCell>
                   <TableCell className="whitespace-nowrap">{KIND_WORD[m.kind ?? "chat"] ?? m.kind}{m.kind && m.kind !== "chat" && m.kind !== "embeddings" ? <span className="block text-xs text-muted-foreground">not served yet</span> : null}</TableCell>
                   <TableCell className="text-right font-mono">{m.context_length.toLocaleString("en-US")}</TableCell>
-                  <TableCell className="max-w-56 text-sm">{capabilityList(m).map((x) => CAP_WORD[x] ?? x).join(", ") || "—"}</TableCell>
+                  <TableCell className="min-w-40 max-w-56 whitespace-normal break-words text-sm">{capabilityList(m).map((x) => CAP_WORD[x] ?? x).join(", ") || "—"}</TableCell>
                   <TableCell className="whitespace-nowrap">
                     {m.status === "deprecated" ? <Tone tone="bad">Deprecated</Tone> : m.lifecycle === "preview" ? <Tone tone="warn">Preview</Tone> : <Tone tone="good">Available</Tone>}
                   </TableCell>

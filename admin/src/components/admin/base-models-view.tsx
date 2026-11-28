@@ -64,7 +64,7 @@ export function BaseModelsView({ models, changes }: { models: BaseModel[]; chang
                   <TableCell className="text-right tabular-nums">{sizeText(m.params_b)}</TableCell>
                   <TableCell className="text-right tabular-nums">{m.context_length ? m.context_length.toLocaleString("en-US") : "—"}</TableCell>
                   <TableCell className="text-right tabular-nums">{m.min_examples.toLocaleString("en-US")} to {m.max_examples.toLocaleString("en-US")}</TableCell>
-                  <TableCell className="max-w-56 text-xs">
+                  <TableCell className="min-w-40 max-w-56 whitespace-normal break-words text-xs">
                     <Tone tone={lic.confirmed ? "good" : "warn"}>{lic.confirmed ? "Confirmed" : "Not confirmed"}</Tone>
                     <div className="mt-1 text-muted-foreground">{lic.text}</div>
                   </TableCell>

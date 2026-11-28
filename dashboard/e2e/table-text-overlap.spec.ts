@@ -30,6 +30,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => {
   if (!project) return;
+  await deleteRows(`eval_runs?project_id=eq.${project}`);   // a dataset with runs cannot be deleted
   await deleteRows(`datasets?project_id=eq.${project}`);
   if (await chUp()) await chExec(`ALTER TABLE gateway.training_samples DELETE WHERE project_id = '${project}' SETTINGS mutations_sync = 2`).catch(() => {});
 });
@@ -58,6 +59,17 @@ const overflowing = (page: Page) => page.evaluate(() => {
 });
 
 for (const width of [1280, 390]) {
+  test(`evaluation runs: a long list of models wraps in its column at ${width} px`, async ({ page }) => {
+    await deleteRows(`eval_runs?project_id=eq.${project}`);
+    await insertRows("eval_runs", { org_id: org, project_id: project, dataset_id: datasetId, name: "Long model names", status: "done", progress_total: 12, progress_done: 12,
+      candidates: ["gpt-5.5-codex-max-preview-2026-11", "claude-sonnet-4-5-20250929-thinking", "deepseek-v3.2-speciale-fireworks", "mistral-large-instruct-latest"],
+      judge_model: "gpt-5-mini", rubric_kind: "correctness", rubric_text: "Judge whether the answer is correct and complete." });
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, "/evals");
+    await expect(page.getByTestId("run-row").first()).toBeVisible();
+    expect(await overflowing(page)).toEqual([]);
+  });
+
   test(`training samples: long text wraps in its column at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await open(page, "/training");
