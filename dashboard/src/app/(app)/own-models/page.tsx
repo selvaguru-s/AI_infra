@@ -19,7 +19,7 @@ export default async function OwnModelsPage() {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       <PageHeader title="Own models" description={`Project: ${ctx.project.name} · a model trained on your own traffic, served like any other model`}
-        actions={canAsk ? <Button asChild><Link href="/own-models/new">Ask for an own model</Link></Button> : undefined} />
+        actions={<>{<Button variant="outline" asChild><Link href="/own-models/public-datasets">Public datasets</Link></Button>}{canAsk && <Button asChild><Link href="/own-models/new">Ask for an own model</Link></Button>}</>} />
       {requests.length === 0 ? (
         <EmptyState icon={Sparkles} title="No requests yet."
           hint="Collect traffic, build a training dataset on the Training data page, then ask for a model trained on it. We send you a price first; nothing starts until you accept."

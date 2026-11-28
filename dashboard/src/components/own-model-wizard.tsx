@@ -122,7 +122,7 @@ export function OwnModelWizard({ projectName, datasets, baseModels, sourceModels
       </Card>
 
       <Card data-testid="add-dataset">
-        <CardHeader><CardTitle>{datasets.length === 0 ? "Add a training dataset" : "Need a different dataset?"}</CardTitle><CardDescription>Build one from your collected traffic, or add your own file. No download needed.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>{datasets.length === 0 ? "Add a training dataset" : "Need a different dataset?"}</CardTitle><CardDescription>Build one from your collected traffic, or add your own file. No download needed. Looking for more examples? See <Link className="underline" href="/own-models/public-datasets">public datasets</Link> you could add to your file.</CardDescription></CardHeader>
         <CardContent className="grid gap-6 md:grid-cols-2">
           <div className="flex flex-col gap-3" data-testid="build-here">
             <h3 className="text-sm font-medium">Build from my traffic</h3>

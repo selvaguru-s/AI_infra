@@ -15,6 +15,8 @@ fi
 MOCK_ADDR=:9001 /tmp/gw-dev/mockllm >/tmp/gw-dev/mock.log 2>&1 & echo $! >/tmp/gw-dev/pids
 # a second mock plays a self-hosted vLLM server (Bearer key, /v1 paths) for customers' own models: provider id selfhost-mock
 MOCK_ADDR=:9014 /tmp/gw-dev/mockllm >/tmp/gw-dev/mock-selfhost.log 2>&1 & echo $! >>/tmp/gw-dev/pids
+# a stand-in for the Hugging Face dataset list (F23, public dataset suggestions); the dashboard below is pointed at it with HF_HUB_URL
+MOCK_HF_PORT=9015 node "$SCRIPTS_DIR/mock-hf.mjs" >/tmp/gw-dev/mock-hf.log 2>&1 & echo $! >>/tmp/gw-dev/pids
  SELFHOST_MOCK_API_KEY=mock SELFHOST_MOCK_BASE_URL=http://127.0.0.1:9014 AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 AZURE_EASTUS2_API_KEY=mock AZURE_EASTUS2_BASE_URL=http://127.0.0.1:9001 \
  SEMANTIC_CACHE_TIMEOUT_MS=${SEMANTIC_CACHE_TIMEOUT_MS:-2000} CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=${BILLING_DUMMY_SECRET:-dev-dummy-secret} DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 PROMPT_LABEL_TTL_SECONDS=${PROMPT_LABEL_TTL_SECONDS:-3} /tmp/gw-dev/gateway >/tmp/gw-dev/gateway.log 2>&1 & echo $! >>/tmp/gw-dev/pids
 /tmp/gw-dev/logworker >/tmp/gw-dev/logworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids
@@ -28,7 +30,7 @@ if [ -x "$INFRA_DIR/clickhouse/clickhouse" ]; then
   (while ! curl -s -m 1 http://localhost:8123/ping >/dev/null; do sleep 1; done; CLICKHOUSE_URL=http://localhost:8123 WORKER_ID=ch /tmp/gw-dev/builderworker >/tmp/gw-dev/builderworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids) &
 fi
 /tmp/gw-dev/billingworker >/tmp/gw-dev/billingworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids
-(cd "$DASHBOARD_DIR" && BILLING_DUMMY_SECRET=${BILLING_DUMMY_SECRET:-dev-dummy-secret} NEXT_PUBLIC_SUPABASE_URL=$SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY npx next dev -p 3000 >/tmp/gw-dev/dashboard.log 2>&1 & echo $! >>/tmp/gw-dev/pids)
+(cd "$DASHBOARD_DIR" && HF_HUB_URL=http://127.0.0.1:9015 BILLING_DUMMY_SECRET=${BILLING_DUMMY_SECRET:-dev-dummy-secret} NEXT_PUBLIC_SUPABASE_URL=$SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY npx next dev -p 3000 >/tmp/gw-dev/dashboard.log 2>&1 & echo $! >>/tmp/gw-dev/pids)
 # operator admin app (separate from the customer dashboard: own folder, own port, own session cookie)
 (cd "$ADMIN_DIR" && GATEWAY_URL=http://localhost:8086 NEXT_PUBLIC_SUPABASE_URL=$SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY npx next dev -p 3100 >/tmp/gw-dev/admin.log 2>&1 & echo $! >>/tmp/gw-dev/pids)
 # status worker (module 2.7): publishes the public platform status (GET /status.json, page http://localhost:3000/status)
