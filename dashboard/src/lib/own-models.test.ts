@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gateSentence, type Gate, affordability, canAccept, canCancel, evaluateModel, isFinal, isPaid, ownModelFormProblem, paidSentence, priceMicro, quoteSentence, rankModels, suggestName, timelineSteps, trainingEstimate, type BaseModelOption, type DatasetStats } from "./own-models";
+import { bestDataset, gateSentence, type Gate, affordability, canAccept, canCancel, evaluateModel, isFinal, isPaid, ownModelFormProblem, paidSentence, priceMicro, quoteSentence, rankModels, suggestName, timelineSteps, trainingEstimate, type BaseModelOption, type DatasetStats } from "./own-models";
 
 const m = (o: Partial<BaseModelOption> & { id: string }): BaseModelOption => ({ display_name: o.id, hf_repo: `x/${o.id}`, family: null, params_b: 7, context_length: 32768, good_for: [], min_examples: 100, max_examples: 20000,
   license: "MIT", license_url: "https://x.com/l", train_price_usd_per_1k: 2, input_price_per_1m: 0.2, output_price_per_1m: 0.4, ...o });
@@ -224,5 +224,18 @@ describe("versions of an own model (F16)", () => {
     expect(rolloutSentence({ ...r, state: "none", pct: 0, since: undefined }, "bot-v1")).toContain("still goes to bot-v1. Start with");
     expect(rolloutDoneMessage(25, "gpt-5-mini", "bot-v2", "bot-v1")).toBe("25% of the requests for gpt-5-mini now go to bot-v2; the rest still go to bot-v1. If bot-v2 cannot answer, gpt-5-mini answers instead.");
     expect(rolloutDoneMessage(100, "gpt-5-mini", "bot-v2", "bot-v1")).toContain("bot-v1 serves them again");
+  });
+});
+
+describe("bestDataset", () => {
+  const ds = (id: string, trainExamples: number, created_at: string) => ({ id, created_at, stats: { trainExamples } });
+  it("picks the dataset with the most training examples, the newest on a tie", () => {
+    expect(bestDataset([ds("empty", 0, "2026-11-28"), ds("small", 23, "2026-11-28"), ds("big", 120, "2026-11-01")])?.id).toBe("big");
+    expect(bestDataset([ds("old", 50, "2026-11-01"), ds("new", 50, "2026-11-20")])?.id).toBe("new");
+  });
+  it("never picks an empty dataset while a usable one exists, and returns the first when all are empty", () => {
+    expect(bestDataset([ds("empty", 0, "2026-11-28"), ds("one", 1, "2026-01-01")])?.id).toBe("one");
+    expect(bestDataset([ds("a", 0, "2026-01-01"), ds("b", 0, "2026-02-01")])?.id).toBe("b");
+    expect(bestDataset([])).toBeUndefined();
   });
 });

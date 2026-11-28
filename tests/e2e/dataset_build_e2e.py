@@ -174,10 +174,11 @@ try:
     st, ds3 = supa.as_user(jwt, "GET", f"/rest/v1/datasets?project_id=eq.{proj}&name=eq.broken&select=id")
     check(r3["status"] == "failed" and r3["error"] and ds3 == [], f"bad settings fail the build and write no dataset: {r3.get('error')}")
 
-    # ---- nothing to build: an empty result is a valid dataset with a warning
+    # ---- nothing to build: the build FAILS in plain words and no empty dataset is left behind (changed 2026-11-28; it used to end 'done' with kept 0)
     st, b4 = queue("empty-one", {"model": "no-such-model"})
     r4 = wait(b4[0]["id"])
-    check(r4["status"] == "done" and r4["report"]["kept"] == 0 and any("Nothing is left" in x for x in r4["report"]["warnings"]), "no matching samples: done, kept 0, with a plain warning")
+    st, ds4 = supa.as_user(jwt, "GET", f"/rest/v1/datasets?project_id=eq.{proj}&name=eq.empty-one&select=id")
+    check(r4["status"] == "failed" and "Nothing to build" in (r4["error"] or "") and ds4 == [], f"no matching samples: the build fails with a plain message and writes no dataset: {r4.get('error')}")
 
     # ---- members can delete finished builds, not queued ones
     st, _ = supa.as_user(jwt, "DELETE", f"/rest/v1/dataset_builds?id=eq.{b3[0]['id']}")

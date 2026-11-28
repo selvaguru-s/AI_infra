@@ -59,6 +59,16 @@ export function trainingEstimate(m: BaseModelOption, trainExamples: number): num
 export type OwnModelForm = { datasetId: string; baseId: string; sourceModel: string; goal: Goal; name: string; note: string };
 const NAME = /^[a-z0-9][a-z0-9._-]{0,59}$/;
 
+/**
+ * The dataset the wizard selects first: the one with the most training examples, the newest on a tie. A dataset with no training examples is never
+ * the default (it cannot train anything); when every dataset is empty the first one is returned so the page can say why it does not fit.
+ */
+export function bestDataset<T extends { created_at: string; stats: { trainExamples: number } }>(datasets: T[]): T | undefined {
+  const usable = datasets.filter((d) => d.stats.trainExamples > 0);
+  const pool = usable.length > 0 ? usable : datasets;
+  return [...pool].sort((a, b) => b.stats.trainExamples - a.stats.trainExamples || b.created_at.localeCompare(a.created_at))[0];
+}
+
 /** A dataset name as a model name: "Support Bot v2" -> "support-bot-v2". */
 export function suggestName(datasetName: string): string {
   const s = datasetName.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+|-+$/g, "").slice(0, 60);

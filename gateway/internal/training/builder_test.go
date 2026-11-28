@@ -237,3 +237,14 @@ func TestClaimReturnsNilWhenThereIsNothing(t *testing.T) {
 		t.Fatalf("%v %v", row, err)
 	}
 }
+
+func TestAnEmptyBuildFailsInPlainWordsAndCreatesNoDataset(t *testing.T) {
+	f := &fakeSupa{ratings: `[]`}
+	var sql string
+	b := newBuilder(t, f, nil, &sql) // ClickHouse has no samples for these settings
+	b.Run(context.Background(), BuildRow{ID: "b1", OrgID: buildOrg, ProjectID: buildProj, Name: "x", Params: json.RawMessage(`{}`)})
+	msg, _ := f.buildPatch["error"].(string)
+	if f.buildPatch["status"] != "failed" || !strings.Contains(msg, "Nothing to build") || !strings.Contains(msg, "No dataset was created") || len(f.datasets) != 0 || f.itemPosts != 0 {
+		t.Fatalf("patch %v datasets %v item posts %d", f.buildPatch, f.datasets, f.itemPosts)
+	}
+}

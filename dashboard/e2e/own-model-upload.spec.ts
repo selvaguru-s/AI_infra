@@ -84,6 +84,16 @@ test.describe.serial("own model: add a training dataset in the wizard", () => {
     await expect(page.getByTestId("request-status")).toHaveText("Waiting for a price");
   });
 
+  test("the wizard starts on the dataset with the most examples, never an empty one", async ({ page }) => {
+    // "aaa-empty" sorts first by name and has no examples: it used to be the pre-selected one
+    await insertRows("datasets", { org_id: org, project_id: project, name: "aaa-empty", purpose: "training", report: { read: 0, kept: 0, train: 0, held_out: 0, removed: {}, warnings: [] } });
+    await open(page, "/own-models/new");
+    await expect(page.getByRole("radio", { name: /mine v1/ })).toBeChecked();
+    await expect(page.getByRole("radio", { name: /aaa-empty v1/ })).not.toBeChecked();
+    await expect(page.getByText("0 for training, 0 held back for testing")).toBeVisible();   // the empty one is still listed, with its numbers
+    await deleteRows(`datasets?project_id=eq.${project}&name=eq.aaa-empty`);
+  });
+
   test("the same name is refused with a plain message", async ({ page }) => {
     await open(page, "/own-models/new");
     await page.getByLabel("Training file").setInputFiles(file([chat(1), chat(2), chat(3)]));

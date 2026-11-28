@@ -13,7 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gate
 import { createTrainingUpload, submitOwnModelRequest } from "@/app/(app)/own-models-actions";
 import { queueTrainingBuild } from "@/app/(app)/training-data-actions";
 import { EmptyState } from "@/components/empty-state";
-import { GOALS, ownModelFormProblem, rankModels, suggestName, trainingEstimate, type BaseModelOption, type Goal, type OwnModelForm } from "@/lib/own-models";
+import { bestDataset, GOALS, ownModelFormProblem, rankModels, suggestName, trainingEstimate, type BaseModelOption, type Goal, type OwnModelForm } from "@/lib/own-models";
 import type { TrainingDataset } from "@/lib/own-models-store";
 import { DEFAULT_BUILD_FORM, isActive } from "@/lib/training-build";
 import { parseTrainingJsonl } from "@/lib/training-upload";
@@ -23,7 +23,7 @@ type BuildState = { id: string; name: string; status: string; error: string | nu
 
 export function OwnModelWizard({ projectName, datasets, baseModels, sourceModels, traffic, initialDatasetId, collecting, builds }: { projectName: string; datasets: TrainingDataset[]; baseModels: BaseModelOption[]; sourceModels: string[]; traffic: Record<string, Traffic>; initialDatasetId: string; collecting: boolean; builds: BuildState[] }) {
   const router = useRouter();
-  const first = datasets.find((d) => d.id === initialDatasetId) ?? datasets[0];
+  const first = datasets.find((d) => d.id === initialDatasetId) ?? bestDataset(datasets);
   const mostUsed = (d?: TrainingDataset) => {
     const best = Object.entries(d?.models ?? {}).filter(([k]) => sourceModels.includes(k)).sort((a, b) => b[1] - a[1])[0]?.[0];
     return best ?? sourceModels[0] ?? "";

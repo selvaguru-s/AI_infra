@@ -196,6 +196,10 @@ func (b *Builder) build(ctx context.Context, row BuildRow) (string, *Report, err
 		}
 	}
 	items, rep := Select(cands, p.Opts())
+	if len(items) == 0 {
+		// Nothing to train on: end the build as failed in plain words and create no dataset (before any rewrite, which would spend credit).
+		return "", nil, fmt.Errorf("Nothing to build: no samples were left after cleaning (%d looked at). Widen the time range, loosen the filters, or collect more traffic first. No dataset was created.", rep.Read)
+	}
 	if p.Relabel != nil {
 		var err error
 		if items, err = b.rewrite(ctx, row, p, items, &rep); err != nil {
