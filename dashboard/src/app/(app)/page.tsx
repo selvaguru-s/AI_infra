@@ -1,7 +1,9 @@
-import { OverviewView } from "@/components/overview-view";
+import { OverviewView, type OverviewUsage } from "@/components/overview-view";
 import { getContext } from "@/lib/data";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { usageByModel, usageSummary } from "@/lib/usage";
+import { GATEWAY } from "@/docs/shared";
 
 export default async function Overview() {
   const ctx = await getContext();
@@ -26,5 +28,14 @@ export default async function Overview() {
     balanceMicro = Number(bal.data?.balance_micro ?? 0);
     credit = (paid.count ?? 0) > 0 || balanceMicro > 0;
   }
-  return <OverviewView orgName={ctx.org.name} email={ctx.user.email} role={ctx.role} projects={ctx.projects.length} members={count ?? 0} keys={keys} used={used} credit={credit} balanceMicro={balanceMicro} />;
+  // This month's numbers (ClickHouse). Only for roles that may read logs; if the store is down the cards show a dash, never an error page.
+  let usage: OverviewUsage | null = null;
+  if (can(ctx.role, "logs.view")) {
+    try {
+      const f = { range: "mtd", scope: "org", tagKey: "customer" } as const;
+      const [s, top] = await Promise.all([usageSummary(ctx.org.id, null, f), usageByModel(ctx.org.id, null, f)]);
+      usage = { requests: s.requests, costUsd: s.costUsd, savedCostUsd: s.savedCostUsd, promptTokens: s.promptTokens, completionTokens: s.completionTokens, cachedTokens: s.cachedTokens, topModel: top[0]?.name ?? null };
+    } catch { usage = null; }
+  }
+  return <OverviewView orgName={ctx.org.name} email={ctx.user.email} role={ctx.role} projects={ctx.projects.length} members={count ?? 0} keys={keys} used={used} credit={credit} balanceMicro={balanceMicro} usage={usage} canLogs={can(ctx.role, "logs.view")} gatewayUrl={GATEWAY} />;
 }
