@@ -25,7 +25,7 @@ test("every page explains itself, the note can be hidden for good, and the Help 
   await expect(page.getByRole("heading", { name: "Logs" })).toBeVisible(); // the real page, not just its loading skeleton (navigations queue behind it)
   await expect(page.getByTestId("page-help")).toContainText("Every request your apps made"); // other pages still show theirs
 
-  await page.getByRole("link", { name: "Help", exact: true }).click();
+  await page.goto("/help"); // the top bar button now goes to the docs; the Help page is still reachable from each page note ("More help")
   await expect(page.getByRole("heading", { name: "Help" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Words you will see" })).toBeVisible();
   await expect(page.getByText("Failover", { exact: true }).first()).toBeVisible();

@@ -136,7 +136,7 @@ function Header({ email, role, orgs, orgId }: { email: string; role: Role; orgs:
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <CommandMenu role={role} />
         <ThemeSwitch />
-        <Button variant="ghost" size="sm" asChild><Link href="/help">Help</Link></Button>
+        <Button variant="ghost" size="sm" asChild><Link href="/docs">Docs</Link></Button>
         <Badge variant="outline" className="max-sm:hidden">{ROLE_LABEL[role]}</Badge>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

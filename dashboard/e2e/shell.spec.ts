@@ -52,7 +52,7 @@ test("desktop shows the sidebar with the locators other tests rely on", async ({
   const nav = page.getByRole("navigation", { name: "Main" });
   for (const l of ["Home", "Projects", "API keys", "Playground", "Provider keys", "Models", "Usage", "Logs", "Alerts", "Billing", "Members", "Settings"]) await expect(nav.getByRole("link", { name: l, exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("link", { name: "Help", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Docs", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
 });
 
