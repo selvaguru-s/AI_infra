@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { ArrowRight, Sparkles, Tag } from "lucide-react";
 import { Badge } from "@gateway/ui/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import type { CatalogModel } from "@/lib/catalog";
@@ -20,12 +20,12 @@ export function YourModels({ models, requests }: { models: CatalogModel[]; reque
         {models.map((m) => (
           <Card key={m.id} data-testid="your-model">
             <CardHeader>
-              <CardTitle className="flex flex-wrap items-center gap-2"><Link className="underline" href={href(m.id)}>{m.id}</Link><Badge variant="outline" className="pilot-badge-soft">Live</Badge></CardTitle>
+              <CardTitle className="flex flex-wrap items-center gap-2"><Link className="underline" href={href(m.id)}>{m.id}</Link><Badge variant="outline" className="pilot-badge-soft"><Sparkles aria-hidden />Live</Badge></CardTitle>
               <CardDescription>{m.family ? `Based on ${m.family}. ` : ""}{m.context.toLocaleString("en-US")} tokens of context.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-1 text-sm">
-              <p>{price(m.fromInput)} per 1M input tokens · {price(m.fromOutput)} per 1M output tokens</p>
-              {requests[m.id] && <p><Link className="underline" href={`/own-models/${requests[m.id]}`}>See the request</Link></p>}
+              <p className="flex items-center gap-1.5"><Tag aria-hidden className="size-3.5 shrink-0 text-muted-foreground" /><span>{price(m.fromInput)} per 1M input tokens · {price(m.fromOutput)} per 1M output tokens</span></p>
+              {requests[m.id] && <p><Link className="inline-flex items-center gap-1 underline" href={`/own-models/${requests[m.id]}`}>See the request<ArrowRight aria-hidden className="size-3.5" /></Link></p>}
             </CardContent>
           </Card>
         ))}

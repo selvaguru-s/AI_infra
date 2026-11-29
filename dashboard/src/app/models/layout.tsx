@@ -8,8 +8,7 @@ export default async function ModelsLayout({ children }: { children: React.React
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   return (
-    // data-pilot switches on the emerald look (packages/ui/src/pilot-emerald.css) for this route only
-    <div data-pilot="emerald" className="pilot-glow flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col">
       <SiteHeader signedIn={!!data?.claims?.sub} current="/models" wide />
       <main className="mx-auto w-full max-w-[90rem] flex-1 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">{children}</main>
       <SiteFooter wide />

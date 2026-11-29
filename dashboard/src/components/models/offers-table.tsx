@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Boxes, ChevronLeft, ChevronRight, Layers, Server, Sparkles, Zap } from "lucide-react";
+import { CapIcon } from "@/components/models/cap-icons";
+import { Th } from "@/components/models/th";
 import { ProviderBadge } from "@/components/provider-badge";
 import { CopyName } from "@/components/models/copy-name";
 import { TableFrame } from "@gateway/ui/components/form";
@@ -48,13 +50,13 @@ export function OffersTable({ now, offers, page, pages, total, onPage }: { now: 
         <Table aria-label="Models by provider offer">
           <TableHeader>
             <TableRow>
-              <TableHead>Provider</TableHead>
-              <TableHead>Model</TableHead>
-              <TableHead className="text-right">Input</TableHead>
-              <TableHead className="text-right">Output</TableHead>
-              <TableHead className="hidden text-right min-[1700px]:table-cell">Cache read</TableHead>
-              <TableHead className="text-right">Context</TableHead>
-              <TableHead>Capabilities</TableHead>
+              <TableHead><Th icon={Server}>Provider</Th></TableHead>
+              <TableHead><Th icon={Boxes}>Model</Th></TableHead>
+              <TableHead className="text-right"><Th icon={ArrowDownToLine} end>Input</Th></TableHead>
+              <TableHead className="text-right"><Th icon={ArrowUpFromLine} end>Output</Th></TableHead>
+              <TableHead className="hidden text-right min-[1700px]:table-cell"><Th icon={Zap} end>Cache read</Th></TableHead>
+              <TableHead className="text-right"><Th icon={Layers} end>Context</Th></TableHead>
+              <TableHead><Th icon={Sparkles}>Capabilities</Th></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -65,7 +67,7 @@ export function OffersTable({ now, offers, page, pages, total, onPage }: { now: 
                 <TableRow key={key} data-offer={`${r.provider}/${m.id}`}>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <ProviderBadge badge={r.providerBadge} />
+                      <ProviderBadge badge={r.providerBadge} name={r.providerName} />
                       <div>
                         <div className="font-medium">{r.providerName}</div>
                         <div className="text-xs text-muted-foreground">{order} · {r.region}</div>
@@ -90,7 +92,7 @@ export function OffersTable({ now, offers, page, pages, total, onPage }: { now: 
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       {m.kind !== "chat" && <Badge variant="outline">{kindLabel(m.kind)}</Badge>}
-                      {caps.slice(0, 3).map((c) => (<Badge key={c} variant="secondary">{CAP[c]}</Badge>))}
+                      {caps.slice(0, 3).map((c) => (<Badge key={c} variant="secondary"><CapIcon cap={c} />{CAP[c]}</Badge>))}
                       {caps.length > 3 && <Badge variant="outline">+{caps.length - 3}</Badge>}
                     </div>
                   </TableCell>

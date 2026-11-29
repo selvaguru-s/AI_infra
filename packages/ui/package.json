@@ -7,7 +7,7 @@
     "./components/*": "./src/components/*.tsx",
     "./lib/utils": "./src/lib/utils.ts",
     "./styles.css": "./src/styles.css",
-    "./pilot-emerald.css": "./src/pilot-emerald.css"
+    "./emerald.css": "./src/emerald.css"
   },
   "dependencies": {
     "@fontsource-variable/geist-mono": "5.3.0",

@@ -10,7 +10,7 @@
 
 /*
  * Black-and-white theme (shadcn/ui, modeled on llmgateway.io), light and dark.
- * Colour is used only for state: green (healthy, done), amber (warning), red (errors, outages).
+ * Status colour is used only for state: green (healthy, done), amber (warning), red (errors, outages). The customer app adds an emerald BRAND accent on top (emerald.css, imported by dashboard/ only); the operator app keeps these black-and-white tokens.
  * Every text/background pair below meets WCAG AA; the *-text tokens are the readable text colours on tinted status badges.
  */
 

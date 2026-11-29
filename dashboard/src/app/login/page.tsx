@@ -62,7 +62,7 @@ function LoginForm() {
             <li>See every request, its cost and its speed.</li>
           </ul>
         </div>
-        <span className="text-sm opacity-80">Prepaid credit, your own keys, or both.</span>
+        <span className="text-sm opacity-95">Prepaid credit, your own keys, or both.</span>
       </section>
       <div className="flex items-center justify-center p-4 sm:p-8">
         <Card className="w-full max-w-md">

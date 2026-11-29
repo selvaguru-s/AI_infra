@@ -85,7 +85,7 @@ const TONE = {
   bad: "border-transparent bg-destructive/15 text-[color:var(--destructive-text)]",
 } as const;
 
-/** A status label. Colour only for state (green / amber / red); everything else stays black and white. */
+/** A status label. Status colours (green / amber / red) are only for state. The customer app also has an emerald BRAND accent (packages/ui/src/emerald.css), which is not a status; the operator app stays black and white. */
 export function Tone({ tone = "neutral", children, className }: { tone?: keyof typeof TONE; children: React.ReactNode; className?: string }) {
   return <Badge variant={tone === "neutral" ? "secondary" : "outline"} className={cn(TONE[tone], className)}>{children}</Badge>;
 }

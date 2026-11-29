@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-// The emerald pilot on /models (packages/ui/src/pilot-emerald.css): it must work on every display size, stay accessible in light and dark, respect
+// The emerald pilot on /models (packages/ui/src/emerald.css): it must work on every display size, stay accessible in light and dark, respect
 // reduced motion, and change NOTHING outside /models. A visitor who is not signed in.
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -112,23 +112,20 @@ test.describe("emerald pilot on /models", () => {
   });
 });
 
-test.describe("nothing outside /models changed", () => {
-  test("the pilot attribute is only on /models; the docs, the login page and the status page keep the black-and-white look", async ({ page }) => {
-    await page.goto("/models");
-    await expect(page.locator('[data-pilot="emerald"]')).toHaveCount(1);
+test.describe("the emerald look is on every page of the customer app", () => {
+  test("docs, login and status use the emerald primary and have no sideways scroll or serious accessibility problems", async ({ page }) => {
     for (const path of ["/docs", "/docs/developers/quickstart", "/login", "/status"]) {
+      await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(path);
-      await expect(page.locator("[data-pilot]"), path).toHaveCount(0);
+      await page.waitForTimeout(450);
+      expect(await noSideScroll(page), path).toBe(true);
+      // (docs tables scroll sideways on a phone without a keyboard stop: a known gap that predates the rollout, so axe runs at 1280 px for docs)
+      await page.setViewportSize({ width: 1280, height: 900 });
+      expect(await axeSerious(page), path).toEqual([]);
     }
     await page.goto("/login");
     const primary = page.getByRole("button", { name: "Sign in", exact: true });
     await expect(primary).toBeVisible();
-    expect(await primary.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(24, 24, 27)");   // still the black primary
-  });
-
-  test("the docs header is not styled by the pilot (no emerald logo tile, no emerald underline)", async ({ page }) => {
-    await page.goto("/docs");
-    const logo = page.locator("header a > span[aria-hidden='true']").first();
-    expect(await logo.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe("none");
+    expect(await primary.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(4, 120, 87)");   // emerald primary
   });
 });

@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, LayoutGrid, Rows3, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpDown, ArrowUpFromLine, Boxes, Building2, ChevronDown, CircleCheck, Layers, LayoutGrid, ListFilter, Rows3, Search, Server, Shapes, SlidersHorizontal, Sparkles, Tag, Zap, X, type LucideIcon } from "lucide-react";
+import { CapIcon } from "@/components/models/cap-icons";
+import { Th } from "@/components/models/th";
 import { ProviderBadge } from "@/components/provider-badge";
 import { Badge } from "@gateway/ui/components/ui/badge";
 import { Button } from "@gateway/ui/components/ui/button";
@@ -62,6 +64,12 @@ function ModelPriceCells({ m }: { m: CatalogModel }) {
   );
 }
 
+/** An icon for a catalog total, chosen from the words of its label. */
+function statIcon(label: string): LucideIcon {
+  const l = label.toLowerCase();
+  return l.includes("provider") ? Server : l.includes("vendor") ? Building2 : l.includes("offer") ? Tag : l.includes("model") ? Boxes : ListFilter;
+}
+
 const gridRoute = (m: CatalogModel) => m.routes.find((r) => r.callable) ?? m.routes[0];
 const gridUnit = (m: CatalogModel) => { const r = gridRoute(m); return r ? unitText(r) : ""; };
 const gridUnitPrice = (m: CatalogModel) => gridRoute(m)?.unitPrice ?? null;
@@ -116,14 +124,14 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
   const clearFilters = () => { setQ(""); setVendor("all"); setStage("all"); setKind("all"); setProvider("all"); setWant([]); };
   const [filtersOpen, setFiltersOpen] = useState(false); // below 1024 px the filters sit behind a button; from 1024 px they are always in the side panel
 
-  const field = (label: string, control: React.ReactNode) => (
-    <div className="flex flex-col gap-1.5"><div aria-hidden className="text-xs font-medium text-muted-foreground">{label}</div>{control}</div>
+  const field = (label: string, control: React.ReactNode, Icon?: LucideIcon) => (
+    <div className="flex flex-col gap-1.5"><div aria-hidden className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">{Icon && <Icon className="size-3.5" />}{label}</div>{control}</div>
   );
 
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2 pt-2 pb-2">
-        <h1 className="pilot-rise text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl">Models</h1>
+        <h1 className="pilot-rise flex items-center gap-3 text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl"><Boxes aria-hidden className="size-7 text-[color:var(--brand,currentColor)] sm:size-9 lg:size-11" />Models</h1>
         <p className="pilot-rise max-w-2xl text-muted-foreground lg:text-lg" style={{ "--i": 1 } as React.CSSProperties}>
           Every model you can call through one API key, and every provider that offers it with that provider&apos;s own price. Use the plain model name to let the gateway try providers in its own order,
           or write <span className="font-mono">provider/model</span> to choose one.
@@ -133,7 +141,7 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
       <dl className="grid grid-cols-2 gap-3 max-sm:[&>div:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3 lg:grid-cols-5" aria-label="Catalog totals">
         {stats.map(([label, n], i) => (
           <div key={label} className="pilot-card pilot-lift pilot-rise rounded-xl p-4" style={{ "--i": i + 2 } as React.CSSProperties}>
-            <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+            <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">{(() => { const I = statIcon(label); return <I aria-hidden className="size-3.5" />; })()}{label}</dt>
             <dd className="mt-1 font-mono text-3xl font-semibold tabular-nums">{n}</dd>
           </div>
         ))}
@@ -151,7 +159,7 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
                 <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input aria-label="Search models" placeholder="Name, ID or vendor" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
               </div>
-            ))}
+            ), Search)}
             {field("Vendor", (
               <Select value={vendor} onValueChange={setVendor}>
                 <SelectTrigger aria-label="Vendor" className="w-full"><SelectValue /></SelectTrigger>
@@ -160,7 +168,7 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
                   {vendors.map((v) => (<SelectItem key={v} value={v}>{v}</SelectItem>))}
                 </SelectContent>
               </Select>
-            ))}
+            ), Building2)}
             {field("Availability", (
               <Select value={stage} onValueChange={(v) => setStage(v as "all" | "ga" | "preview")}>
                 <SelectTrigger aria-label="Availability" className="w-full"><SelectValue /></SelectTrigger>
@@ -170,7 +178,7 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
                   <SelectItem value="preview">Preview</SelectItem>
                 </SelectContent>
               </Select>
-            ))}
+            ), CircleCheck)}
             {field("Type", (
               <Select value={kind} onValueChange={setKind}>
                 <SelectTrigger aria-label="Type" className="w-full"><SelectValue /></SelectTrigger>
@@ -179,7 +187,7 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
                   {kinds.map((k) => (<SelectItem key={k} value={k}>{kindLabel(k)}{callableKind(k) ? "" : " (not available yet)"}</SelectItem>))}
                 </SelectContent>
               </Select>
-            ))}
+            ), Shapes)}
             {field("Provider", (
               <Select value={provider} onValueChange={setProvider}>
                 <SelectTrigger aria-label="Provider" className="w-full"><SelectValue /></SelectTrigger>
@@ -188,12 +196,12 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
                   {providerList.map(([id, name]) => (<SelectItem key={id} value={id}>{name}</SelectItem>))}
                 </SelectContent>
               </Select>
-            ))}
+            ), Server)}
             {field("Capabilities", (
               <ToggleGroup type="multiple" value={want} onValueChange={setWant} variant="outline" size="sm" className="flex-wrap justify-start gap-1.5 shadow-none" spacing={1} aria-label="Capabilities">
-                {Object.entries(CAP).map(([k, l]) => (<ToggleGroupItem key={k} value={k} className="px-3">{l}</ToggleGroupItem>))}
+                {Object.entries(CAP).map(([k, l]) => (<ToggleGroupItem key={k} value={k} className="gap-1.5 px-3 [&_svg]:size-3.5"><CapIcon cap={k} />{l}</ToggleGroupItem>))}
               </ToggleGroup>
-            ))}
+            ), Sparkles)}
             {activeFilters > 0 && (
               <Button variant="ghost" size="sm" className="self-start" onClick={clearFilters}><X aria-hidden className="size-4" />Clear {activeFilters === 1 ? "filter" : `${activeFilters} filters`}</Button>
             )}
@@ -206,7 +214,7 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
               {mode === "offers" ? `${shownOffers.length} ${shownOffers.length === 1 ? "offer" : "offers"}` : `${shown.length} ${shown.length === 1 ? "model" : "models"}`} · prices per 1M tokens unless a price says otherwise{signedIn ? ", for your organization" : ""} · <span aria-hidden>*</span> price not verified yet
             </p>
             <div className="flex flex-wrap items-center gap-2 max-sm:w-full lg:shrink-0">
-              <span aria-hidden className="text-xs font-medium text-muted-foreground max-sm:hidden">Sort by</span>
+              <span aria-hidden className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground max-sm:hidden"><ArrowUpDown className="size-3.5" />Sort by</span>
               {mode === "offers" ? (
                 <Select value={offerSort} onValueChange={(v) => setOfferSort(v as OfferSort)}>
                   <SelectTrigger aria-label="Sort by" className="w-40 max-sm:w-full"><SelectValue /></SelectTrigger>
@@ -240,13 +248,13 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Model</TableHead>
-                    <TableHead className="text-right">Context</TableHead>
-                    <TableHead className="text-right">Input</TableHead>
-                    <TableHead className="text-right">Output</TableHead>
-                    <TableHead className="hidden text-right min-[1700px]:table-cell">Cache read</TableHead>
-                    <TableHead className="text-right">Providers</TableHead>
-                    <TableHead>Capabilities</TableHead>
+                    <TableHead><Th icon={Boxes}>Model</Th></TableHead>
+                    <TableHead className="text-right"><Th icon={Layers} end>Context</Th></TableHead>
+                    <TableHead className="text-right"><Th icon={ArrowDownToLine} end>Input</Th></TableHead>
+                    <TableHead className="text-right"><Th icon={ArrowUpFromLine} end>Output</Th></TableHead>
+                    <TableHead className="hidden text-right min-[1700px]:table-cell"><Th icon={Zap} end>Cache read</Th></TableHead>
+                    <TableHead className="text-right"><Th icon={Server} end>Providers</Th></TableHead>
+                    <TableHead><Th icon={Sparkles}>Capabilities</Th></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -262,7 +270,7 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
                       <TableCell className="text-right font-mono">{m.routes.filter((r) => r.callable).length}</TableCell>
                       <TableCell>
                         <div className="flex flex-wrap gap-1">
-                          {caps(m).slice(0, 3).map((c) => (<Badge key={c} variant="secondary">{CAP[c]}</Badge>))}
+                          {caps(m).slice(0, 3).map((c) => (<Badge key={c} variant="secondary"><CapIcon cap={c} />{CAP[c]}</Badge>))}
                           {caps(m).length > 3 && <Badge variant="outline">+{caps(m).length - 3}</Badge>}
                           {m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}
                           {m.kind !== "chat" && <Badge variant="outline">{kindLabel(m.kind)}</Badge>}
@@ -281,7 +289,7 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
                 <li key={m.id} className="pilot-rise" style={{ "--i": i } as React.CSSProperties}>
                   <Link href={modelHref(m.id)} className="pilot-card pilot-lift flex h-full flex-col gap-3 rounded-xl p-5">
                     <div className="flex items-start gap-3">
-                      <ProviderBadge badge={(m.vendor ?? m.name).slice(0, 2).toUpperCase()} className="mt-0.5" />
+                      <ProviderBadge badge={(m.vendor ?? m.name).slice(0, 2).toUpperCase()} name={m.vendor} className="mt-0.5" />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 font-medium">{m.name}{m.lifecycle === "preview" && <Badge variant="outline" className="border-[color:var(--warning)] text-[color:var(--warning-text)]">Preview</Badge>}{modelBadges(m, now).map((t) => (<Badge key={t} variant="outline">{t}</Badge>))}</div>
                         <div className="truncate font-mono text-xs text-muted-foreground">{m.id}</div>
@@ -289,10 +297,10 @@ export function ModelsBrowser({ models, signedIn }: { models: CatalogModel[]; si
                     </div>
                     {m.description && <p className="line-clamp-2 text-sm text-muted-foreground">{m.description}</p>}
                     <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 font-mono text-xs text-muted-foreground">
-                      <span>{tokens(m.context)} context</span>
-                      {gridUnit(m) ? <span>{price(gridUnitPrice(m))}<Unverified m={m} /> {gridUnit(m)}</span> : (<>
-                        <span>{price(m.fromInput)}<Unverified m={m} /> in</span>
-                        <span>{price(m.fromOutput)}<Unverified m={m} /> out</span>
+                      <span className="inline-flex items-center gap-1"><Layers aria-hidden className="size-3.5" />{tokens(m.context)} context</span>
+                      {gridUnit(m) ? <span className="inline-flex items-center gap-1"><Tag aria-hidden className="size-3.5" />{price(gridUnitPrice(m))}<Unverified m={m} /> {gridUnit(m)}</span> : (<>
+                        <span className="inline-flex items-center gap-1"><ArrowDownToLine aria-hidden className="size-3.5" />{price(m.fromInput)}<Unverified m={m} /> in</span>
+                        <span className="inline-flex items-center gap-1"><ArrowUpFromLine aria-hidden className="size-3.5" />{price(m.fromOutput)}<Unverified m={m} /> out</span>
                       </>)}
                     </div>
                   </Link>
