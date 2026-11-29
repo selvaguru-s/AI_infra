@@ -34,13 +34,11 @@ test("the saved theme is applied before any script loads (no flash), and the swi
   const ctx3 = await browser.newContext({ colorScheme: "light" });
   const p3 = await ctx3.newPage();
   await signIn(p3);
-  await p3.getByRole("button", { name: "Color theme" }).click();
-  await p3.getByRole("menuitemradio", { name: "Dark" }).click();
+  await p3.getByRole("button", { name: "Switch to dark theme" }).click();   // one click
   await expect(p3.locator("html")).toHaveClass(/dark/);
   await p3.reload();
   await expect(p3.locator("html")).toHaveClass(/dark/);
-  await p3.getByRole("button", { name: "Color theme" }).click();
-  await p3.getByRole("menuitemradio", { name: "Match my device" }).click();
+  await p3.getByRole("button", { name: "Switch to light theme" }).click();
   await expect(p3.locator("html")).not.toHaveClass(/dark/);
   await ctx3.close();
 });

@@ -36,9 +36,15 @@ test.describe.serial("home: guided setup and grouped menu", () => {
 
     await page.goto("/");
     await expect(page.getByRole("heading", { name: ORG })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Get started/ })).toBeVisible();   // Home only has the button; the steps live on their own page
+    await expect(page.getByTestId("step-project")).toHaveCount(0);
+    await page.getByRole("link", { name: /^Get started/ }).click();
+    await expect(page).toHaveURL(/\/get-started/);
+    await expect(page.getByRole("heading", { name: "Get started", level: 1 })).toBeVisible();
     await expect(page.getByText(/1 of 4 steps done\. Next: create a project\./)).toBeVisible();
     await expect(page.getByTestId("step-project")).toHaveAttribute("data-done", "false");
     await expect(page.getByTestId("step-key")).toHaveAttribute("data-done", "false");
+    await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Main" });
     for (const h of ["Build", "Monitor", "Account"]) await expect(nav.getByText(h, { exact: true })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
@@ -48,6 +54,7 @@ test.describe.serial("home: guided setup and grouped menu", () => {
     const orgId = ((await rows(`orgs?name=eq.${encodeURIComponent(ORG)}&select=id`))[0] as { id: string }).id;
     await fetch(`${SB}/rest/v1/projects`, { method: "POST", headers: { apikey: SEC, Authorization: `Bearer ${SEC}`, "Content-Type": "application/json" }, body: JSON.stringify({ org_id: orgId, name: "first-app" }) });
     await signInToOrg(page);
+    await page.goto("/get-started");
     await expect(page.getByTestId("step-project")).toHaveAttribute("data-done", "true");
     await expect(page.getByText(/2 of 4 steps done\. Next: create an API key\./)).toBeVisible();
     await page.getByTestId("step-key").getByRole("link", { name: /Create a key/ }).click();

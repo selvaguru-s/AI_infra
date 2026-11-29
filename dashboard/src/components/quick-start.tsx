@@ -48,7 +48,7 @@ export function QuickStart({ baseUrl }: { baseUrl: string }) {
       <TabsList aria-label="Language">{langs.map(([id, label]) => <TabsTrigger key={id} value={id}>{label}</TabsTrigger>)}</TabsList>
       {langs.map(([id, label]) => (
         <TabsContent key={id} value={id} className="flex flex-col gap-2">
-          <pre tabIndex={0} aria-label={`${label} code`} className="max-h-72 overflow-auto rounded-lg border bg-secondary/40 p-3 text-xs leading-relaxed"><code>{code[id]}</code></pre>
+          <pre tabIndex={0} aria-label={`${label} code`} className="max-h-64 overflow-auto rounded-lg border bg-secondary/40 p-3 text-[11px] leading-relaxed"><code>{code[id]}</code></pre>
           <div className="flex items-center gap-3">
             <Button size="sm" variant="outline" onClick={() => copy(code[id])} aria-label={`Copy code (${label})`}>{state === "copied" ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}Copy code</Button>
             <span role="status" className="text-sm text-muted-foreground">{state === "copied" ? "Copied." : state === "failed" ? "Could not copy: select the code and copy it by hand." : ""}</span>

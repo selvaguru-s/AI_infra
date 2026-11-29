@@ -1,7 +1,8 @@
 // Plain-language help: what each page is for, and what the technical words mean. One place so the wording stays consistent.
 
 export const PAGE_HELP: Record<string, { title: string; text: string }> = {
-  "/": { title: "Home", text: "Your starting point: the setup steps, and a quick look at your organization." },
+  "/": { title: "Home", text: "Your starting point: this month at a glance, recent requests and what else the product can do. The Get started button opens the setup steps." },
+  "/get-started": { title: "Get started", text: "A short checklist for your first request: create a project and an API key, send a request, then add credit. Each step takes you to the right page." },
   "/projects": { title: "Projects", text: "A project is one app or environment, for example “website” or “staging”. Keys, limits and logs are kept per project." },
   "/keys": { title: "API keys", text: "Your app sends this key with every request instead of the AI providers' own keys. Create one per app, so you can stop one without affecting the others." },
   "/playground": { title: "Playground", text: "Try any model right here without writing code, or switch to Compare models to send one prompt to 2 to 4 models and see answers, speed and cost side by side. Requests are real: they show up in Logs and use your credit." },

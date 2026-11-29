@@ -67,7 +67,7 @@ test.describe.serial("playground", () => {
     expect(keys.filter((k) => k.name === "Playground")).toHaveLength(1);
     // "last used" is recorded in the background by the gateway
     await expect.poll(async () => ((await rows(`api_keys?org_id=eq.${orgId}&name=eq.Playground&select=last_used_at`)) as { last_used_at: string | null }[])[0]?.last_used_at, { timeout: 15_000 }).toBeTruthy();
-    await page.goto("/");
+    await page.goto("/get-started");
     await expect(page.getByTestId("step-request")).toHaveAttribute("data-done", "true");
   });
 

@@ -48,7 +48,6 @@ function AppSidebar({ role, orgs, orgId, projects, projectId, firingAlerts, path
   const [pending, start] = useTransition();
   const { isMobile, setOpenMobile } = useSidebar();
   const sections = navSections(role);
-  const orgName = orgs.find((o) => o.id === orgId)?.name ?? "";
   const projectName = projects.find((p) => p.id === projectId)?.name ?? "";
   const close = () => isMobile && setOpenMobile(false);
   return (
@@ -60,11 +59,6 @@ function AppSidebar({ role, orgs, orgId, projects, projectId, firingAlerts, path
         </div>
         <div className="flex flex-col gap-2 group-data-[collapsible=icon]:hidden">
           {/* the visible text is part of each name (WCAG 2.5.3 "label in name") */}
-          <Select value={orgId} disabled={pending} onValueChange={(v) => start(() => switchOrg(v))}>
-            <SelectTrigger aria-label={`Organization: ${orgName}`} className="w-full bg-background"><SelectValue /></SelectTrigger>
-            <SelectContent>{orgs.map((o) => (<SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>))}</SelectContent>
-          </Select>
-          <Link href="/orgs/new" onClick={close} className="w-fit px-1 text-xs text-muted-foreground hover:text-foreground hover:underline">+ New organization</Link>
           {projects.length > 0 && (
             <Select value={projectId ?? undefined} disabled={pending} onValueChange={(v) => start(() => switchProject(v))}>
               <SelectTrigger aria-label={`Project: ${projectName}`} className="w-full bg-background"><SelectValue /></SelectTrigger>
@@ -78,7 +72,7 @@ function AppSidebar({ role, orgs, orgId, projects, projectId, firingAlerts, path
           {sections.map((sec) => (
             <SidebarGroup key={sec.title ?? "top"}>
               {sec.title && <SidebarGroupLabel>{sec.title}</SidebarGroupLabel>}
-              <SidebarGroupContent>
+              <SidebarGroupContent className={sec.title ? "pl-3 group-data-[collapsible=icon]:pl-0" : ""}>
                 <SidebarMenu>
                   {sec.items.map((n) => {
                     const active = n.href === "/" ? pathname === "/" : pathname.startsWith(n.href);
@@ -111,12 +105,13 @@ function AppSidebar({ role, orgs, orgId, projects, projectId, firingAlerts, path
   );
 }
 
-function Header({ email, role }: { email: string; role: Role }) {
+function Header({ email, role, orgs, orgId }: { email: string; role: Role; orgs: { id: string; name: string }[]; orgId: string }) {
   const { toggleSidebar, isMobile } = useSidebar();
   const pathname = usePathname();
   const [pending, start] = useTransition();
   const key = Object.keys(PAGE_HELP).filter((k) => (k === "/" ? pathname === "/" : pathname.startsWith(k))).sort((a, b) => b.length - a.length)[0];
   const initials = email.slice(0, 2).toUpperCase();
+  const orgName = orgs.find((o) => o.id === orgId)?.name ?? "";
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur sm:px-4">
       {isMobile ? (
@@ -124,7 +119,14 @@ function Header({ email, role }: { email: string; role: Role }) {
       ) : (
         <Button variant="ghost" size="icon" aria-label="Collapse sidebar" onClick={toggleSidebar}><PanelLeft className="size-4" aria-hidden /></Button>
       )}
-      {isMobile && <Brand />}
+      {isMobile && <span className="max-[480px]:hidden"><Brand /></span>}
+      <div className="flex min-w-0 items-center gap-2">
+        <Select value={orgId} disabled={pending} onValueChange={(v) => start(() => switchOrg(v))}>
+          <SelectTrigger aria-label={`Organization: ${orgName}`} className="h-9 w-28 bg-background min-[420px]:w-36 sm:w-56"><SelectValue /></SelectTrigger>
+          <SelectContent>{orgs.map((o) => (<SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>))}</SelectContent>
+        </Select>
+        <Link href="/orgs/new" className="hidden w-fit text-xs whitespace-nowrap text-muted-foreground hover:text-foreground hover:underline md:inline">+ New organization</Link>
+      </div>
       {!isMobile && key && (
         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <Link href="/" className="hover:text-foreground">Dashboard</Link>
@@ -157,7 +159,7 @@ export function Shell({ email, role, orgs, orgId, projects, projectId, firingAle
     <SidebarProvider>
       <AppSidebar role={role} orgs={orgs} orgId={orgId} projects={projects} projectId={projectId} firingAlerts={firingAlerts} pathname={pathname} />
       <SidebarInset className="min-w-0">
-        <Header email={email} role={role} />
+        <Header email={email} role={role} orgs={orgs} orgId={orgId} />
         <PageHelp />
         <div key={pathname} className="gw-page mx-auto w-full max-w-[88rem] flex-1 p-4 sm:p-6 lg:p-8">{children}</div>
       </SidebarInset>

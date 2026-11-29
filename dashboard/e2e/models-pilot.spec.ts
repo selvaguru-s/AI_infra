@@ -80,7 +80,6 @@ test.describe("emerald pilot on /models", () => {
     await card.hover();
     await page.waitForTimeout(350);
     expect(await card.evaluate((el) => getComputedStyle(el).transform)).toBe("matrix(1, 0, 0, 1, 0, -2)");   // lifted 2 px
-    expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).toContain("rgba(4, 120, 87");        // with the emerald glow
   });
 
   test("with reduced motion asked for, nothing animates or transitions for longer than a blink", async ({ page }) => {

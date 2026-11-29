@@ -6,6 +6,7 @@
  * and focus rings emerald with no change to any shared component. The rest styles shadcn parts through their data-slot attributes, plus a few helper
  * classes (.pilot-card, .pilot-lift, .pilot-rise, .pilot-shimmer, .pilot-badge-soft; the "pilot" in the names is historical) used by pages.
  *
+ * No glows: shadows are plain neutral grey (removed on 2026-11-29 at the owner's request).
  * Colour: emerald is a BRAND colour, separate from --success (a status). Status colours are not changed here.
  * Contrast (checked by dashboard/src/lib/pilot-contrast.test.ts): fills #047857 / #10b981 with their foregrounds, brand text on the page background,
  * the focus ring against the background (3:1).
@@ -18,7 +19,7 @@
   --brand-hover: #065f46;
   --brand-foreground: #ffffff;
   --brand-text: #047857;          /* text and small accents on the page background: 5.5:1 on white */
-  --brand-soft: #ecfdf5;          /* tints: row hover, selected chips, the glow behind the title */
+  --brand-soft: #ecfdf5;          /* tints: row hover, selected chips */
   --brand-edge: #10b981;          /* decorative lines only (never the only way to tell something) */
 
   --primary: var(--brand);
@@ -38,8 +39,7 @@
   --sidebar-ring: var(--ring);
 
   --pilot-shadow: 0 1px 2px rgb(9 9 11 / 0.04), 0 4px 12px -2px rgb(9 9 11 / 0.06);
-  --pilot-shadow-hover: 0 2px 4px rgb(9 9 11 / 0.05), 0 14px 30px -8px rgb(4 120 87 / 0.24);
-  --pilot-glow: radial-gradient(70rem 22rem at 18% -6rem, rgb(16 185 129 / 0.14), transparent 70%), radial-gradient(45rem 18rem at 92% -4rem, rgb(16 185 129 / 0.09), transparent 70%);
+  --pilot-shadow-hover: 0 2px 4px rgb(9 9 11 / 0.05), 0 12px 24px -10px rgb(9 9 11 / 0.18);
 }
 
 /* ---------------------------------------------------------------- tokens, dark */
@@ -68,8 +68,7 @@
   --sidebar-ring: var(--ring);
 
   --pilot-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 8px 24px -10px rgb(0 0 0 / 0.65);
-  --pilot-shadow-hover: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 16px 34px -10px rgb(16 185 129 / 0.28);
-  --pilot-glow: radial-gradient(60rem 20rem at 15% -6rem, rgb(16 185 129 / 0.16), transparent 70%), radial-gradient(40rem 16rem at 95% -4rem, rgb(16 185 129 / 0.08), transparent 70%);
+  --pilot-shadow-hover: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 12px 28px -10px rgb(0 0 0 / 0.6);
 }
 
 /* ---------------------------------------------------------------- focus and selection */
@@ -77,8 +76,6 @@
 :root ::selection { background: color-mix(in oklab, var(--brand-edge) 28%, transparent); }
 
 /* ---------------------------------------------------------------- the page itself */
-/* the soft emerald glow behind the top of every page: on the body, so it spans the full window width and never ends in a hard edge */
-body { background-image: var(--pilot-glow); background-repeat: no-repeat; background-position: top; background-size: 100% 30rem; }
 
 /* a surface that is a card but not a shadcn Card (stat cards, model cards, the filter panel) */
 :root .pilot-card,
@@ -90,24 +87,12 @@ body { background-image: var(--pilot-glow); background-repeat: no-repeat; backgr
 }
 /* the page-made cards are not shadcn Cards, so they need the card surface themselves (a shadcn Card keeps its own, e.g. the filled primary one on Billing) */
 :root .pilot-card { background: var(--card); }
-/* a thin emerald highlight along the top edge */
-:root .pilot-card::before,
-:root [data-slot="card"]::before {
-  content: "";
-  position: absolute;
-  inset: 0 1rem auto 1rem;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--brand-edge), transparent);
-  opacity: 0.5;
-  pointer-events: none;
-}
 :root .pilot-lift:hover,
 :root .pilot-lift:focus-visible {
   transform: translateY(-2px);
   box-shadow: var(--pilot-shadow-hover);
   border-color: color-mix(in oklab, var(--brand-edge) 45%, var(--border));
 }
-:root .pilot-lift:hover::before { opacity: 0.9; }
 
 /* ---------------------------------------------------------------- header, navigation */
 :root header {
@@ -117,7 +102,6 @@ body { background-image: var(--pilot-glow); background-repeat: no-repeat; backgr
 :root header a > span[aria-hidden="true"] {
   background: linear-gradient(135deg, #047857, #064e3b);
   color: #ffffff;
-  box-shadow: 0 2px 6px -1px rgb(4 120 87 / 0.45);
 }
 /* links in the site and footer navigation: an emerald underline grows in */
 :root nav[aria-label="Site"] a,
@@ -136,7 +120,7 @@ body { background-image: var(--pilot-glow); background-repeat: no-repeat; backgr
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
 }
 :root [data-slot="button"]:active:not(:disabled) { transform: scale(0.98); }
-:root [data-slot="button"][data-variant="default"] { box-shadow: 0 1px 2px rgb(4 120 87 / 0.35), 0 4px 10px -4px rgb(4 120 87 / 0.5); }
+:root [data-slot="button"][data-variant="default"] { box-shadow: 0 1px 2px rgb(9 9 11 / 0.18); }
 :root [data-slot="button"][data-variant="default"]:hover { background: var(--brand-hover); }
 :root [data-slot="button"][data-variant="outline"]:hover { border-color: color-mix(in oklab, var(--brand-edge) 55%, var(--border)); }
 
@@ -182,4 +166,4 @@ body { background-image: var(--pilot-glow); background-repeat: no-repeat; backgr
 :root [data-slot="sidebar-menu-button"][data-active="true"] svg { color: var(--brand-text); }
 :root [data-slot="sidebar-group-label"] { letter-spacing: 0.04em; text-transform: uppercase; font-size: 0.6875rem; }
 /* the logo tile, same as the website header */
-:root [data-slot="sidebar"] a > span[aria-hidden="true"].bg-primary { background: linear-gradient(135deg, #047857, #064e3b); color: #ffffff; box-shadow: 0 2px 6px -1px rgb(4 120 87 / 0.45); }
+:root [data-slot="sidebar"] a > span[aria-hidden="true"].bg-primary { background: linear-gradient(135deg, #047857, #064e3b); color: #ffffff; }
