@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ensureUser, PASSWORD, rows } from "./helpers";
+import { ensureUser, PASSWORD, rows, passOperatorMfa } from "./helpers";
 
 // Operator: the own-model queue and the audited training-data export (Phase 5 F10a). Needs the dev stack. Creates its own project, base model, dataset
 // and requests with the service key and removes them afterwards. A real customer session proves the operator functions refuse customers.
@@ -45,6 +45,7 @@ async function signIn(page: Page) {
   await page.getByLabel("Email").fill(OPERATOR);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await passOperatorMfa(page, OPERATOR);
   await expect(page).toHaveURL("http://localhost:3100/catalog");
 }
 async function axeClean(page: Page, where: string) {

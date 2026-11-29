@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ensureUser, PASSWORD, rows } from "./helpers";
+import { ensureUser, PASSWORD, rows, passOperatorMfa } from "./helpers";
 
 // Platform admin: Catalog page (providers and offers). Needs the dev stack. Creates its own throwaway provider, model and offers and removes them afterwards.
 const OWNER = "e2e-operator@gateway.local";
@@ -35,6 +35,7 @@ async function signIn(page: Page) {
   await page.getByLabel("Email").fill(OWNER);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await passOperatorMfa(page, OWNER);
   await expect(page).toHaveURL("http://localhost:3100/catalog");
 }
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ensureUser, PASSWORD } from "./helpers";
+import { ensureUser, PASSWORD, passOperatorMfa } from "./helpers";
 
 // The operator app and the customer dashboard run on one host (localhost) with two ports, and browsers share cookies between ports.
 // These tests prove the two sessions stay apart. Needs the dev stack (customer app on :3000, operator app on :3100).
@@ -18,6 +18,7 @@ async function signInOperator(page: Page) {
   await page.getByLabel("Email").fill(OPERATOR);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await passOperatorMfa(page, OPERATOR);
   await expect(page).toHaveURL("http://localhost:3100/catalog");
 }
 async function signInCustomer(page: Page) {

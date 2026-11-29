@@ -1,3 +1,6 @@
+import { expect, type Page } from "@playwright/test";
+import { totp } from "./totp";
+
 // Admin helpers for the UI test: they use the SERVICE key from the environment (tests only, never shipped to the browser).
 const SB = process.env.SUPABASE_URL!.replace(/\/$/, "");
 const SEC = process.env.SUPABASE_SECRET_KEY!;
@@ -65,4 +68,53 @@ export async function rpc(name: string, args: unknown) {
   const r = await admin(`/rest/v1/rpc/${name}`, { method: "POST", body: JSON.stringify(args) });
   if (r.status >= 300) throw new Error(`rpc ${name}: ${r.status} ${JSON.stringify(r.body)}`);
   return r.body as Record<string, unknown>[];
+}
+
+
+// ---- Phase 4 P3b: operators need two-factor login. The test plays the phone. ----
+const PUB = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+const operatorSecrets = new Map<string, string>();
+
+async function authAs(path: string, token: string, body: unknown) {
+  const r = await fetch(`${SB}/auth/v1${path}`, { method: "POST", headers: { apikey: PUB, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const t = await r.text();
+  if (!r.ok) throw new Error(`auth ${path}: ${r.status} ${t.slice(0, 200)}`);
+  return t ? JSON.parse(t) : null;
+}
+
+/**
+ * The TOTP key of a test operator, set up once per test run: old factors are removed (their keys cannot be read back),
+ * then a new one is enrolled and verified through the Auth API with the operator's password. `fresh` = it was just made.
+ */
+export async function operatorSecret(email: string): Promise<{ secret: string; fresh: boolean }> {
+  const known = operatorSecrets.get(email);
+  if (known) return { secret: known, fresh: false };
+  const id = await ensureUser(email);
+  const factors = (await admin(`/auth/v1/admin/users/${id}/factors`)).body as { id: string }[] | null;
+  for (const f of factors ?? []) await admin(`/auth/v1/admin/users/${id}/factors/${f.id}`, { method: "DELETE" });
+  const tok = await fetch(`${SB}/auth/v1/token?grant_type=password`, { method: "POST", headers: { apikey: PUB, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: PASSWORD }) });
+  const { access_token } = (await tok.json()) as { access_token: string };
+  const f = (await authAs("/factors", access_token, { factor_type: "totp", friendly_name: "e2e" })) as { id: string; totp: { secret: string } };
+  const ch = (await authAs(`/factors/${f.id}/challenge`, access_token, {})) as { id: string };
+  await authAs(`/factors/${f.id}/verify`, access_token, { challenge_id: ch.id, code: totp(f.totp.secret) });
+  operatorSecrets.set(email, f.totp.secret);
+  return { secret: f.totp.secret, fresh: true };
+}
+
+/** After the password step an operator lands on /mfa: enter the current code. */
+export async function passOperatorMfa(page: Page, email: string) {
+  await expect(page).toHaveURL(/\/mfa$/);
+  const { secret, fresh } = await operatorSecret(email);
+  if (fresh) {
+    // replacing the factors through the Auth admin API ends the user's open sessions: sign in again with the password
+    await page.context().clearCookies();
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/mfa$/);
+  }
+  await expect(page.getByRole("heading", { name: "Enter your sign-in code" })).toBeVisible();
+  await page.getByLabel("6-digit code").fill(totp(secret));
+  await page.getByRole("button", { name: "Verify" }).click();
 }

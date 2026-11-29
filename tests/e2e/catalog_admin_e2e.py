@@ -59,7 +59,7 @@ def cleanup():
     svc("DELETE", f"/rest/v1/catalog_changes?entity=eq.provider&row_id=eq.azure-e2eadmin&at=gte.{STARTED}")
 
 
-admin_jwt, admin_id = supa.ensure_user("catalog-admin-e2e@gateway.local")
+admin_jwt, admin_id = supa.operator_session("catalog-admin-e2e@gateway.local")  # P3b: operators need a 2FA-verified session
 user_jwt, user_id = supa.ensure_user("catalog-admin-e2e-user@gateway.local")
 cleanup()
 svc("DELETE", f"/rest/v1/platform_admins?user_id=eq.{admin_id}")

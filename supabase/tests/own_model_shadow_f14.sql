@@ -3,7 +3,7 @@
 begin;
 create function pg_temp.as_user(u uuid) returns void language plpgsql as $$
 begin
-  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   perform set_config('request.jwt.claim.sub', u::text, true);
   execute 'set local role authenticated';
 end $$;
@@ -60,7 +60,7 @@ select pg_temp.denied(format($f$select public.own_model_shadow(%L)$f$, :'live'),
 reset role;
 
 -- the operator's control
-select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000005700c1', 'role', 'authenticated')::text, true);
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000005700c1', 'role', 'authenticated', 'aal', 'aal2')::text, true);
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000005700c1', true);
 select pg_temp.check((select not shadow_enabled and shadow_rate = 0.1 and shadow_daily_cap = 20 from public.platform_set_own_model_shadow(:'live', false, 0.1, 20)), 'the operator switches it off and sets 10% and 20 a day');
 select pg_temp.check((select (g ->> 'active')::boolean is false and (g ->> 'rate')::numeric = 0.1 from (select private.own_model_shadow_calc(:'live') g) x), 'and the summary follows');

@@ -5,7 +5,7 @@ create function pg_temp.check(ok boolean, msg text) returns void language plpgsq
 begin if ok is not true then raise exception 'FAIL: %', msg; end if; raise notice 'ok: %', msg; end $$;
 create function pg_temp.as_user(u uuid) returns void language plpgsql as $$
 begin
-  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   perform set_config('request.jwt.claim.sub', u::text, true);
   execute 'set local role authenticated';
 end $$;

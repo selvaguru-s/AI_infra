@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ensureUser, PASSWORD, rows } from "./helpers";
+import { ensureUser, PASSWORD, rows, passOperatorMfa } from "./helpers";
 
 // Operator: the Prices sheet (many provider prices edited in cells and saved together, plus the platform markup). Needs the dev stack.
 // Creates a throwaway model with two switched-off offers on the existing azure-openai provider and removes them afterwards (and their audit rows).
@@ -30,6 +30,7 @@ async function signIn(page: Page) {
   await page.getByLabel("Email").fill(OPERATOR);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await passOperatorMfa(page, OPERATOR);
   await expect(page).toHaveURL("http://localhost:3100/catalog");
 }
 async function openSheet(page: Page) {

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { deleteOrgsNamed, ensureUser, PASSWORD, rows } from "./helpers";
+import { deleteOrgsNamed, ensureUser, PASSWORD, rows, passOperatorMfa } from "./helpers";
 
 // Operator app: Platform pricing (markup, credit adjustments, quality scores). Needs the dev stack. Makes its own throwaway organization.
 const OPERATOR = "e2e-operator@gateway.local";
@@ -21,6 +21,7 @@ async function signIn(page: Page) {
   await page.getByLabel("Email").fill(OPERATOR);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await passOperatorMfa(page, OPERATOR);
   await expect(page).toHaveURL("http://localhost:3100/catalog");
 }
 

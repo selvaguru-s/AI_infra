@@ -62,7 +62,7 @@ def create():
 def run():
     GW, EVALWORKER = os.environ["GATEWAY_URL"], os.environ["EVALWORKER"]
     jwt, org, proj = supa.owner_setup(email=OWNER, project="own-gate-e2e")
-    op_jwt, op_uid = supa.ensure_user(OPERATOR)
+    op_jwt, op_uid = supa.operator_session(OPERATOR)  # P3b: operators need a 2FA-verified session
     supa.service("POST", "/rest/v1/platform_admins", {"user_id": op_uid})
     st, base = supa.service("GET", f"/rest/v1/tunable_base_models?hf_repo=eq.{BASE_REPO}&select=id")
     st, ds = supa.service("GET", f"/rest/v1/datasets?project_id=eq.{proj}&name=eq.gate-set&select=id")

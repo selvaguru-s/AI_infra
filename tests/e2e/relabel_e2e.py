@@ -32,7 +32,7 @@ except Exception:
 
 jwt, org, proj = supa.owner_setup(email="collect-e2e@gateway.local", project="relabel-e2e")
 _, uid = supa.ensure_user("collect-e2e@gateway.local")
-op_jwt, op_uid = supa.ensure_user("relabel-operator-e2e@gateway.local")
+op_jwt, op_uid = supa.operator_session("relabel-operator-e2e@gateway.local")  # P3b: operators need a 2FA-verified session
 
 
 def words(tag, n, prefix):

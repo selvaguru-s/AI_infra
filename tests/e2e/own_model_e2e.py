@@ -22,7 +22,7 @@ def msg(body):
 
 jwt, org, proj = supa.owner_setup(email="collect-e2e@gateway.local", project="own-model-e2e")
 other_jwt, other_org, other_proj = supa.owner_setup(email="training-other-e2e@gateway.local", project="own-model-x")
-op_jwt, op_uid = supa.ensure_user("own-model-operator-e2e@gateway.local")
+op_jwt, op_uid = supa.operator_session("own-model-operator-e2e@gateway.local")  # P3b: operators need a 2FA-verified session
 supa.service("DELETE", f"/rest/v1/platform_admins?user_id=eq.{op_uid}")
 _, src_rows = supa.service("GET", "/rest/v1/models?owner_org_id=is.null&enabled=eq.true&select=public_name&order=public_name&limit=1")
 SRC = src_rows[0]["public_name"]

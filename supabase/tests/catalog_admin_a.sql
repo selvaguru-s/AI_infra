@@ -6,14 +6,14 @@ begin;
 update public.providers set enabled = true;
 create function pg_temp.as_user(u uuid) returns void language plpgsql as $$
 begin
-  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   perform set_config('request.jwt.claim.sub', u::text, true);
   execute 'set local role authenticated';
 end $$;
 -- acts as a user by identity only (JWT claims), keeping the test's superuser role so the checks can read tables directly
 create function pg_temp.as_admin(u uuid) returns void language plpgsql as $$
 begin
-  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   perform set_config('request.jwt.claim.sub', u::text, true);
 end $$;
 create function pg_temp.as_anon() returns void language plpgsql as $$

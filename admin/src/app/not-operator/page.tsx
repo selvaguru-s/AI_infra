@@ -8,8 +8,8 @@ export default async function NotOperatorPage() {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getClaims();
   if (!auth?.claims?.sub) redirect("/login");
-  const { data: isOperator } = await supabase.rpc("is_platform_admin");
-  if (isOperator === true) redirect("/catalog"); // an operator who lands here by hand just goes on
+  const { data: st } = await supabase.rpc("operator_mfa_state");
+  if ((st as { listed?: boolean } | null)?.listed) redirect(auth.claims.aal === "aal2" ? "/catalog" : "/mfa"); // an operator who lands here by hand just goes on
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <Card className="w-full max-w-md">

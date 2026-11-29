@@ -54,3 +54,29 @@ def new_key(jwt, org, proj, name, settings=None):
                        {"p_org": org, "p_project": proj, "p_name": name, "p_environment": "live", "p_settings": settings or {}})
     assert st == 200, (st, rows)
     return rows[0]["secret"], rows[0]["id"]
+
+
+def _totp(secret, step=None):
+    """RFC 6238 code (SHA-1, 30 s, 6 digits): the test plays the authenticator app."""
+    import base64, hashlib, hmac, struct, time
+    step = int(time.time()) // 30 if step is None else step
+    key = base64.b32decode(secret + "=" * ((8 - len(secret) % 8) % 8))
+    h = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    o = h[-1] & 15
+    return "%06d" % ((struct.unpack(">I", h[o:o + 4])[0] & 0x7FFFFFFF) % 1000000)
+
+
+def operator_session(email):
+    """Phase 4 P3b: an operator counts as one only in a 2FA-verified session (aal2). Returns (aal2 jwt, user id) for a test
+    operator: removes old factors (their keys cannot be read back), enrolls a TOTP factor and verifies it with a computed code."""
+    jwt, uid = ensure_user(email)
+    st, factors = service("GET", f"/auth/v1/admin/users/{uid}/factors", extra={"Authorization": f"Bearer {SEC}"})
+    for f in (factors if isinstance(factors, list) else []):
+        service("DELETE", f"/auth/v1/admin/users/{uid}/factors/{f['id']}", extra={"Authorization": f"Bearer {SEC}"})
+    st, f = as_user(jwt, "POST", "/auth/v1/factors", {"factor_type": "totp", "friendly_name": "e2e"})
+    assert st == 200, f"enroll failed for {email}: {st} {f}"
+    st, ch = as_user(jwt, "POST", f"/auth/v1/factors/{f['id']}/challenge", {})
+    assert st == 200, f"challenge failed: {st} {ch}"
+    st, v = as_user(jwt, "POST", f"/auth/v1/factors/{f['id']}/verify", {"challenge_id": ch["id"], "code": _totp(f["totp"]["secret"])})
+    assert st == 200 and v.get("access_token"), f"verify failed: {st} {v}"
+    return v["access_token"], uid

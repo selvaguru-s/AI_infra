@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ensureUser, PASSWORD } from "./helpers";
+import { ensureUser, PASSWORD, passOperatorMfa } from "./helpers";
 
 // Text in a table cell must stay inside its own cell on the operator tables that hold longer text (Models: capabilities, History: details,
 // Base models: licence). A cell with max-w-* but whitespace-nowrap (the shared default) let the text run across the next column.
@@ -30,6 +30,7 @@ for (const width of [1280, 390]) {
     await page.getByLabel("Email").fill(OPERATOR);
     await page.getByLabel("Password").fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await passOperatorMfa(page, OPERATOR);
     await expect(page).toHaveURL("http://localhost:3100/catalog");
     await page.getByRole("tab", { name: /^Models/ }).click();
     await expect(page.locator("table tbody tr").first()).toBeVisible();

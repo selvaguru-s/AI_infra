@@ -987,3 +987,9 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - A user who has an authenticator is always asked for the code at sign-in, even when no org requires it (standard behaviour; the database only enforces it where required).
 - my_mfa_state() returns only the caller's own facts (has a verified TOTP factor, session level, names of their orgs that require it); never the factor secret.
 
+## 2026-11-30: P3b two-factor login (operators)
+- is_platform_admin() needs aal2 (owner's choice: required and enforced in the database). Every operator function already checks it, so one change covers them all. A real operator account must set up an authenticator at its next sign-in.
+- operator_mfa_state() returns only the caller's own facts (listed as operator, has a verified TOTP factor, session level). The operator app uses it before the session is verified; a customer gets "not an operator" without being asked to set up 2FA.
+- Tests: operator SQL tests simulate a 2FA-verified session ('aal': 'aal2' in the claims); the new operator_mfa_p3b test proves a password-only operator session is refused. Test operators get a fresh TOTP factor per run (keys cannot be read back), then sign in through the code step like a person.
+- Observed: Supabase accepted the same code twice and the previous 30-second window's code. That is the platform's behaviour (no replay block); kept, noted for the security review.
+

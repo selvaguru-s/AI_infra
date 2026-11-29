@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ensureUser, PASSWORD, rows } from "./helpers";
+import { ensureUser, PASSWORD, rows, passOperatorMfa } from "./helpers";
 
 // Platform admin: Catalog page, session C (models, aliases, history with undo). Needs the dev stack. Creates a throwaway model and alias and removes them afterwards.
 const OWNER = "e2e-operator@gateway.local";
@@ -27,6 +27,7 @@ async function signIn(page: Page) {
   await page.getByLabel("Email").fill(OWNER);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await passOperatorMfa(page, OWNER);
   await expect(page).toHaveURL("http://localhost:3100/catalog");
 }
 const modelRow = async () => ((await rows(`models?public_name=eq.${MODEL}&owner_org_id=is.null&select=display_name,context_length,enabled,capabilities,input_modalities,vendor,description`)) as { display_name: string; context_length: number; enabled: boolean; capabilities: Record<string, boolean>; input_modalities: string[]; vendor: string | null; description: string | null }[])[0];

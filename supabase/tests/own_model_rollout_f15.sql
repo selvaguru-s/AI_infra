@@ -3,7 +3,7 @@
 begin;
 create function pg_temp.as_user(u uuid) returns void language plpgsql as $$
 begin
-  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   perform set_config('request.jwt.claim.sub', u::text, true);
   execute 'set local role authenticated';
 end $$;
@@ -108,7 +108,7 @@ select pg_temp.check((select count(*) = 1 from public.model_rules where org_id =
 select pg_temp.as_user('00000000-0000-0000-0000-0000005800a1');
 select pg_temp.start_rollout(:'org', :'proj', :'src', 'ro-live-v1', 5) as t3 \gset
 reset role;
-select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000005800c1', 'role', 'authenticated')::text, true);
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000005800c1', 'role', 'authenticated', 'aal', 'aal2')::text, true);
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000005800c1', true);
 select pg_temp.check((select status = 'retired' from public.platform_own_model_move(:'live', 'retired')), 'the operator retires the model');
 select pg_temp.check((select count(*) = 0 from public.model_rules where org_id = :'org' and target = 'ro-live-v1'), 'its rule is gone in the same step');

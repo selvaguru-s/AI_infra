@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ensureUser, PASSWORD, rows } from "./helpers";
+import { ensureUser, PASSWORD, rows, passOperatorMfa } from "./helpers";
 
 // Operator: Base models (Phase 5 F7). Needs the dev stack. Creates ONE throwaway model through the UI and removes it (and its history) afterwards;
 // the four seeded placeholders are only read (and one switch attempt that the database refuses).
@@ -36,6 +36,7 @@ async function signIn(page: Page) {
   await page.getByLabel("Email").fill(OPERATOR);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await passOperatorMfa(page, OPERATOR);
   await expect(page).toHaveURL("http://localhost:3100/catalog");
   await page.getByRole("link", { name: "Base models", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Base models", exact: true })).toBeVisible();

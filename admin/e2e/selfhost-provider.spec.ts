@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ensureUser, PASSWORD, rows } from "./helpers";
+import { ensureUser, PASSWORD, rows, passOperatorMfa } from "./helpers";
 
 // Operator: adding a self-hosted (vLLM) provider on the Catalog page (Phase 5 F11). Needs the dev stack. Creates ONE throwaway provider and removes it
 // (and its history lines) afterwards.
@@ -44,6 +44,7 @@ test("the operator adds a self-hosted server: the id and the environment names a
   await page.getByLabel("Email").fill(OPERATOR);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await passOperatorMfa(page, OPERATOR);
   await expect(page).toHaveURL("http://localhost:3100/catalog");
   await page.getByRole("tab", { name: /Providers/ }).click();
   const table = page.getByRole("table", { name: "Providers" });

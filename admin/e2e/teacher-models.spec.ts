@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ensureUser, PASSWORD, rows } from "./helpers";
+import { ensureUser, PASSWORD, rows, passOperatorMfa } from "./helpers";
 
 // Operator: Teacher models on the Base models page (Phase 5 F6). Needs the dev stack. A model is offered to customers only after the operator confirms the provider's terms.
 const OPERATOR = "e2e-teacher-operator@gateway.local";
@@ -48,6 +48,7 @@ test("a teacher is offered only after the operator confirms the provider's terms
   await page.getByLabel("Email").fill(OPERATOR);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await passOperatorMfa(page, OPERATOR);
   await expect(page).toHaveURL("http://localhost:3100/catalog");
   await page.getByRole("link", { name: "Base models", exact: true }).click();
   const section = page.getByTestId("teacher-models");

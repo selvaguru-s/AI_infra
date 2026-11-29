@@ -4,7 +4,7 @@
 begin;
 create function pg_temp.as_user(u uuid) returns void language plpgsql as $$
 begin
-  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   perform set_config('request.jwt.claim.sub', u::text, true);
   execute 'set local role authenticated';
 end $$;
@@ -42,13 +42,13 @@ begin
   perform pg_temp.as_user('00000000-0000-0000-0000-0000005400a1');
   v_id := public.request_own_model(v_proj, p_name, v_ds, v_b, v_src, 'cheaper');
   reset role;
-  perform set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000005400c1', 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000005400c1', 'role', 'authenticated', 'aal', 'aal2')::text, true);
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000005400c1', true);
   perform public.platform_own_model_quote(v_id, 20, 0.4, 1.2);
   reset role; perform pg_temp.as_user('00000000-0000-0000-0000-0000005400a1');
   perform public.own_model_accept_quote(v_id);
   reset role;
-  perform set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000005400c1', 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000005400c1', 'role', 'authenticated', 'aal', 'aal2')::text, true);
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000005400c1', true);
   perform public.platform_own_model_move(v_id, 'training');
   return v_id;
