@@ -220,3 +220,56 @@ func TestCacheKeepsCollectTraining(t *testing.T) {
 		t.Fatalf("source called %d times, want 1 (the later lookups must be cache hits)", n)
 	}
 }
+
+func TestCacheExpireForcesRefreshOnNextLookup(t *testing.T) {
+	c, src, _, mr := setup(t)
+	ctx := context.Background()
+	if _, err := c.Lookup(ctx, h); err != nil {
+		t.Fatal(err)
+	}
+	ttlBefore := mr.TTL(cacheKey(h))
+	src.set(&KeyInfo{ID: "k1", OrgID: "o1", ProjectID: "p1", Prefix: "gw_live_ab12", IPAllowlist: []string{"127.0.0.1"}}, nil)
+	if info, _ := c.Lookup(ctx, h); len(info.IPAllowlist) != 0 || src.calls.Load() != 1 {
+		t.Fatalf("before Expire the fresh entry must be served from the cache (calls=%d)", src.calls.Load())
+	}
+	if err := c.Expire(ctx, h); err != nil {
+		t.Fatal(err)
+	}
+	if mr.TTL(cacheKey(h)) != ttlBefore {
+		t.Fatalf("Expire must keep the Redis TTL: %v -> %v", ttlBefore, mr.TTL(cacheKey(h)))
+	}
+	info, err := c.Lookup(ctx, h)
+	if err != nil || src.calls.Load() != 2 || len(info.IPAllowlist) != 1 {
+		t.Fatalf("after Expire the next lookup must re-read the source: calls=%d info=%+v err=%v", src.calls.Load(), info, err)
+	}
+}
+
+func TestCacheExpireKeepsStaleFallback(t *testing.T) {
+	c, src, _, _ := setup(t)
+	ctx := context.Background()
+	if _, err := c.Lookup(ctx, h); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.Expire(ctx, h)
+	src.set(nil, errors.New("supabase down"))
+	if info, err := c.Lookup(ctx, h); err != nil || info == nil || info.ID != "k1" {
+		t.Fatalf("an expired entry must still be served stale while the source is down: %+v %v", info, err)
+	}
+}
+
+func TestCacheExpireUnknownAndMissing(t *testing.T) {
+	c, src, _, _ := setup(t)
+	ctx := context.Background()
+	if err := c.Expire(ctx, h); err != nil {
+		t.Fatalf("expiring a key that is not cached is a no-op: %v", err)
+	}
+	src.set(nil, ErrNotFound)
+	if _, err := c.Lookup(ctx, h); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	src.set(&KeyInfo{ID: "k1"}, nil)
+	_ = c.Expire(ctx, h) // a "not found" entry (e.g. a brand-new key looked up too early) is re-checked too
+	if info, err := c.Lookup(ctx, h); err != nil || info.ID != "k1" {
+		t.Fatalf("an expired negative entry must be re-checked: %+v %v", info, err)
+	}
+}

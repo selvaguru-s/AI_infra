@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Check, ChevronsUpDown, KeyRound, TriangleAlert } from "lucide-react";
-import { SimpleSelect, TableFrame, TextInput, Tone } from "@gateway/ui/components/form";
+import { SimpleSelect, TableFrame, TextAreaInput, TextInput, Tone } from "@gateway/ui/components/form";
 import { Alert, AlertTitle } from "@gateway/ui/components/ui/alert";
 import { Badge } from "@gateway/ui/components/ui/badge";
 import { Button } from "@gateway/ui/components/ui/button";
@@ -18,6 +18,7 @@ import { Dialog } from "@gateway/ui/components/dialog";
 import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
 import { PageHeader } from "@gateway/ui/components/page-header";
 import { EmptyState } from "@/components/empty-state";
+import { ipSummary, parseIpAllowlist } from "@/lib/ip-allowlist";
 
 export type KeyRow = {
   id: string; name: string; prefix: string; environment: string;
@@ -37,7 +38,7 @@ function toInput(k: KeyRow): KeySettingsInput {
     rpm: k.rpm?.toString() ?? "",
     tpm: k.tpm?.toString() ?? "",
     allowedModels: k.allowed_models ?? [],
-    ipAllowlist: (k.ip_allowlist ?? []).join(", "),
+    ipAllowlist: (k.ip_allowlist ?? []).join("\n"),
     tags: Object.entries(k.default_tags ?? {}).map(([a, b]) => `${a}=${b}`).join(", "),
     expiresAt: k.expires_at ? k.expires_at.slice(0, 10) : "",
   };
@@ -56,12 +57,31 @@ function limits(k: KeyRow): string {
   if (k.rpm != null) p.push(`${k.rpm} req/min`);
   if (k.tpm != null) p.push(`${k.tpm} tok/min`);
   if (k.allowed_models?.length) p.push(`${k.allowed_models.length} model(s)`);
-  if (k.ip_allowlist?.length) p.push(`${k.ip_allowlist.length} IP rule(s)`);
+  const ip = ipSummary(k.ip_allowlist);
+  if (ip) p.push(ip);
   return p.length ? p.join(" · ") : "No limits";
 }
 
 function Field({ label, value, onChange, placeholder, type }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) {
   return <TextInput label={label} value={value} onChange={onChange} placeholder={placeholder} type={type} />;
+}
+
+/** Allowed IP addresses: empty = any address. Checked as you type with the same rules the server uses (lib/ip-allowlist.ts). */
+function IpAllowlistField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const parsed = parseIpAllowlist(value);
+  const n = parsed.ok ? parsed.entries.length : 0;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <TextAreaInput label="Allowed IP addresses" value={value} onChange={onChange} rows={3} spellCheck={false} placeholder={"203.0.113.7\n10.0.0.0/8"}
+        aria-describedby="ip-allowlist-hint" aria-invalid={!parsed.ok || undefined} className="[&_textarea]:font-mono" />
+      <p id="ip-allowlist-hint" className="text-sm text-muted-foreground">
+        One address or range per line (IPv4 or IPv6, ranges like 10.0.0.0/8). Leave empty to allow any address.
+        {parsed.ok && n > 0 && ` Requests from anywhere else are refused (${n} ${n === 1 ? "entry" : "entries"}).`}
+        {" "}Use the address of the server that calls the gateway, not your own browser.
+      </p>
+      {!parsed.ok && <p role="alert" className="text-sm text-[color:var(--destructive-text)]">{parsed.error}</p>}
+    </div>
+  );
 }
 
 /** Pick any number of models; none picked = all models allowed. */
@@ -110,7 +130,7 @@ function KeyForm({ value, onChange, models }: { value: KeySettingsInput; onChang
         <Field label="Tokens per minute" value={value.tpm} onChange={(v) => set({ tpm: v })} placeholder="no limit" />
       </div>
       <ModelPicker value={value.allowedModels} onChange={(allowedModels) => set({ allowedModels })} models={models} />
-      <Field label="IP allowlist (comma separated, CIDR ok)" value={value.ipAllowlist} onChange={(v) => set({ ipAllowlist: v })} placeholder="203.0.113.7, 10.0.0.0/8" />
+      <IpAllowlistField value={value.ipAllowlist} onChange={(ipAllowlist) => set({ ipAllowlist })} />
       <Field label="Default tags" value={value.tags} onChange={(v) => set({ tags: v })} placeholder="team=platform, env=prod" />
       <Field label="Expires on" type="date" value={value.expiresAt} onChange={(v) => set({ expiresAt: v })} />
     </div>
@@ -274,7 +294,7 @@ print(client.chat.completions.create(model="gpt-5-mini", messages=[{"role": "use
         title="Revoke key"
         footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Cancel</Button><Button variant="destructive" disabled={pending} onClick={() => dialog?.kind === "revoke" && submitRevoke(dialog.key)}>Revoke key</Button></>}
       >
-        <p className="text-sm">Requests using <strong>{dialog?.kind === "revoke" ? dialog.key.name : ""}</strong> will be rejected within a few seconds. This cannot be undone.</p>
+        <p className="text-sm">Requests using <strong>{dialog?.kind === "revoke" ? dialog.key.name : ""}</strong> will be rejected from the next request on (at the latest within a minute). This cannot be undone.</p>
       </Dialog>
 
       <Dialog

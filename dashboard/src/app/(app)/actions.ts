@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ORG_COOKIE, PROJECT_COOKIE, requireCap } from "@/lib/data";
 import { logDetail, traceSpans, type LogDetail, type SpanRow } from "@/lib/logs";
 import { can, isRole } from "@/lib/roles";
+import { parseIpAllowlist } from "@/lib/ip-allowlist";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -115,7 +116,7 @@ export type KeySettingsInput = {
   rpm: string;
   tpm: string;
   allowedModels: string[];
-  ipAllowlist: string; // comma/newline separated
+  ipAllowlist: string; // one per line, or comma/space separated (lib/ip-allowlist.ts)
   tags: string; // key=value, comma/newline separated
   expiresAt: string; // yyyy-mm-dd or ""
 };
@@ -149,8 +150,9 @@ function buildSettings(i: KeySettingsInput): { settings: Record<string, unknown>
     }
   }
   if (i.allowedModels.length > 0) s.allowed_models = i.allowedModels;
-  const ips = i.ipAllowlist.split(/[\s,]+/).filter(Boolean);
-  if (ips.length > 0) s.ip_allowlist = ips;
+  const ips = parseIpAllowlist(i.ipAllowlist);
+  if (!ips.ok) return { error: ips.error };
+  if (ips.entries.length > 0) s.ip_allowlist = ips.entries;
   const tags: Record<string, string> = {};
   for (const part of i.tags.split(/[\n,]+/).map((p) => p.trim()).filter(Boolean)) {
     const [k, ...rest] = part.split("=");
@@ -181,6 +183,30 @@ export async function createKey(orgId: string, projectId: string, environment: s
   return { ok: true, secret: data[0].secret, prefix: data[0].prefix, name: input.name.trim() };
 }
 
+/**
+ * Phase 4 P2: ask the gateway to re-read this key on its next request (it caches keys for up to a minute). The gateway checks,
+ * with the caller's own session token, that they may see the key. Best effort: false means the change applies within a minute.
+ */
+async function refreshKeyInGateway(keyId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data: sess } = await supabase.auth.getSession();
+  const token = sess.session?.access_token;
+  if (!token) return false;
+  try {
+    const res = await fetch(`${process.env.GATEWAY_URL ?? "http://localhost:8086"}/admin/v1/keys/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ key_id: keyId }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    const body = (await res.json().catch(() => null)) as { refreshed?: boolean } | null;
+    return res.ok && body?.refreshed === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function updateKey(keyId: string, input: KeySettingsInput): Promise<ActionResult> {
   if (!UUID.test(keyId)) return { ok: false, error: "Invalid request." };
   const built = buildSettings(input);
@@ -202,7 +228,8 @@ export async function updateKey(keyId: string, input: KeySettingsInput): Promise
   if (error) return fail(error, "Could not save the key settings.");
   if (!data || data.length === 0) return { ok: false, error: "You are not allowed to change this key (or it was revoked)." };
   revalidatePath("/keys");
-  return { ok: true, message: "Key settings saved. Changes reach the gateway within a few seconds." };
+  const now = await refreshKeyInGateway(keyId);
+  return { ok: true, message: now ? "Key settings saved. They apply to the next request." : "Key settings saved. They apply within a minute." };
 }
 
 export async function rotateKey(keyId: string, overlapHours: number): Promise<CreatedKey> {
@@ -210,6 +237,7 @@ export async function rotateKey(keyId: string, overlapHours: number): Promise<Cr
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("rotate_api_key", { p_key: keyId, p_overlap: `${Math.floor(overlapHours)} hours` });
   if (error || !data?.[0]) return fail(error, "Could not rotate the key.");
+  await refreshKeyInGateway(keyId); // the old key's new expiry applies at once
   revalidatePath("/keys");
   return { ok: true, secret: data[0].secret, prefix: data[0].prefix, name: "rotated key" };
 }
@@ -220,7 +248,8 @@ export async function revokeKey(keyId: string): Promise<ActionResult> {
   const { error } = await supabase.rpc("revoke_api_key", { p_key: keyId });
   if (error) return fail(error, "Could not revoke the key.");
   revalidatePath("/keys");
-  return { ok: true, message: "Key revoked. It stops working within a few seconds." };
+  const now = await refreshKeyInGateway(keyId);
+  return { ok: true, message: now ? "Key revoked. It stops working on the next request." : "Key revoked. It stops working within a minute." };
 }
 
 // ---------------------------------------------------------------- provider credentials / BYOK (module 1.20)

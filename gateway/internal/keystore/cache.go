@@ -114,3 +114,24 @@ func (c *Cache) refresh(hash string, old *entry) (*KeyInfo, error) {
 		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 }
+
+// Expire marks a cached key as out of date so the NEXT lookup re-reads it from the source (Phase 4 P2: a key that was
+// edited, rotated or revoked in the dashboard takes effect on the next request instead of after the TTL). The entry is
+// kept, not deleted, so the usual stale fallback still applies if the source happens to be down at that moment.
+// A key that is not cached is nothing to do.
+func (c *Cache) Expire(ctx context.Context, hash string) error {
+	ent := c.load(ctx, hash)
+	if ent == nil {
+		return nil
+	}
+	if old := c.now().Add(-c.ttl - time.Second); ent.FetchedAt.After(old) {
+		ent.FetchedAt = old
+	}
+	if ent.Missing {
+		if old := c.now().Add(-c.negTTL - time.Second); ent.FetchedAt.After(old) {
+			ent.FetchedAt = old
+		}
+	}
+	raw, _ := json.Marshal(ent)
+	return c.rdb.Set(ctx, cacheKey(hash), raw, redis.KeepTTL).Err()
+}

@@ -150,6 +150,7 @@ func New(d Deps) http.Handler {
 		root.HandleFunc("POST /admin/v1/playground-key", d.playgroundKey)
 		root.HandleFunc("POST /admin/v1/feedback", d.userFeedback)
 		root.HandleFunc("POST /admin/v1/training/delete", d.trainingDelete)
+		root.HandleFunc("POST /admin/v1/keys/refresh", d.keyRefresh)
 		root.HandleFunc("POST /admin/v1/explain-model", d.explainModel)
 		if d.Billing != nil {
 			root.HandleFunc("POST /admin/v1/billing/checkout", d.billingCheckout)

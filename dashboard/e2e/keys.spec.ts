@@ -92,7 +92,7 @@ test("create a key in the UI, call the gateway with it, then edit, rotate and re
   // ---- validation errors are shown, nothing is created ----
   await page.getByRole("button", { name: "Create key" }).first().click();
   await page.getByLabel("Name", { exact: true }).fill("bad-ip");
-  await page.getByLabel("IP allowlist (comma separated, CIDR ok)").fill("not-an-ip");
+  await page.getByLabel("Allowed IP addresses").fill("not-an-ip");
   await page.getByRole("button", { name: "Create key" }).last().click();
   await expect(page.getByRole("alert").filter({ hasText: /\S/ }).first()).toBeVisible();
   await expect(page.getByRole("textbox", { name: "API key" })).toHaveCount(0);
@@ -111,8 +111,9 @@ test("create a key in the UI, call the gateway with it, then edit, rotate and re
   const rotatedRow = page.getByRole("row").filter({ hasText: rotated.slice(0, 12) });
   await rotatedRow.getByRole("button", { name: "Revoke" }).click();
   await page.getByRole("button", { name: "Revoke key" }).click();
-  await expect(page.getByText(/Key revoked/)).toBeVisible();
+  await expect(page.getByText("Key revoked. It stops working on the next request.")).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: rotated.slice(0, 12) })).toContainText("Revoked");
+  expect((await chat(rotated)).status).toBe(401); // P2: the gateway re-reads the key at once, no cache wait
 });
 
 test("provider keys (BYOK): verify, save, mode, revoke; a bad key is refused", async ({ page }) => {
