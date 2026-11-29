@@ -955,3 +955,15 @@ At the owner's request all green glows are gone from `packages/ui/src/emerald.cs
 
 ## Get started on its own page, compact chart (2026-11-29)
 The setup checklist moved from Home to its own page `/get-started` (components/setup-view.tsx; steps in lib/setup-steps.ts, counts in lib/setup.ts, shared with Home). Home keeps only a "Get started" button with the progress count (filled while steps are left, plain once done). Tests that read the steps (`step-*`) now open `/get-started`. The 7-day spend chart card is compact: it sits in one row with Top models and Top providers, with a Total/Requests/Busiest-day summary, and its chart absorbs leftover height so no empty space is left. Also this session: the org selector moved to the top bar (the sidebar keeps the project selector), the theme button is a one-click light/dark toggle (no "match my device" choice any more), sidebar section items are indented. A "folder" (collapsible sections) sidebar was tried and reversed at the owner's request.
+
+## 2026-11-29: Phase 4 Security redesigned (small security models)
+- Plan: docs/plans/2026-11-29-phase4-security.md (P1-P4, S0, G1-G19). It replaces ROADMAP 4.1-4.7 and the Azure-only G0-G5, and the 2026-11-22 line "our own layer is only fast Go PII/secret masking plus policies". Why: the owner wants more robust checks than regex and Azure filters alone.
+- Small security-only classifiers (injection/jailbreak, PII names and addresses, harmful content) run in a CPU sidecar (Python + ONNX Runtime). A deterministic mock mode is used for dev, e2e and CI. Model weights are downloaded only after the owner agrees (S0).
+- Judges see only a security slice (latest user turn, tool results and retrieved text, the answer, capped) and return a label and score, never free text. English only for now.
+- Settings: an org baseline plus a project override that may be stricter, never weaker. Customers switch each guardrail on or off.
+- Default mode is flag (background sink, no added latency). Block and mask run inline ONLY when a project opts in, under a time budget with fail-open or fail-closed. This is a deliberate, scoped exception to the "nothing new in the request path" rule.
+- Streams are flagged after they end; output-block projects can choose hold-back (checked windows).
+- Azure prompt/content filter results are kept as an extra layer and compared with our verdicts.
+- Platform security (audit log screen, IP allowlist screen, 2FA, SSO) comes first. SSO asks first (it may need a paid Supabase plan).
+- Grey-zone cases go to a background LLM judge later (G18): an Azure model through the gateway until a GPU host exists. It only flags and feeds the review queue.
+- Pricing of security checks: decided later, before real customers use them.

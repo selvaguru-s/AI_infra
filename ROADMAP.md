@@ -9,6 +9,9 @@ Modules 1.8 (provider part), 1.10, 1.21 and 1.22 are superseded. The new module 
 ## Direction change (2026-11-26): Phase 5 before Phase 4, own GPUs
 Phase 5 is now the F modules (F0-F20) in `docs/plans/2026-11-26-phase5-own-model.md`: opt-in background collection with masking, training datasets, an own-model request that the operator prices and trains by hand (LoRA on own GPUs), hosting on vLLM as a `selfhost` provider for org-private models only, eval gate, shadow test, canary and rollback. The Phase 5 text below (5.1-5.6, Together/Fireworks) is SUPERSEDED. Phase 4 Security comes after Phase 5.
 
+## Direction change (2026-11-29): Phase 4 redesigned with small security models
+Phase 4 is now P1-P4 and S0, G1-G19 in `docs/plans/2026-11-29-phase4-security.md` (platform security first, then small CPU classifiers as security-only judges, switchable per org and project).
+
 ## Working rules (read first, every session)
 1. Do **one module per session**. Do not start the next one.
 2. Start every session with the prompt template below.
@@ -218,38 +221,11 @@ Full plan with design decisions, files to touch and Accept checks per submodule:
 
 ---
 
-## Phase 4: Security
+## Phase 4: Security (redesigned 2026-11-29)
 
-Order inside this phase (user decision 2026-11-16, guardrails last): 4.7 platform security, 4.5 security policies + routing policy, then the guardrail modules 4.1-4.4, then 4.6. 4.2 (PII masking) must be done before 5.2.
+Plan and modules: `docs/plans/2026-11-29-phase4-security.md`. It replaces the old 4.1-4.7 and the Azure-only G0-G5. Small security-only models run in a CPU sidecar (mock mode in dev and tests), and Azure filter results are kept as an extra layer. Default mode is flag (background, no latency); a project can opt into block (inline, time budget, fail-open or fail-closed). Settings are an org baseline plus a stricter project override.
 
-### 4.1 Guardrail service skeleton
-- Spec: Feature 7 (engines)
-- Tasks: FastAPI `/check` (input/output stages), gateway client with timeout + fail-open/closed policy, latency metric; budget under 30 ms.
-- Accept: gateway calls service on every request; p95 added latency reported.
-
-### 4.2 PII + secrets
-- Tasks: Presidio with India recognizers (Aadhaar, PAN), card numbers; regex secret packs; actions log/mask/block.
-- Accept: labeled test set meets agreed precision/recall; mask round-trip correct.
-
-### 4.3 Injection + moderation
-- Tasks: injection/jailbreak classifier, moderation (Llama Guard or similar), flag vs block, RAG-content scanning.
-- Accept: benchmark set results recorded in `docs/`; async "flag" mode works.
-
-### 4.4 Topic rules + output checks
-- Tasks: keyword/topic rules with fallback message; JSON/schema validation with one retry.
-- Accept: tests for rewrite, block, retry-once-then-fail.
-
-### 4.5 Security policies + routing policy
-- Tasks: `security_policies` per project, policy editor API; data-residency and `trains_on_data` provider filter in routing.
-- Accept: provider that trains on data is skipped when policy forbids it.
-
-### 4.6 Security dashboard + review queue
-- Tasks: blocked/flagged charts, top offenders, false-positive review (stored as detector training data).
-- Accept: marking false positive stores a labeled example.
-
-### 4.7 Platform security
-- Tasks: audit log UI, per-key IP allowlist UI, SSO (SAML), 2FA.
-- Accept: login with 2FA works; SSO tested with a dev IdP.
+Order: P1 audit log screen, P2 IP allowlist screen, P3 2FA, P4 SSO (ask first), S0 model shortlist, G1 Azure filter results, G2 policy data model, G3 settings screens, G4 guard engine + rules + flag sink, G5 judge view, G6 sidecar skeleton, G7 injection model, G8 inline block mode, G9 PII model, G10 harmful content, G11 agent/tool abuse, G12 streaming hold-back, G13 topic rules + JSON schema, G14 routing policy, G15 security dashboard, G16 review queue, G17 spike alert, G18 grey-zone LLM judge, G19 (later) retrain detectors.
 
 ---
 

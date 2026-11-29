@@ -10,6 +10,8 @@ UPDATE 2026-11-29 (later): Home and Playground restyled (cb1ab79); uncommitted s
 
 STATE 2026-11-29 (end of session, UI work): the emerald look is rolled out to the whole customer app (dashboard only; the operator app is unchanged), with no glows (neutral shadows). Home (`/`) was rebuilt like the owner's reference screenshots: header buttons, stat cards (credit, requests, spend, savings), token strip, 7-day spend chart + Top models + Top providers, Recent requests + "Make it better and cheaper" card, Quick start code box and Quick actions; each panel has its own "Not available right now" fallback. The setup checklist is its own page `/get-started` (Home has only the button). Playground has a chat look (model bar, "How can I help you?" suggestion chips, message box at the bottom, answer as a bubble; still one request per Send). Top bar has the organization selector and a one-click theme toggle; the sidebar keeps the project selector and indented section items. Commits this session: 6e9e972 (rollout, icons, vendor marks, sidebar), cb1ab79 (Home and Playground), and the one after it (see git log). NEXT SESSION: the owner continues with UI (they say what next); then the old open items below (F19 GPU run, PyPI for qantuslab, Phase 4 Security). Known failing specs: dashboard.spec first 3 tests and responsive phone/tablet (expect "organization" in the Home heading; the demo org is "Demo: cheaper models"), keys BYOK (needs the mock gateway; stack is in real-Azure mode), docs tables scroll sideways at 390 px without a keyboard stop (axe scrollable-region-focusable, never covered before). The full a11y sweep was not rerun after the last Home changes (Home and /get-started were checked on their own, light and dark).
 
+UPDATE 2026-11-29 (planning): Phase 4 Security redesigned with the owner: platform security first (P1-P4), then small security-only models in a CPU sidecar (S0, G1-G19), switchable per org and project, flag by default, block on opt-in. Plan: docs/plans/2026-11-29-phase4-security.md; decisions in docs/decisions.md (2026-11-29). Next Phase 4 module: P1. No code changed.
+
 (Older state notes follow.)
 
 **STATE (2026-11-25, end of day): the Azure-only plan (`docs/plans/2026-11-22-azure-only.md`) is DONE: M0, Z0-Z8, A1, C1-C4, R1 (partly: the user's real Azure resource has ONE deployment, gpt-6-sol), B1, S1, H1; everything is committed (last commit 8013a9a). Extras added after the plan: Playground and all model pickers offer only callable models, x-gateway-warning for empty answers of reasoning models, scripts/dev-real.sh (dev stack against the real resource), the operator Prices sheet (bulk price edit + markup) at admin :3100/prices, an operator login (operator@gateway.local, dev only). NEXT (2026-11-26): Phase 5 own models, F1-F14 and F17 DONE, next F15 (canary + rollback), then F16, F18, F19 (ask first), F20 (plan docs/plans/2026-11-26-phase5-own-model.md, checklist "Phase 5: customers' own models" below); Phase 4 security moved after Phase 5 (user's choice). Older state follows. (2026-11-19, later): E2 done, the operator tools now live ONLY in `admin/`. Phases 0-3 are COMPLETE, plus Bedrock, the catalog check, the catalog admin with provider offers and provider pinning (A-D, committed), and the separate operator admin app (session E1 built, see the checklist below). NEXT: ask the user what else (first real keys + Check models, billing-worker fix for deleted orgs, Phase 4 Security). Razorpay 2.9 ON HOLD, Vertex 1.22 deferred. START THE APP: `scripts/dev-up.sh` (dashboard :3000, operator app :3100, gateway :8086 with mock providers). New teammate? Read `docs/team-guide/SETUP.md`, `docs/team-guide/DEVELOPMENT.md`, `CLAUDE.md`, `docs/team-guide/PROMPTS.md`.**
@@ -190,14 +192,31 @@ Session prompt: docs/team-guide/PROMPTS.md section 3 with <ID> = the F module an
 - [ ] Azure deployments check, scheduled catalog check, catalog-check add/fix buttons
 - [ ] Phase 3 gaps: cascade on /v1/messages and /v1/responses, quick judge, auto-created trial monitors, warning when request bodies are not stored
 
-## Phase 4: Security (guardrails last; order: 4.7, 4.5, 4.1-4.4, 4.6)
-- [ ] 4.1 Guardrail service skeleton
-- [ ] 4.2 PII + secrets
-- [ ] 4.3 Injection + moderation
-- [ ] 4.4 Topic rules + output checks
-- [ ] 4.5 Security policies + routing policy
-- [ ] 4.6 Security dashboard + review queue
-- [ ] 4.7 Platform security (audit UI, IP allowlist, SSO, 2FA)
+## Phase 4: Security (plan: docs/plans/2026-11-29-phase4-security.md; order as listed)
+- [ ] P1 Audit log screen
+- [ ] P2 IP allowlist screen
+- [ ] P3 Two-factor login (TOTP)
+- [ ] P4 SSO (SAML), ask first
+- [ ] S0 Model shortlist and decision (no code)
+- [ ] G1 Azure filter results
+- [ ] G2 Policy data model (org baseline + project override)
+- [ ] G3 Security settings screens
+- [ ] G4 Guard engine + L0 rules + flag sink
+- [ ] G5 Judge view (security slice)
+- [ ] G6 Sidecar skeleton (mock mode)
+- [ ] G7 Prompt injection / jailbreak model
+- [ ] G8 Inline block mode, hardened
+- [ ] G9 PII by model
+- [ ] G10 Harmful content
+- [ ] G11 Agent and tool abuse
+- [ ] G12 Streaming hold-back
+- [ ] G13 Topic/keyword rules + output JSON schema
+- [ ] G14 Routing policy (trains_on_data, region)
+- [ ] G15 Security dashboard
+- [ ] G16 Review queue
+- [ ] G17 Security spike alert
+- [ ] G18 Grey-zone LLM judge (background)
+- [ ] G19 (later) Retrain detectors from review labels
 
 ## Phase 5: Own-model pipeline (5.7/5.8 moved to 3.13/3.14)
 - [ ] 5.1 Opt-in collection
