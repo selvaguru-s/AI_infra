@@ -16,6 +16,7 @@ export type AuditRow = {
 export const AUDIT_AREAS = {
   keys: { label: "API keys", types: ["api_key"] },
   members: { label: "Members and invites", types: ["org_members", "org_invite"] },
+  organization: { label: "Organization and sign-in", types: ["orgs"] },
   projects: { label: "Projects", types: ["projects"] },
   credentials: { label: "Provider keys", types: ["provider_credentials"] },
   billing: { label: "Billing", types: ["org_billing", "org_balances"] },
@@ -91,6 +92,9 @@ const SPECIAL: Record<string, string> = {
   "member.invited": "Invited a member",
   "member.invite_revoked": "Cancelled an invite",
   "member.joined": "Joined the organization",
+  "member.mfa_reset": "Two-factor login was reset by support",
+  "org.mfa_required": "Required two-factor login",
+  "org.mfa_not_required": "Stopped requiring two-factor login",
   "org_members.insert": "Added a member",
   "org_members.update": "Changed a member's role",
   "org_members.delete": "Removed a member",

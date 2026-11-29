@@ -25,6 +25,7 @@ export const PAGE_HELP: Record<string, { title: string; text: string }> = {
   "/alerts": { title: "Alerts", text: "Get told (by email, Slack or webhook) when spending jumps, errors rise, answers get slow or a provider is down." },
   "/billing": { title: "Billing", text: "Your prepaid credit. Requests are paid from it; add more any time. Pricing and every payment are listed here." },
   "/members": { title: "Members", text: "Who can access this organization and what each person may do." },
+  "/account": { title: "Account security", text: "Your own sign-in: turn two-factor login on or off." },
   "/audit": { title: "Audit log", text: "Who changed what in this organization, and when. Only owners and admins can see it." },
   "/settings": { title: "Settings", text: "Organization-wide choices, such as whether prompts and answers are stored in Logs and for how long." },
 };

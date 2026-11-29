@@ -7,8 +7,9 @@ import { createClient } from "@/lib/supabase/server";
 export default async function SettingsPage() {
   const ctx = await requireCap("org.settings");
   const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
   const [{ data }, proj, trainingRow] = await Promise.all([
-    supabase.from("orgs").select("store_bodies, retention_days, default_model").eq("id", ctx.org.id).single(),
+    supabase.from("orgs").select("store_bodies, retention_days, default_model, require_mfa").eq("id", ctx.org.id).single(),
     ctx.project ? supabase.from("projects").select("routing_settings, cache_settings").eq("id", ctx.project.id).single() : Promise.resolve({ data: null }),
     ctx.project ? supabase.from("project_training_settings").select("collect, accepted_at").eq("project_id", ctx.project.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
@@ -29,6 +30,7 @@ export default async function SettingsPage() {
       projectName={ctx.project?.name ?? null} models={chatModels}
       platformDefault={process.env.PLATFORM_DEFAULT_MODEL ?? "gpt-5-mini"}
       cache={cache} canEditProject={can(ctx.role, "projects.manage")} training={training}
+      mfa={{ on: !!data?.require_mfa, isOwner: ctx.role === "owner", verified: claims?.claims?.aal === "aal2" }}
     />
   );
 }

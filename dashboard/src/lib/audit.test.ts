@@ -27,6 +27,8 @@ describe("describeAction", () => {
     expect(describeAction({ action: "api_key.revoke", target_type: "api_key" })).toBe("Revoked an API key");
     expect(describeAction({ action: "member.invited", target_type: "org_invite" })).toBe("Invited a member");
     expect(describeAction({ action: "org_members.update", target_type: "org_members" })).toBe("Changed a member's role");
+    expect(describeAction({ action: "org.mfa_required", target_type: "orgs" })).toBe("Required two-factor login");
+    expect(describeAction({ action: "member.mfa_reset", target_type: "org_members" })).toBe("Two-factor login was reset by support");
   });
   it("builds a sentence for the generic table triggers", () => {
     expect(describeAction({ action: "projects.insert", target_type: "projects" })).toBe("Created a project");

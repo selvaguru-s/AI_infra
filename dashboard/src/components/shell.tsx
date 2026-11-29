@@ -145,6 +145,7 @@ function Header({ email, role, orgs, orgId }: { email: string; role: Role; orgs:
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel className="truncate font-normal text-muted-foreground">{email}</DropdownMenuLabel>
             <DropdownMenuSeparator />
+            <DropdownMenuItem asChild><Link href="/account"><ShieldCheck aria-hidden />Account security</Link></DropdownMenuItem>
             <DropdownMenuItem disabled={pending} onSelect={() => start(() => signOut())}><LogOut aria-hidden />Sign out</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

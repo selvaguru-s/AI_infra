@@ -979,3 +979,11 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Key changes apply at once (owner's choice over "keep 60 s" or "lower the TTL"). New endpoint POST /admin/v1/keys/refresh {key_id}: the caller's session token must see the key under RLS (owner, admin, developer), then the gateway reads the hash with the service key and calls keystore.Cache.Expire. Expire marks the cached entry out of date instead of deleting it, so a Supabase outage still falls back to the stale entry as before. Rate limited to 30 per key per minute. It never returns key data.
 - The refresh is best effort: if it fails, the dashboard says the change applies within a minute (the cache TTL). Other cached key settings that come from the org (for example the credential mode on the Provider keys page) still take up to a minute; not changed here.
 
+## 2026-11-29: P3a two-factor login (customers)
+- P3 is split: P3a customers (done), P3b operators (next). Why: making is_platform_admin() need 2FA breaks 17 SQL tests, 4 Python e2e scripts and 10 operator-app specs that sign in with a password only; that is a session of its own.
+- TOTP through Supabase Auth MFA (on by default in the hosted project; checked by enrolling a throwaway user). No SMS, no recovery codes (Supabase has none): a lost phone is reset by an operator with scripts/operator.sh mfa-reset after checking it is the person (owner's choice).
+- Enforced in the database (owner's choice): private.has_role also requires the JWT claim aal = 'aal2' when the org has require_mfa. Orgs without the requirement are unchanged. One function, so every RLS rule and org-scoped function follows. API keys and the gateway are not affected (they do not use sessions).
+- Only owners may switch the requirement, and only from a 2FA-verified session (so an owner cannot lock the org without having 2FA, and a stolen password cannot switch it off). It is audited (org.mfa_required / org.mfa_not_required).
+- A user who has an authenticator is always asked for the code at sign-in, even when no org requires it (standard behaviour; the database only enforces it where required).
+- my_mfa_state() returns only the caller's own facts (has a verified TOTP factor, session level, names of their orgs that require it); never the factor secret.
+

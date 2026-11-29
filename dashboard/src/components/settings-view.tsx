@@ -8,12 +8,14 @@ import { PageHeader } from "@gateway/ui/components/page-header";
 import { SimpleSelect, SwitchField, TextInput } from "@gateway/ui/components/form";
 import { Button } from "@gateway/ui/components/ui/button";
 import { TrainingSettingsCard } from "@/components/training-settings-card";
+import { OrgMfaCard } from "@/components/org-mfa-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 
-export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defaults, projectName, models, platformDefault, cache, canEditProject, training }: {
+export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defaults, projectName, models, platformDefault, cache, canEditProject, training, mfa }: {
   orgId: string; orgName: string; storeBodies: boolean; retentionDays: number;
   defaults: { org: string; project: string; unknownToDefault: boolean }; projectName: string | null; models: string[]; platformDefault: string;
   cache: CacheInput; canEditProject: boolean; training: { collect: boolean; acceptedAt: string | null } | null;
+  mfa: { on: boolean; isOwner: boolean; verified: boolean };
 }) {
   const [c, setC] = useState({ ...cache, exactTtl: String(cache.exactTtlMinutes), semanticTtl: String(cache.semanticTtlMinutes), thresholdText: cache.threshold.toFixed(2) });
   const setCache = (patch: Partial<typeof c>) => setC({ ...c, ...patch });
@@ -29,6 +31,7 @@ export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defau
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <PageHeader title="Settings" description={orgName} />
       <FlashAlert flash={flash} />
+      <OrgMfaCard orgId={orgId} on={mfa.on} isOwner={mfa.isOwner} verified={mfa.verified} />
       <Card>
         <CardHeader>
           <CardTitle>Request log privacy and retention</CardTitle>

@@ -5,6 +5,9 @@
 #                                        or set OPERATOR_PASSWORD for scripts) and makes it an operator
 #   scripts/operator.sh list             shows the operators
 #   scripts/operator.sh remove <email>   takes the operator role away (the sign-in user stays)
+#   scripts/operator.sh mfa-reset <email> removes the person's two-factor login (lost phone), after you have checked it is
+#                                        them; they set it up again at the next sign-in. Written to the audit log of each of
+#                                        their organizations.
 set -euo pipefail
 . "$(dirname "$0")/paths.sh"
 : "${SUPABASE_DB_URL:?}"
@@ -36,5 +39,22 @@ case "$cmd" in
     n=$(db -v email="$email" -At <<<"with d as (delete from public.platform_admins where user_id in (select id from auth.users where lower(email) = lower(:'email')) returning 1) select count(*) from d;")
     echo "removed: $n"
     ;;
-  *) echo "usage: operator.sh add|list|remove [email]"; exit 2 ;;
+  mfa-reset)
+    [ -n "$email" ] || { echo "usage: operator.sh mfa-reset <email>"; exit 2; }
+    : "${SUPABASE_URL:?}" "${SECRET:=${SUPABASE_SECRET_KEY:?}}"
+    uid=$(db -v email="$email" -At <<<"select id from auth.users where lower(email) = lower(:'email');")
+    [ -n "$uid" ] || { echo "No user with that email."; exit 1; }
+    api="${SUPABASE_URL%/}/auth/v1/admin/users/$uid/factors"
+    ids=$(curl -s "$api" -H "apikey: $SECRET" -H "Authorization: Bearer $SECRET" | jq -r '.[]?.id // empty')
+    n=0
+    for f in $ids; do
+      code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$api/$f" -H "apikey: $SECRET" -H "Authorization: Bearer $SECRET")
+      [ "$code" -lt 300 ] || { echo "Could not remove a factor (HTTP $code)."; exit 1; }
+      n=$((n + 1))
+    done
+    db -v uid="$uid" -v email="$email" -At <<<"insert into public.audit_log (org_id, actor, action, target_type, target_id, metadata)
+      select m.org_id, null, 'member.mfa_reset', 'org_members', :'uid', jsonb_build_object('email', :'email') from public.org_members m where m.user_id = :'uid'::uuid;" >/dev/null
+    echo "Removed $n two-factor factor(s) for $email. They set it up again at the next sign-in."
+    ;;
+  *) echo "usage: operator.sh add|list|remove|mfa-reset [email]"; exit 2 ;;
 esac

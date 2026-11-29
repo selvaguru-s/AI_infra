@@ -42,8 +42,15 @@ export const getContext = cache(async (): Promise<AppContext> => {
     const { data } = await supabase.from("org_members").select("role, orgs(id, name)").eq("user_id", uid).order("created_at");
     return (data ?? []) as unknown as { role: string; orgs: { id: string; name: string } | null }[];
   };
+  // Phase 4 P3a: a session that has not passed two-factor login yet is sent to /mfa when the user has an authenticator (enter
+  // the code) or when one of their organizations requires it (set one up). The database hides such an organization's data
+  // from this session anyway; this only explains it. Runs alongside the other queries, and not at all once the session is aal2.
+  const aal2 = auth?.claims?.aal === "aal2";
+  const mfaState = aal2 ? Promise.resolve(null) : supabase.rpc("my_mfa_state").then((r) => r.data as { has_factor?: boolean; required_by?: string[] } | null);
   // join any orgs that invited this (verified) email; a no-op for most requests, so it runs alongside the membership query
-  const [{ data: joined }, first] = await Promise.all([supabase.rpc("accept_my_invites"), loadMemberships()]);
+  const [{ data: joined }, first, mfa] = await Promise.all([supabase.rpc("accept_my_invites"), loadMemberships(), mfaState]);
+  if (mfa?.has_factor) redirect("/mfa");
+  if (mfa?.required_by?.length) redirect("/mfa");
   const joinedOrgs = typeof joined === "number" ? joined : 0;
   const rows = joinedOrgs > 0 ? await loadMemberships() : first;
 
