@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTransition } from "react";
-import { Sparkles, BarChart3, Bell, PiggyBank, FileText, Database, ClipboardCheck, Activity, Lightbulb, Shuffle, Bot, Boxes, Split, CreditCard, FlaskConical, FolderKanban, Home, KeyRound, LogOut, Menu, PanelLeft, Plug, ScrollText, Settings, Users, X, type LucideIcon } from "lucide-react";
+import { Sparkles, BarChart3, Bell, PiggyBank, FileText, Database, ClipboardCheck, Activity, Lightbulb, Shuffle, Bot, Boxes, Split, CreditCard, FlaskConical, FolderKanban, Home, KeyRound, LogOut, Menu, PanelLeft, Plug, ScrollText, Settings, ShieldCheck, Users, X, type LucideIcon } from "lucide-react";
 import { navSections, ROLE_LABEL, type Role } from "@/lib/roles";
 import { PAGE_HELP } from "@/lib/help";
 import { signOut, switchOrg, switchProject } from "@/app/(app)/actions";
@@ -32,7 +32,7 @@ type Props = {
 
 const ICON: Record<string, LucideIcon> = {
   "/": Home, "/projects": FolderKanban, "/keys": KeyRound, "/playground": FlaskConical, "/credentials": Plug, "/models": Boxes, "/agents": Bot, "/rules": Split, "/savings": PiggyBank, "/advisor": Lightbulb, "/routing": Shuffle, "/prompts": FileText, "/training": Database, "/own-models": Sparkles, "/datasets": Database, "/evals": ClipboardCheck, "/quality": Activity,
-  "/usage": BarChart3, "/logs": ScrollText, "/alerts": Bell, "/billing": CreditCard, "/members": Users, "/settings": Settings,
+  "/usage": BarChart3, "/logs": ScrollText, "/alerts": Bell, "/billing": CreditCard, "/members": Users, "/settings": Settings, "/audit": ShieldCheck,
 };
 
 export function Brand() {

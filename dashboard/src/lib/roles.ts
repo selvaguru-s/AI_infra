@@ -90,6 +90,7 @@ export const NAV: NavItem[] = [
   { href: "/billing", label: "Billing", cap: "billing.view", group: "Account" },
   { href: "/members", label: "Members", cap: "members.view", group: "Account" },
   { href: "/settings", label: "Settings", cap: "org.settings", group: "Account" },
+  { href: "/audit", label: "Audit log", cap: "org.settings", group: "Account" },
 ];
 
 /** Visible entries grouped for the sidebar: [undefined, top items], then each group that has something to show. */

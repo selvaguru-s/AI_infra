@@ -967,3 +967,10 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Platform security (audit log screen, IP allowlist screen, 2FA, SSO) comes first. SSO asks first (it may need a paid Supabase plan).
 - Grey-zone cases go to a background LLM judge later (G18): an Azure model through the gateway until a GPU host exists. It only flags and feeds the review queue.
 - Pricing of security checks: decided later, before real customers use them.
+
+## 2026-11-29: P1 audit log screen
+- The page is `/audit` in the Account group, for owners and admins (cap org.settings, the same roles as the RLS policy audit_log_select). It reads audit_log as the signed-in user; no new function and no service key.
+- Actor names come from list_org_members. A user who is not a member is shown as "Platform operator" for billing and own-model actions, otherwise "Former member". A null actor is "System".
+- Worker bookkeeping is not an audit event. Migration 20261129000001 changes private.audit_row so an UPDATE that only touches bookkeeping columns writes no row: quality_monitors (scan_cursor, last_run_at, lease_until, status, status_note), eval_runs (status, progress, totals, error, start/finish/heartbeat times) and datasets (size, report). A no-op update writes no row either, and updated_at is ignored on every table (migration 20261129000002: the guard triggers stamp it on every update, so it always looked changed). Inserts and deletes are always written. Why: these rows were about 70% of the log and hid real changes.
+- Rows written before the migration cannot be removed (append-only by design), so the page hides system updates on those three tables unless "Show automatic changes" is On.
+

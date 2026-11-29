@@ -193,7 +193,7 @@ Session prompt: docs/team-guide/PROMPTS.md section 3 with <ID> = the F module an
 - [ ] Phase 3 gaps: cascade on /v1/messages and /v1/responses, quick judge, auto-created trial monitors, warning when request bodies are not stored
 
 ## Phase 4: Security (plan: docs/plans/2026-11-29-phase4-security.md; order as listed)
-- [ ] P1 Audit log screen
+- [x] P1 Audit log screen (2026-11-29): `/audit` under Account (owners and admins; RLS `audit_log_select` decides), plain-word rows (lib/audit.ts), filters area / who / period, keyset paging, "Show automatic changes" switch (Off by default). Found and fixed: ~23k of 32k audit rows were worker bookkeeping (monitor cursor/lease every minute, eval progress, dataset size); migrations 20261129000001 + 20261129000002 make `private.audit_row` skip updates that touch only those columns, and ignore `updated_at` everywhere (the first alone did not stop it: guard triggers stamp updated_at on every update; both APPLIED to hosted Supabase with the owner's OK; checked live: 0 new system rows in 2 minutes while the monitor worker ran). Verified: vitest 12 new, SQL test audit_bookkeeping_p1 (backdates updated_at so it reproduces the live worker; fails without the fix), Playwright audit.spec 4 + a11y/sidebar/shell/help 12. make test-rls: audit_bookkeeping_p1 and the generic RLS suite (51 tables) pass; 3 OLD tests fail on hosted data state, not on this change (own_model_operator_f10a "list filters by status", relabel_f6 "no teacher before the operator allows one", tunable_base_models_f7 "four placeholder models switched off": the hosted DB now has 6 base models, 2 enabled); left as they are.
 - [ ] P2 IP allowlist screen
 - [ ] P3 Two-factor login (TOTP)
 - [ ] P4 SSO (SAML), ask first
