@@ -29,11 +29,19 @@ export const MODE_HINT: Record<Mode, string> = {
 export const FAIL_LABEL: Record<Fail, string> = { open: "Let the request through", closed: "Refuse the request" };
 export const STAGE_LABEL: Record<Stage, string> = { in: "What you send (prompts)", out: "What comes back (answers)", both: "Both" };
 
+const RULES_NOTE = "Found by patterns and checksums, so something without a recognizable shape can be missed. Only what people send (not your own system prompt) and what the model answers is checked. A streamed answer is watched and recorded after it ends; it cannot be hidden or refused yet.";
+
 /** Plain-words names for the guardrails. An id the database knows but this list does not is shown by its id. */
-export const GUARDRAIL_TEXT: Record<string, { name: string; what: string }> = {
+export const GUARDRAIL_TEXT: Record<string, { name: string; what: string; note?: string }> = {
   injection: { name: "Prompt injection", what: "Text that tries to take over the model, such as “ignore your instructions”, also when it is hidden in a document or a tool result." },
-  secrets: { name: "Secrets and keys", what: "API keys, tokens and passwords that end up in a prompt or an answer." },
-  pii: { name: "Personal data", what: "Names, email addresses, phone numbers, card and ID numbers." },
+  secrets: {
+    name: "Secrets and keys", what: "API keys, tokens and passwords that end up in a prompt or an answer.",
+    note: RULES_NOTE,
+  },
+  pii: {
+    name: "Personal data", what: "Email addresses, phone numbers, card, bank account (IBAN), IP address, Aadhaar and PAN numbers.",
+    note: RULES_NOTE + " Names and street addresses are not found yet.",
+  },
   harm: { name: "Harmful content", what: "Hateful, violent or abusive text." },
   tool_abuse: { name: "Dangerous tool calls", what: "A model asking to run shell commands, destructive database queries or to reach files it should not." },
   prompt_leak: { name: "System prompt leaks", what: "An answer that repeats your hidden instructions." },
@@ -44,7 +52,7 @@ export const GUARDRAIL_TEXT: Record<string, { name: string; what: string }> = {
  * Guardrails whose check really runs in the gateway. A switch for any other guardrail is saved but does nothing yet, and the page
  * says so ("Not active yet"). Each later module (G4 to G11) adds its id here in the same change that makes the check run.
  */
-export const ENFORCED: ReadonlySet<string> = new Set<string>([]);
+export const ENFORCED: ReadonlySet<string> = new Set<string>(["secrets", "pii"]); // G4: the rule checks run in the gateway
 export const isEnforced = (id: string) => ENFORCED.has(id);
 
 export const guardrailName = (id: string) => GUARDRAIL_TEXT[id]?.name ?? id;

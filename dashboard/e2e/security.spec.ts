@@ -3,8 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { deleteUserAndPersonalOrgs, ensureUser, insertRows, listUserIds, PASSWORD, rows } from "./helpers";
 
 // Phase 4 G3: the Security page. An owner sets the organization's baseline and a project's own settings; the database merges them so a
-// project is never weaker than the baseline. Real database, real sign-in; the checks themselves are not built yet, so the page says
-// "Not active yet" next to every guardrail.
+// project is never weaker than the baseline. Real database, real sign-in. A guardrail whose check does not exist yet says "Not active yet".
 const OWNER = "security-owner-e2e@gateway.local";
 let orgId = "";
 let projectId = "";
@@ -56,6 +55,10 @@ test.describe.serial("security page", () => {
     await org.getByRole("combobox", { name: "Prompt injection: what to do" }).click();
     await page.getByRole("option", { name: "Refuse the request" }).click();
     await org.getByRole("switch", { name: "Personal data: on or off" }).click();
+    // personal data has a working check (G4): no "Not active yet", and the card says honestly what it can miss
+    await expect(org.getByTestId("guardrail-pii")).not.toContainText("Not active yet");
+    await expect(org.getByTestId("note-pii")).toContainText("patterns and checksums");
+    await expect(org.getByTestId("guardrail-injection")).toContainText("Not active yet");
     await expect(org.getByRole("button", { name: "Save" })).toBeEnabled();
     await org.getByRole("button", { name: "Save" }).click();
     await expect(org.getByRole("button", { name: "Save" })).toBeDisabled(); // only a successful save makes the stored policy equal the draft

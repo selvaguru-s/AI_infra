@@ -1,0 +1,190 @@
+"""Security guardrails, rule layer (Phase 4 G4), end to end: real Supabase (an owner sets the policies through the real functions), the gateway on
+the mock LLM, a real logworker, securityworker and ClickHouse. The checks:
+  - an organization baseline (secrets: refuse what people send) reaches every project under it, and a project adds its own rules on top
+  - refuse (block), hide (mask) and watch (flag) on what is sent, and hide/refuse on the answer; a stream is only watched, never cut
+  - what the guardrails found lands in ClickHouse security_events (kind and count, never the text) and in the request log's guardrail_flags
+  - watching adds no waiting time (alternating requests with and without a flag policy)
+GATEWAY_URL: a gateway on the MOCK LLM (default http://localhost:8086). Needs ClickHouse, Redis, /tmp/logworker-bin and /tmp/securityworker-bin."""
+import os, sys, time, json, statistics, subprocess, urllib.request, urllib.error
+import supa
+
+GW = os.environ.get("GATEWAY_URL", "http://localhost:8086")
+CH = os.environ.get("CLICKHOUSE_URL", "http://localhost:8123")
+LOGW = os.environ.get("LOGWORKER_BIN", "/tmp/logworker-bin")
+SECW = os.environ.get("SECURITYWORKER_BIN", "/tmp/securityworker-bin")
+KEY = "sk-abcdefghijklmnopqrstuvwx"
+MAIL = "ana.lopez@example.com"
+fails = 0
+
+
+def check(ok, msg):
+    global fails
+    print(("ok:   " if ok else "FAIL: ") + msg)
+    fails += 0 if ok else 1
+
+
+def chq(sql):
+    return urllib.request.urlopen(urllib.request.Request(CH + "/", data=sql.encode(), method="POST"), timeout=30).read().decode().rstrip("\n")
+
+
+def retry(fn, *a):
+    for attempt in range(6):  # the hosted database is reached over the internet: a DNS blip must not end the run
+        try:
+            return fn(*a)
+        except OSError:
+            if attempt == 5:
+                raise
+            time.sleep(4)
+
+
+def post(path, body, secret, headers=None):
+    h = {"content-type": "application/json", "authorization": "Bearer " + secret, **(headers or {})}
+    req = urllib.request.Request(GW + path, data=json.dumps(body).encode(), headers=h, method="POST")
+    try:
+        r = urllib.request.urlopen(req, timeout=60)
+        return r.status, {k.lower(): v for k, v in r.headers.items()}, r.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, {k.lower(): v for k, v in e.headers.items()}, e.read().decode()
+
+
+def chat(secret, text, stream=False, system="Mail support@company.example for help."):
+    return post("/v1/chat/completions", {"model": "gpt-5-mini", "stream": stream, "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}]}, secret)
+
+
+def events(kid, n, timeout=25):
+    """The events of one key, once at least n are stored: [(guardrail, label, action, stage, count)]."""
+    end = time.time() + timeout
+    while True:
+        out = chq(f"SELECT guardrail, label, action, stage, count FROM gateway.security_events WHERE key_id = '{kid}' ORDER BY created_at, guardrail, label, stage FORMAT TSV")
+        rows = [tuple(l.split("\t")) for l in out.splitlines() if l]
+        if len(rows) >= n or time.time() > end:
+            return rows
+        time.sleep(0.4)
+
+
+def log_row(rid, timeout=25):
+    end = time.time() + timeout
+    while time.time() < end:
+        out = chq(f"SELECT status, error_code, guardrail_flags FROM gateway.requests WHERE request_id = '{rid}' FORMAT TSV")
+        if out:
+            return out.split("\t")
+        time.sleep(0.4)
+    return None
+
+
+def set_policy(jwt, fn, arg, policy):
+    st, r = retry(supa.as_user, jwt, "POST", f"/rest/v1/rpc/{fn}", {arg[0]: arg[1], "p_policy": policy})
+    assert st in (200, 204), (fn, st, r)
+
+
+def g(mode, stage, **kw):
+    return {"mode": mode, "stage": stage, **kw}
+
+
+# ---- setup: organization A has a baseline; its projects add their own rules. Organization B has no policy at all (the control).
+jwtA, orgA, p_base = retry(supa.owner_setup, "sec-e2e-a@gateway.local", "sec-base")
+_, _, p_flag = retry(supa.owner_setup, "sec-e2e-a@gateway.local", "sec-flag")
+_, _, p_mask = retry(supa.owner_setup, "sec-e2e-a@gateway.local", "sec-mask")
+_, _, p_out = retry(supa.owner_setup, "sec-e2e-a@gateway.local", "sec-out")
+_, _, p_outblock = retry(supa.owner_setup, "sec-e2e-a@gateway.local", "sec-outblock")
+jwtB, orgB, p_none = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-none")
+_, _, p_watch = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-watch")
+
+set_policy(jwtA, "set_org_security_policy", ("p_org", orgA), {"guardrails": {"secrets": g("block", "in")}})
+set_policy(jwtA, "set_project_security_policy", ("p_project", p_base), {})
+set_policy(jwtA, "set_project_security_policy", ("p_project", p_flag), {"guardrails": {"pii": g("flag", "both")}})
+set_policy(jwtA, "set_project_security_policy", ("p_project", p_mask), {"guardrails": {"pii": g("mask", "in")}})
+set_policy(jwtA, "set_project_security_policy", ("p_project", p_out), {"guardrails": {"pii": g("mask", "out")}})
+set_policy(jwtA, "set_project_security_policy", ("p_project", p_outblock), {"guardrails": {"pii": g("block", "out")}})
+set_policy(jwtB, "set_org_security_policy", ("p_org", orgB), {})
+set_policy(jwtB, "set_project_security_policy", ("p_project", p_none), {})
+set_policy(jwtB, "set_project_security_policy", ("p_project", p_watch), {"guardrails": {"pii": g("flag", "both"), "secrets": g("flag", "both")}})
+
+keys = {name: retry(supa.new_key, j, o, p, name) for name, j, o, p in (
+    ("base", jwtA, orgA, p_base), ("flag", jwtA, orgA, p_flag), ("mask", jwtA, orgA, p_mask), ("out", jwtA, orgA, p_out), ("outblock", jwtA, orgA, p_outblock),
+    ("none", jwtB, orgB, p_none), ("watch", jwtB, orgB, p_watch))}
+sec = {k: v[0] for k, v in keys.items()}
+kid = {k: v[1] for k, v in keys.items()}
+
+workers = [subprocess.Popen([b], env={**os.environ, "WORKER_ID": "sec-e2e", "CLICKHOUSE_URL": CH}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for b in (LOGW, SECW)]
+try:
+    # ---- the baseline reaches a project that has no rules of its own
+    st, h, b = chat(sec["base"], "Say hello in five words.")
+    check(st == 200 and "Mock reply" in b, f"a clean request passes ({st})")
+    st, h, b = chat(sec["base"], f"my key is {KEY}")
+    e = json.loads(b).get("error", {})
+    check(st == 400 and e.get("code") == "blocked_by_security_policy" and "secrets (secret)" in e.get("message", "") and KEY not in b, f"the baseline refuses a secret in a project with no rules of its own: {e.get('message')}")
+    r = log_row(h["x-request-id"])
+    check(r == ["400", "blocked_by_security_policy", "secrets:block:in"], f"the request log says what was done: {r}")
+    ev = events(kid["base"], 1)
+    check(ev == [("secrets", "secret", "block", "in", "1")], f"security_events has the finding, kind and count only: {ev}")
+    check(chq(f"SELECT count() FROM gateway.security_events WHERE key_id = '{kid['base']}' AND (position(label, 'sk-') > 0)") == "0", "the matched text is nowhere in the event")
+
+    # ---- a project's own rule: watch personal data in prompts and answers; the baseline's refusal still applies
+    st, h, b = chat(sec["flag"], f"write to {MAIL} please")
+    check(st == 200 and MAIL in b, f"watching does not change the request: the model saw the address and echoed it ({st})")
+    st2, h2, b2 = chat(sec["flag"], f"key {KEY}")
+    check(st2 == 400, f"the organization's baseline still refuses a secret here ({st2})")
+    ev = events(kid["flag"], 3)
+    got = {(x[0], x[1], x[2], x[3]) for x in ev}
+    check(("pii", "email", "flag", "in") in got and ("pii", "email", "flag", "out") in got and ("secrets", "secret", "block", "in") in got, f"flag events for the prompt and the answer, and the refusal: {sorted(got)}")
+
+    # ---- a stream is delivered as it is and only watched afterwards
+    st, h, b = chat(sec["flag"], f"[[mock:words=6]] stream to {MAIL}", stream=True)
+    check(st == 200 and "[DONE]" in b, f"a stream is not cut ({st})")
+    time.sleep(0.5)
+    ev = events(kid["flag"], 5)
+    check(len([x for x in ev if x[3] == "in" and x[0] == "pii"]) >= 2, f"the streamed prompt was watched too: {len(ev)} events")
+
+    # ---- hide what people send
+    st, h, b = chat(sec["mask"], f"please write to {MAIL} about the invoice")
+    check(st == 200 and MAIL not in b and "[EMAIL]" in b, f"mask on input: the model only saw the placeholder, so its echo has no address ({st})")
+    ev = events(kid["mask"], 1)
+    check(ev and ev[0][:4] == ("pii", "email", "mask", "in"), f"mask event: {ev}")
+
+    # ---- the answer: hide, or refuse
+    st, h, b = chat(sec["out"], f"echo this: {MAIL}")
+    check(st == 200 and MAIL not in b and "[EMAIL]" in b, f"mask on the answer: the caller sees the placeholder ({st})")
+    st, h, b = chat(sec["outblock"], f"echo this: {MAIL}")
+    e = json.loads(b).get("error", {})
+    check(st == 400 and e.get("code") == "blocked_by_security_policy" and "withheld" in e.get("message", "") and MAIL not in b, f"block on the answer: refused, text never shown ({st}): {e.get('message')}")
+    r = log_row(h["x-request-id"])
+    check(r is not None and r[0] == "400" and r[2] == "pii:block:out", f"the log: {r}")
+    cost = chq(f"SELECT cost_usd > 0 FROM gateway.requests WHERE request_id = '{h['x-request-id']}'")
+    check(cost == "1", "the refused answer is still billed (the model was called)")
+
+    # ---- the same refusal through the other two APIs
+    st, h, b = post("/v1/messages", {"model": "gpt-5-mini", "max_tokens": 20, "messages": [{"role": "user", "content": f"key {KEY}"}]}, sec["base"])
+    j = json.loads(b)
+    check(st == 400 and j.get("type") == "error" and "security policy" in j["error"]["message"], f"/v1/messages: Anthropic-shaped refusal ({st})")
+    st, h, b = post("/v1/responses", {"model": "gpt-5-mini", "input": f"key {KEY}"}, sec["base"])
+    check(st == 400 and "blocked_by_security_policy" in b, f"/v1/responses: refusal ({st})")
+
+    # ---- no policy, no marks, no events
+    st, h, b = chat(sec["none"], f"key {KEY} mail {MAIL}")
+    check(st == 200 and KEY in b, f"a project with no policy is left alone ({st})")
+    time.sleep(1.5)
+    check(chq(f"SELECT count() FROM gateway.security_events WHERE key_id = '{kid['none']}'") == "0", "...and has no events")
+    r = log_row(h["x-request-id"])
+    check(r == ["200", "", ""], f"...and an empty guardrail_flags: {r}")
+
+    # ---- watching adds no waiting time: alternate requests with and without a watch-only policy
+    PROMPT = f"please write to {MAIL} about the card 4111 1111 1111 1111 " + "lorem ipsum dolor sit amet " * 60
+    lat = {"none": [], "watch": []}
+    for _ in range(8):  # warm up both keys (key lookup, connections)
+        for k in lat:
+            chat(sec[k], PROMPT)
+    for _ in range(int(os.environ.get("N", "60"))):
+        for k in lat:
+            t = time.perf_counter()
+            st, _, _ = chat(sec[k], PROMPT)
+            lat[k].append((time.perf_counter() - t) * 1000)
+            assert st == 200
+    m = {k: statistics.median(v) for k, v in lat.items()}
+    check(not (m["watch"] > m["none"] * 1.25 and m["watch"] - m["none"] > 2), f"watching adds no waiting time: median {m['none']:.1f} ms without, {m['watch']:.1f} ms with a watch-only policy")
+    ev = events(kid["watch"], 60)
+    check(len(ev) >= 60, f"...while every one of those requests was still checked in the background ({len(ev)} events)")
+finally:
+    for w in workers:
+        w.terminate()
+sys.exit(1 if fails else 0)

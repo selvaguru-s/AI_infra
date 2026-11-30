@@ -77,7 +77,7 @@ func TestASuccessfulRequestProducesTheFullSpanTree(t *testing.T) {
 	if att.Attrs["provider"] != "openai" || att.Attrs["outcome"] != "ok" || att.Status != "ok" || att.Attrs["attempt"] != "1" {
 		t.Fatalf("%+v", att)
 	}
-	if find(r, "guardrails.input")[0].Attrs["stub"] != "true" || find(r, "auth.key_lookup")[0].Attrs["result"] != "valid" {
+	if find(r, "guardrails.input")[0].Attrs["policy"] != "none" || find(r, "auth.key_lookup")[0].Attrs["result"] != "valid" {
 		t.Fatal("stubs are marked; auth records its result")
 	}
 	if root.ParentID != "" || root.Status != "ok" || root.Attrs["http.response.status_code"] != "200" || root.Attrs["org.id"] != "org-1" || root.Attrs["gen_ai.usage.input_tokens"] != "10" ||

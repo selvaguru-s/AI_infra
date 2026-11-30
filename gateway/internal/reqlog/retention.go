@@ -104,7 +104,7 @@ func (c *ClickHouse) ApplyRetention(ctx context.Context, orgs []OrgRetention, no
 	}
 	var n int
 	fmt.Sscanf(out, "%d", &n)
-	for tbl, col := range map[string]string{"requests": "created_at", "request_bodies": "created_at", "spans": "start_time", "training_samples": "created_at"} {
+	for tbl, col := range map[string]string{"requests": "created_at", "request_bodies": "created_at", "spans": "start_time", "training_samples": "created_at", "security_events": "created_at"} {
 		if _, err := c.Exec(ctx, fmt.Sprintf("DELETE FROM %s.%s WHERE %s SETTINGS lightweight_deletes_sync = 2", db, tbl, strings.Join(conds[col], " OR "))); err != nil {
 			return n, err
 		}

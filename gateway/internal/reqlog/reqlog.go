@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/selva/ai-gateway/gateway/internal/keystore"
 )
 
 const (
@@ -86,6 +88,17 @@ type Record struct {
 	// FilterDetail is the compact JSON of the categories that fired, e.g. {"hate":"high"}.
 	Filtered     string `json:"filtered,omitempty"`
 	FilterDetail string `json:"filter_detail,omitempty"`
+	// Phase 4 (G4): what the security guardrails found. GuardrailFlags is the compact list written to the request log
+	// ("secrets:block:in,pii:flag:in"); the events (one per guardrail and kind, never the matched text) go to the security stream.
+	GuardrailFlags string `json:"guardrail_flags,omitempty"`
+	// Verdicts are the findings the request path already has (inline mask/block checks). SecIn and SecOut are copies of the request body and
+	// the answer for the BACKGROUND checks of guardrails in flag mode, and SecPolicy the policy to check them against. None of these is
+	// serialized: the security sink consumes them and forwards the record without them, exactly like TrainReq and TrainResp.
+	Verdicts  []Verdict                `json:"-"`
+	SecIn     []byte                   `json:"-"`
+	SecOut    []byte                   `json:"-"`
+	SecStream bool                     `json:"-"` // SecOut is the raw SSE bytes of a stream, not one JSON body
+	SecPolicy *keystore.SecurityPolicy `json:"-"`
 	// ClassifyBody is the request body kept until the use-case classifier has run (module 3.11b); it never leaves the gateway.
 	ClassifyBody []byte `json:"-"`
 	// TrainReq and TrainResp are the caller-format request and answer bytes copied for training-data collection (Phase 5, F3), ONLY
@@ -93,6 +106,19 @@ type Record struct {
 	// request log: the training sink turns them into a masked sample in the gateway and they are dropped before the record goes on.
 	TrainReq  []byte `json:"-"`
 	TrainResp []byte `json:"-"`
+}
+
+// Verdict is what one guardrail found in one request (Phase 4 G4). It never holds the text that matched: only what kind of thing it was and
+// how many of them there were.
+type Verdict struct {
+	Guardrail string  `json:"guardrail"` // secrets | pii | ...
+	Source    string  `json:"source"`    // rules | model | azure | llm
+	Label     string  `json:"label"`     // what was found: email, card, secret, ...
+	Action    string  `json:"action"`    // flag | mask | block (what was done; never stronger than the policy allowed at that point)
+	Stage     string  `json:"stage"`     // in | out
+	Count     int     `json:"count"`
+	Score     float64 `json:"score"`
+	LatencyMS float64 `json:"latency_ms"`
 }
 
 // Span is one timed step of a request (auth, cache, a provider attempt, ...). Times are Unix microseconds.

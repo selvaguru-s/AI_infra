@@ -1,8 +1,9 @@
 // Package mask is the BASIC masker of Phase 5 (module F2). Before a request or an answer is saved as training data, personal data and
-// secrets in it are replaced by placeholders: [EMAIL], [PHONE], [CARD], [IBAN], [IP], [SECRET].
+// secrets in it are replaced by placeholders: [EMAIL], [PHONE], [CARD], [IBAN], [IP], [SECRET], [AADHAAR], [PAN]. Phase 4 (G4) also uses it as the
+// rule layer of the security guardrails, where MaskKinds lets a caller replace only some kinds while still counting all of them.
 //
 // It is deliberately small, fast and conservative: regular expressions (linear time, no backtracking blow-up) plus checksums (Luhn for
-// cards, mod 97 for IBANs) so that look-alikes such as order numbers and dates are left alone. It CAN miss things (names, addresses,
+// cards, mod 97 for IBANs, Verhoeff for Aadhaar numbers) so that look-alikes such as order numbers and dates are left alone. It CAN miss things (names, addresses,
 // secrets without a known shape); the data-use note tells the customer so. Phase 4 (G2) replaces or extends it behind the Masker
 // interface, so callers (the collector, F3) do not change.
 //
@@ -14,6 +15,7 @@ import (
 	"encoding/json"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -25,6 +27,9 @@ const (
 	KindIBAN   = "iban"
 	KindIP     = "ip"
 	KindSecret = "secret"
+	// Indian identity numbers (Phase 4 G4): the Aadhaar number (12 digits, Verhoeff check digit) and the PAN (tax number, AAAAA9999A)
+	KindAadhaar = "aadhaar"
+	KindPAN     = "pan"
 )
 
 // Counts says how many things of each kind were masked in one call.
@@ -81,74 +86,148 @@ var (
 	rePlusPhone = regexp.MustCompile(`\+\d[\d ()\-.]{6,18}\d`)
 	reUSPhone   = regexp.MustCompile(`(?:\(\d{3}\)\s?|\b\d{3}[ .\-])\d{3}[ .\-]\d{4}\b`)
 	reINPhone   = regexp.MustCompile(`\b[6-9]\d{4}[ \-]?\d{5}\b`)
+	// Aadhaar: 12 digits, the first 2-9, written as one block or as 4-4-4, and the last digit is a Verhoeff check digit
+	reAadhaar = regexp.MustCompile(`\b[2-9]\d{3}[ \-]?\d{4}[ \-]?\d{4}\b`)
+	// PAN: 3 letters, a holder type letter (P person, C company, H HUF, F firm, A AOP, T trust, B body, L local authority, J juridical, G government),
+	// the first letter of the holder's name, 4 digits and a check letter
+	rePAN = regexp.MustCompile(`\b[A-Z]{3}[PCHFATBLJG][A-Z]\d{4}[A-Z]\b`)
 )
 
 // Mask replaces personal data and secrets in text and says what it masked.
 //
 // Speed: a regular expression over 10 KB costs 0.2 to 0.5 ms, so each rule first asks a cheap question (a literal word, or the
 // one-pass scan below) and runs only when the text could match it. Plain text therefore costs well under 1 ms per 10 KB.
-func Mask(text string) (string, Counts) {
+func Mask(text string) (string, Counts) { return MaskKinds(text, nil) }
+
+// MaskKinds is Mask for callers that want only some kinds replaced (Phase 4 G4: a project may hide secrets but only watch for personal
+// data). Every finding of every kind is COUNTED; only the kinds for which replace returns true are replaced (replace == nil replaces all).
+// The counts are the same whatever replace says, so "watch" and "hide" report the same findings.
+func MaskKinds(text string, replace func(kind string) bool) (string, Counts) {
 	if text == "" {
 		return text, nil
 	}
-	c := Counts{}
+	m := &masker{c: Counts{}, replace: replace}
+	s := m.run(text)
+	if len(m.c) == 0 {
+		return s, nil
+	}
+	return s, m.c
+}
+
+// masker is one Mask call. A finding of a kind that must NOT be replaced is swapped for a placeholder made of control characters while
+// the other rules run (so the later rules still see exactly what they saw before, and nothing is counted twice), and swapped back at the end.
+type masker struct {
+	c       Counts
+	replace func(string) bool
+	kept    []string // originals of the findings that are put back
+}
+
+const keepMark = "\x00"
+
+// put returns what a finding is replaced with: the placeholder, or (kind not replaced) a mark that is later swapped back for the original.
+func (m *masker) put(kind, placeholder, original string) string {
+	m.c[kind]++
+	if m.replace == nil || m.replace(kind) {
+		return placeholder
+	}
+	m.kept = append(m.kept, original)
+	return keepMark + strconv.Itoa(len(m.kept)-1) + keepMark
+}
+
+func (m *masker) sub(s string, re *regexp.Regexp, placeholder, kind string, ok func(string) bool) string {
+	return re.ReplaceAllStringFunc(s, func(x string) string {
+		if ok != nil && !ok(x) {
+			return x
+		}
+		return m.put(kind, placeholder, x)
+	})
+}
+
+func (m *masker) restore(s string) string {
+	if len(m.kept) == 0 {
+		return s
+	}
+	var b strings.Builder
+	for {
+		i := strings.Index(s, keepMark)
+		if i < 0 {
+			break
+		}
+		j := strings.Index(s[i+1:], keepMark)
+		if j < 0 {
+			break
+		}
+		n, err := strconv.Atoi(s[i+1 : i+1+j])
+		b.WriteString(s[:i])
+		if err == nil && n >= 0 && n < len(m.kept) {
+			b.WriteString(m.kept[n])
+		}
+		s = s[i+1+j+1:]
+	}
+	b.WriteString(s)
+	return b.String()
+}
+
+func (m *masker) run(text string) string {
 	s := text
 	h := scan(s)
 	ls := strings.ToLower(s)
 
 	// secrets first: they can contain digits, dots and @ that the later rules would otherwise cut up
 	if strings.Contains(s, "-----BEGIN") {
-		s = replaceCount(s, rePrivKey, "[SECRET]", KindSecret, c, nil)
+		s = m.sub(s, rePrivKey, "[SECRET]", KindSecret, nil)
 	}
 	if strings.Contains(s, "eyJ") {
-		s = replaceCount(s, reJWT, "[SECRET]", KindSecret, c, nil)
+		s = m.sub(s, reJWT, "[SECRET]", KindSecret, nil)
 	}
 	if strings.Contains(ls, "bearer") || strings.Contains(ls, "basic") {
-		s = reBearer.ReplaceAllStringFunc(s, func(m string) string {
-			c[KindSecret]++
-			return reBearer.FindStringSubmatch(m)[1] + " [SECRET]" // keep the scheme word
+		s = reBearer.ReplaceAllStringFunc(s, func(x string) string {
+			sub := reBearer.FindStringSubmatch(x)
+			return sub[1] + " " + m.put(KindSecret, "[SECRET]", x[len(sub[1]):]) // keep the scheme word
 		})
 	}
 	if containsAny(s, keyPrefixes) {
-		s = replaceCount(s, reKeyShape, "[SECRET]", KindSecret, c, nil)
+		s = m.sub(s, reKeyShape, "[SECRET]", KindSecret, nil)
 	}
 	if containsAny(ls, keyWords) && strings.ContainsAny(s, ":=") {
-		s = reKeyValue.ReplaceAllStringFunc(s, func(m string) string {
-			sub := reKeyValue.FindStringSubmatch(m)
-			if len(sub) != 3 || strings.HasPrefix(sub[2], "[") { // already masked, or nothing to mask
-				return m
+		s = reKeyValue.ReplaceAllStringFunc(s, func(x string) string {
+			sub := reKeyValue.FindStringSubmatch(x)
+			if len(sub) != 3 || strings.HasPrefix(sub[2], "[") || strings.HasPrefix(sub[2], keepMark) { // already masked, or nothing to mask
+				return x
 			}
-			c[KindSecret]++
-			return sub[1] + "[SECRET]"
+			return sub[1] + m.put(KindSecret, "[SECRET]", sub[2])
 		})
 	}
 	if h.hex32 {
-		s = replaceCount(s, reHex32, "[SECRET]", KindSecret, c, nil)
+		s = m.sub(s, reHex32, "[SECRET]", KindSecret, nil)
 	}
 
 	if strings.Contains(s, "@") {
-		s = replaceCount(s, reEmail, "[EMAIL]", KindEmail, c, nil)
+		s = m.sub(s, reEmail, "[EMAIL]", KindEmail, nil)
 	}
 	if h.ip {
-		s = replaceCount(s, reIPv4, "[IP]", KindIP, c, nil)
+		s = m.sub(s, reIPv4, "[IP]", KindIP, nil)
 	}
 	if h.iban {
-		s = replaceCount(s, reIBAN, "[IBAN]", KindIBAN, c, validIBAN)
+		s = m.sub(s, reIBAN, "[IBAN]", KindIBAN, validIBAN)
 	}
 	if h.card {
-		s = replaceCount(s, reCard, "[CARD]", KindCard, c, validCard)
+		s = m.sub(s, reCard, "[CARD]", KindCard, validCard)
+	}
+	if h.aadhaar {
+		s = m.sub(s, reAadhaar, "[AADHAAR]", KindAadhaar, validAadhaar) // before the phone rules: 12 digits contain 10-digit runs
+	}
+	if mayHavePAN(s) {
+		s = m.sub(s, rePAN, "[PAN]", KindPAN, nil)
 	}
 	if h.phone {
 		if strings.Contains(s, "+") {
-			s = replaceCount(s, rePlusPhone, "[PHONE]", KindPhone, c, validPlusPhone)
+			s = m.sub(s, rePlusPhone, "[PHONE]", KindPhone, validPlusPhone)
 		}
-		s = replaceCount(s, reUSPhone, "[PHONE]", KindPhone, c, nil)
-		s = replaceCount(s, reINPhone, "[PHONE]", KindPhone, c, nil)
+		s = m.sub(s, reUSPhone, "[PHONE]", KindPhone, nil)
+		s = m.sub(s, reINPhone, "[PHONE]", KindPhone, nil)
 	}
-	if len(c) == 0 {
-		return s, nil
-	}
-	return s, c
+	return m.restore(s)
 }
 
 // Literal words that a secret rule needs somewhere in the text (keyWords are matched against the lower-cased text).
@@ -167,7 +246,7 @@ func containsAny(s string, words []string) bool {
 }
 
 // hints says which digit and hex rules could match; one pass over the text, no allocation.
-type hints struct{ hex32, card, phone, ip, iban bool }
+type hints struct{ hex32, card, phone, ip, iban, aadhaar bool }
 
 func scan(s string) hints {
 	var h hints
@@ -188,6 +267,9 @@ func scan(s string) hints {
 			cardDigits++
 			phoneDigits++
 			lastSep, inNum = false, true
+			if cardDigits >= 12 {
+				h.aadhaar = true
+			}
 			if cardDigits >= 13 {
 				h.card = true
 			}
@@ -220,17 +302,6 @@ func scan(s string) hints {
 		}
 	}
 	return h
-}
-
-// replaceCount replaces every match for which ok (when given) is true, and counts it under kind.
-func replaceCount(s string, re *regexp.Regexp, repl, kind string, c Counts, ok func(string) bool) string {
-	return re.ReplaceAllStringFunc(s, func(m string) string {
-		if ok != nil && !ok(m) {
-			return m
-		}
-		c[kind]++
-		return repl
-	})
 }
 
 // MaskJSON masks every string value of a JSON document. A string that is a data: URL (an inline image) is left as it is.
@@ -354,4 +425,41 @@ func validIBAN(m string) bool {
 func validPlusPhone(m string) bool {
 	n := digits(m)
 	return n >= 8 && n <= 15
+}
+
+// validAadhaar: 12 digits, the first one 2 to 9, not one repeated digit, and the Verhoeff check digit is right.
+func validAadhaar(m string) bool {
+	d := onlyDigits(m)
+	if len(d) != 12 || d[0] < '2' || strings.Count(d, d[:1]) == len(d) {
+		return false
+	}
+	return verhoeffValid(d)
+}
+
+var (
+	verhoeffD = [10][10]int{{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, {1, 2, 3, 4, 0, 6, 7, 8, 9, 5}, {2, 3, 4, 0, 1, 7, 8, 9, 5, 6}, {3, 4, 0, 1, 2, 8, 9, 5, 6, 7}, {4, 0, 1, 2, 3, 9, 5, 6, 7, 8},
+		{5, 9, 8, 7, 6, 0, 4, 3, 2, 1}, {6, 5, 9, 8, 7, 1, 0, 4, 3, 2}, {7, 6, 5, 9, 8, 2, 1, 0, 4, 3}, {8, 7, 6, 5, 9, 3, 2, 1, 0, 4}, {9, 8, 7, 6, 5, 4, 3, 2, 1, 0}}
+	verhoeffP = [8][10]int{{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, {1, 5, 7, 6, 2, 8, 3, 0, 9, 4}, {5, 8, 0, 3, 7, 9, 6, 1, 4, 2}, {8, 9, 1, 6, 0, 4, 3, 5, 2, 7}, {9, 4, 5, 3, 1, 2, 6, 8, 7, 0},
+		{4, 2, 8, 6, 5, 7, 3, 9, 0, 1}, {2, 7, 9, 3, 8, 0, 6, 4, 1, 5}, {7, 0, 4, 6, 9, 1, 3, 2, 5, 8}}
+)
+
+// verhoeffValid checks the Verhoeff checksum (the last digit of the string is the check digit).
+func verhoeffValid(d string) bool {
+	c := 0
+	for i := 0; i < len(d); i++ {
+		n := int(d[len(d)-1-i] - '0')
+		c = verhoeffD[c][verhoeffP[i%8][n]]
+	}
+	return c == 0
+}
+
+// mayHavePAN: a PAN has a run of exactly 4 digits with an uppercase letter on both sides. Cheap enough to ask before running the regular expression.
+func mayHavePAN(s string) bool {
+	for i := 1; i+4 < len(s); i++ {
+		if s[i] >= '0' && s[i] <= '9' && s[i+1] >= '0' && s[i+1] <= '9' && s[i+2] >= '0' && s[i+2] <= '9' && s[i+3] >= '0' && s[i+3] <= '9' &&
+			s[i-1] >= 'A' && s[i-1] <= 'Z' && s[i+4] >= 'A' && s[i+4] <= 'Z' {
+			return true
+		}
+	}
+	return false
 }

@@ -9,6 +9,7 @@ import (
 	ant "github.com/selva/ai-gateway/gateway/internal/anthropic"
 	"github.com/selva/ai-gateway/gateway/internal/catalog"
 	"github.com/selva/ai-gateway/gateway/internal/chat"
+	"github.com/selva/ai-gateway/gateway/internal/guard"
 	"github.com/selva/ai-gateway/gateway/internal/gwctx"
 	"github.com/selva/ai-gateway/gateway/internal/providers"
 )
@@ -26,6 +27,9 @@ func (d Deps) messages(w http.ResponseWriter, r *http.Request) {
 
 	body, ok := readBody(w, r)
 	if !ok {
+		return
+	}
+	if body, ok = d.guardInput(w, r, guard.APIMessages, body); !ok { // Phase 4 G4
 		return
 	}
 	mreq, err := ant.ParseMessagesRequest(body)

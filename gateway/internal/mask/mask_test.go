@@ -256,3 +256,95 @@ func BenchmarkMask10KBPlainText(b *testing.B) {
 		Mask(s)
 	}
 }
+
+// ---- Phase 4 G4: Aadhaar, PAN and selective masking
+
+// aadhaarWith builds a valid Aadhaar number from 11 digits by finding the Verhoeff check digit.
+func aadhaarWith(t *testing.T, base string) string {
+	t.Helper()
+	for c := 0; c <= 9; c++ {
+		if n := base + string(rune('0'+c)); verhoeffValid(n) {
+			return n
+		}
+	}
+	t.Fatal("no check digit")
+	return ""
+}
+
+func TestAadhaarNeedsAValidVerhoeffDigit(t *testing.T) {
+	good := aadhaarWith(t, "23456789012")
+	bad := good[:11] + string(rune('0'+(int(good[11]-'0')+1)%10))
+	spaced := good[:4] + " " + good[4:8] + " " + good[8:]
+	for _, c := range []struct{ in, want string }{
+		{"my id is " + good + ".", "my id is [AADHAAR]."},
+		{"id " + spaced + " ok", "id [AADHAAR] ok"},
+		{"id " + good[:4] + "-" + good[4:8] + "-" + good[8:], "id [AADHAAR]"},
+		{"not an id " + bad, "not an id " + bad},                   // wrong check digit: an order number, left alone
+		{"starts with 1: " + aadhaarWith(t, "12345678901"), ""},    // checked below: first digit 0 or 1 is never Aadhaar
+		{"all the same 222222222222", "all the same 222222222222"}, // one repeated digit
+		{"a longer number " + good + "5", ""},                      // 13 digits are not an Aadhaar number (checked below)
+	} {
+		got, _ := Mask(c.in)
+		if c.want == "" {
+			if strings.Contains(got, "[AADHAAR]") {
+				t.Errorf("%q must not be an Aadhaar number: %q", c.in, got)
+			}
+			continue
+		}
+		if got != c.want {
+			t.Errorf("Mask(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+	if _, c := Mask("id " + good); c[KindAadhaar] != 1 || len(c) != 1 {
+		t.Errorf("exactly one aadhaar finding, nothing else: %v", c)
+	}
+}
+
+func TestPAN(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"PAN ABCPD1234E here", "PAN [PAN] here"},
+		{"company AAACR5055K", "company [PAN]"},
+		{"abcpd1234e lower case is not a PAN", "abcpd1234e lower case is not a PAN"},
+		{"ABCXD1234E wrong holder letter", "ABCXD1234E wrong holder letter"},
+		{"ABCPD12345 no check letter", "ABCPD12345 no check letter"},
+		{"XABCPD1234E longer word", "XABCPD1234E longer word"},
+	} {
+		if got, _ := Mask(c.in); got != c.want {
+			t.Errorf("Mask(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestMaskKindsReplacesOnlyTheChosenKindsAndCountsAll(t *testing.T) {
+	in := "mail ana@example.com key sk-abcdefghijklmnopqrstuvwx pan ABCPD1234E and password=hunter2hunter2 again ana@example.com"
+	all, call := Mask(in)
+	onlySecrets, c1 := MaskKinds(in, func(k string) bool { return k == KindSecret })
+	if strings.Contains(onlySecrets, "sk-abc") || strings.Contains(onlySecrets, "hunter2") || !strings.Contains(onlySecrets, "[SECRET]") {
+		t.Errorf("secrets must be replaced: %q", onlySecrets)
+	}
+	if strings.Count(onlySecrets, "ana@example.com") != 2 || !strings.Contains(onlySecrets, "ABCPD1234E") {
+		t.Errorf("personal data must be left exactly as it was: %q", onlySecrets)
+	}
+	if strings.Contains(onlySecrets, keepMark) {
+		t.Errorf("no internal mark may leak: %q", onlySecrets)
+	}
+	for k, n := range call {
+		if c1[k] != n {
+			t.Errorf("counts must not depend on what is replaced: %s %d vs %d", k, c1[k], n)
+		}
+	}
+	onlyPII, _ := MaskKinds(in, func(k string) bool { return k != KindSecret })
+	if !strings.Contains(onlyPII, "sk-abcdefghijklmnopqrstuvwx") || !strings.Contains(onlyPII, "password=hunter2hunter2") || strings.Contains(onlyPII, "ana@example.com") || strings.Contains(onlyPII, "ABCPD1234E") {
+		t.Errorf("only personal data replaced: %q", onlyPII)
+	}
+	none, c3 := MaskKinds(in, func(string) bool { return false })
+	if none != in || c3.Total() != call.Total() {
+		t.Errorf("replacing nothing returns the text unchanged: %q", none)
+	}
+	if got, _ := MaskKinds(in, nil); got != all {
+		t.Error("nil replaces everything, like Mask")
+	}
+	if got, c := MaskKinds("", nil); got != "" || c != nil {
+		t.Error("empty text")
+	}
+}

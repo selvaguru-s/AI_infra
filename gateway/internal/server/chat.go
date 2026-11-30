@@ -16,6 +16,7 @@ import (
 
 	"github.com/selva/ai-gateway/gateway/internal/catalog"
 	"github.com/selva/ai-gateway/gateway/internal/chat"
+	"github.com/selva/ai-gateway/gateway/internal/guard"
 	"github.com/selva/ai-gateway/gateway/internal/gwctx"
 	"github.com/selva/ai-gateway/gateway/internal/keystore"
 	"github.com/selva/ai-gateway/gateway/internal/providers"
@@ -300,6 +301,9 @@ func (d Deps) chatCompletions(w http.ResponseWriter, r *http.Request) {
 	if body, ok = d.renderPrompt(w, r, body); !ok { // module 3.7b: a stored prompt becomes an ordinary chat body
 		return
 	}
+	if body, ok = d.guardInput(w, r, guard.APIChat, body); !ok { // Phase 4 G4: security guardrails on what the caller sent (before the cache is asked)
+		return
+	}
 	req, err := chat.ParseChatRequest(body)
 	if err != nil {
 		var re *chat.RequestError
@@ -392,12 +396,21 @@ func (d Deps) respondOK(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 	fromFallback := won.model != nil && won.model != model
 	model = servedModel(model, won)
 
-	trace.From(r.Context()).Event("guardrails.output", "ok", "stub", "true")
+	body, refusal := d.guardOutput(r, key, api, body) // Phase 4 G4: security guardrails on the answer (masked here, or refused below)
 	trace.From(r.Context()).Event("post_checks", "ok", "stub", "true")
 	d.settleTokens(r, usage)           // replace the tokens-per-minute estimate with real usage
 	d.settleSpend(r, won.route, usage) // ...and the cost reservation with the real cost
 	d.settleCredits(r, won, usage)     // ...and the credit hold with the real charge
-	if !fromFallback {                 // an agent fallback's answer is not cached under the selected model's key
+	if refusal != "" {                 // the model was called and is paid for; the caller gets the refusal, and nothing is cached or logged as a body
+		recServed(r, requested, model, won, &usage)
+		w.Header().Set("x-model-requested", requested)
+		w.Header().Set("x-model-used", model.PublicName)
+		w.Header().Set("x-gateway-cost-usd", strconv.FormatFloat(providers.Cost(route, usage)+carryCost(r), 'f', 8, 64))
+		setRouteHeaders(w.Header(), won, tr)
+		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "blocked_by_security_policy", refusal)
+		return
+	}
+	if !fromFallback { // an agent fallback's answer is not cached under the selected model's key
 		d.cacheStore(r, body, model, route, usage)
 		d.semanticStore(r, body, model, route, usage)
 	}

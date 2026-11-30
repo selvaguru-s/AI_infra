@@ -6,7 +6,7 @@ set -euo pipefail
 mkdir -p /tmp/gw-dev
 redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
 "$SCRIPTS_DIR/dev-down.sh" >/dev/null 2>&1 || true
-(cd "$GATEWAY_DIR" && go build -o /tmp/gw-dev/statusworker ./cmd/statusworker && go build -o /tmp/gw-dev/gateway . && go build -o /tmp/gw-dev/mockllm ./cmd/mockllm && go build -o /tmp/gw-dev/shadowworker ./cmd/shadowworker && go build -o /tmp/gw-dev/logworker ./cmd/logworker && go build -o /tmp/gw-dev/alertworker ./cmd/alertworker && go build -o /tmp/gw-dev/billingworker ./cmd/billingworker && go build -o /tmp/gw-dev/evalworker ./cmd/evalworker && go build -o /tmp/gw-dev/monitorworker ./cmd/monitorworker && go build -o /tmp/gw-dev/scoreworker ./cmd/scoreworker && go build -o /tmp/gw-dev/collectorworker ./cmd/collectorworker && go build -o /tmp/gw-dev/builderworker ./cmd/builderworker)
+(cd "$GATEWAY_DIR" && go build -o /tmp/gw-dev/statusworker ./cmd/statusworker && go build -o /tmp/gw-dev/gateway . && go build -o /tmp/gw-dev/mockllm ./cmd/mockllm && go build -o /tmp/gw-dev/shadowworker ./cmd/shadowworker && go build -o /tmp/gw-dev/logworker ./cmd/logworker && go build -o /tmp/gw-dev/alertworker ./cmd/alertworker && go build -o /tmp/gw-dev/billingworker ./cmd/billingworker && go build -o /tmp/gw-dev/evalworker ./cmd/evalworker && go build -o /tmp/gw-dev/monitorworker ./cmd/monitorworker && go build -o /tmp/gw-dev/scoreworker ./cmd/scoreworker && go build -o /tmp/gw-dev/collectorworker ./cmd/collectorworker && go build -o /tmp/gw-dev/securityworker ./cmd/securityworker && go build -o /tmp/gw-dev/builderworker ./cmd/builderworker)
 # Jaeger (module 2.6): local trace backend, UI http://localhost:16686, OTLP intake on :4318 (started if the binary is installed)
 if [ -x "$INFRA_DIR/jaeger/bin/jaeger" ]; then
   (cd "$INFRA_DIR/jaeger" && setsid ./bin/jaeger >/tmp/gw-dev/jaeger.log 2>&1 & echo $! >>/tmp/gw-dev/pids)
@@ -23,6 +23,8 @@ MOCK_HF_PORT=9015 node "$SCRIPTS_DIR/mock-hf.mjs" >/tmp/gw-dev/mock-hf.log 2>&1 
 # ClickHouse request log (module 2.1): started if the binary exists; its own worker (own consumer group) writes there
 if [ -x "$INFRA_DIR/clickhouse/clickhouse" ]; then
   "$SCRIPTS_DIR/ch-up.sh" >/tmp/gw-dev/clickhouse.out 2>&1 && CLICKHOUSE_URL=http://localhost:8123 WORKER_ID=ch /tmp/gw-dev/logworker >/tmp/gw-dev/logworker-ch.log 2>&1 & echo $! >>/tmp/gw-dev/pids
+  # security events (Phase 4, G4): what the guardrails found -> ClickHouse security_events
+  (while ! curl -s -m 1 http://localhost:8123/ping >/dev/null; do sleep 1; done; CLICKHOUSE_URL=http://localhost:8123 WORKER_ID=ch /tmp/gw-dev/securityworker >/tmp/gw-dev/securityworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids) &
   # training-data collector (Phase 5, F3): masked samples of projects that switched collection on -> ClickHouse
   (while ! curl -s -m 1 http://localhost:8123/ping >/dev/null; do sleep 1; done; CLICKHOUSE_URL=http://localhost:8123 WORKER_ID=ch /tmp/gw-dev/collectorworker >/tmp/gw-dev/collectorworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids) &
   (while ! curl -s -m 1 http://localhost:8123/ping >/dev/null; do sleep 1; done; CLICKHOUSE_URL=http://localhost:8123 GATEWAY_URL=http://localhost:8086 /tmp/gw-dev/shadowworker >/tmp/gw-dev/shadowworker.log 2>&1 & echo $! >>/tmp/gw-dev/pids) &

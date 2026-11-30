@@ -331,3 +331,31 @@ ENGINE = ReplacingMergeTree
 PARTITION BY toYYYYMM(created_at)
 ORDER BY (org_id, project_id, created_at, request_id)
 SETTINGS non_replicated_deduplication_window = 10000;
+
+-- Phase 4 (G4): what the security guardrails found. One row per guardrail finding of a request; NEVER the text that matched. The gateway
+-- publishes the events to Redis (gw:security) and securityworker stores them. Follows the organization's retention (reqlog ApplyRetention).
+CREATE TABLE IF NOT EXISTS gateway.security_events
+(
+    request_id   String,
+    created_at   DateTime64(3, 'UTC'),
+    org_id       UUID,
+    project_id   UUID,
+    key_id       String DEFAULT '',
+    api          LowCardinality(String),
+    model        LowCardinality(String) DEFAULT '',
+    guardrail    LowCardinality(String),             -- secrets | pii | injection | ...
+    source       LowCardinality(String),             -- rules | model | azure | llm
+    label        LowCardinality(String),             -- what was found: email, card, secret, ...
+    action       LowCardinality(String),             -- flag | mask | block
+    stage        LowCardinality(String),             -- in | out
+    count        UInt32 DEFAULT 1,
+    score        Float32 DEFAULT 1,
+    latency_ms   Float32 DEFAULT 0,
+    ingested_at  DateTime DEFAULT now()
+)
+ENGINE = ReplacingMergeTree
+PARTITION BY toYYYYMM(created_at)
+ORDER BY (org_id, project_id, created_at, request_id, guardrail, label, stage);
+
+-- the request log says which guardrails fired, as a compact list such as "secrets:block:in,pii:flag:out" (details are in security_events)
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS guardrail_flags String DEFAULT '';

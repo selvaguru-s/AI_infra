@@ -290,7 +290,7 @@ func (d Deps) runStream(w http.ResponseWriter, r *http.Request, p streamPlan) {
 	setRouteHeaders(h, won, t.tr)
 	w.WriteHeader(http.StatusOK)
 	sse := &sseWriter{w: w, rc: http.NewResponseController(w)}
-	if key.CollectTraining && trainAPI(r) {
+	if (key.CollectTraining && trainAPI(r)) || secStreamWanted(key) { // a copy of what the client receives, for training samples and/or the security check
 		sse.cap = &trainBuf{}
 	}
 
@@ -364,12 +364,12 @@ func (d Deps) runStream(w http.ResponseWriter, r *http.Request, p streamPlan) {
 		sstatus = "error"
 	}
 	ssp.End(sstatus, "outcome", outcome, "chunks", strconv.Itoa(chunks), "ttft_ms", strconv.FormatInt(ttft.Milliseconds(), 10))
-	trace.From(r.Context()).Event("guardrails.output", "ok", "stub", "true")
+	recSecStream(r, key, sse.cap) // Phase 4 G4: a streamed answer is checked in the background, after it ended
 	trace.From(r.Context()).Event("post_checks", "ok", "stub", "true")
 	if rec := recOf(r); rec != nil {
 		recServed(r, p.requested, served, won, usage)
 		rec.Stream, rec.Outcome = true, outcome
-		if sse.cap != nil && outcome == "completed" && !sse.cap.over && len(sse.cap.buf) > 0 {
+		if key.CollectTraining && sse.cap != nil && outcome == "completed" && !sse.cap.over && len(sse.cap.buf) > 0 {
 			rec.TrainResp = sse.cap.buf // the sink drops TrainReq/TrainResp before the record goes on
 		}
 		ms := ttft.Milliseconds()

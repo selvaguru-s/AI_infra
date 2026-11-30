@@ -120,6 +120,7 @@ function GuardrailRow({ item, tag, draft, onChange, disabled, why }: {
           </div>
           <p className="text-sm text-muted-foreground">{GUARDRAIL_TEXT[item.id]?.what ?? "A check the gateway can run."}</p>
           {why && <p className="text-sm" data-testid={`why-${item.id}`}>{why}</p>}
+          {on && GUARDRAIL_TEXT[item.id]?.note && <p className="text-xs text-muted-foreground" data-testid={`note-${item.id}`}>{GUARDRAIL_TEXT[item.id].note}</p>}
         </div>
         <span className="ml-auto text-sm text-muted-foreground" aria-hidden>{on ? "On" : "Off"}</span>
       </div>

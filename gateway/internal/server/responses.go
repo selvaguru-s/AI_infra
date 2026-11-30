@@ -8,6 +8,7 @@ import (
 
 	"github.com/selva/ai-gateway/gateway/internal/catalog"
 	"github.com/selva/ai-gateway/gateway/internal/chat"
+	"github.com/selva/ai-gateway/gateway/internal/guard"
 	"github.com/selva/ai-gateway/gateway/internal/gwctx"
 	"github.com/selva/ai-gateway/gateway/internal/providers"
 	"github.com/selva/ai-gateway/gateway/internal/responses"
@@ -30,6 +31,9 @@ func (d Deps) responses(w http.ResponseWriter, r *http.Request) {
 	start := d.Now()
 	body, ok := readBody(w, r)
 	if !ok {
+		return
+	}
+	if body, ok = d.guardInput(w, r, guard.APIResponses, body); !ok { // Phase 4 G4
 		return
 	}
 	req, err := responses.Parse(body)

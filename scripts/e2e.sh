@@ -11,7 +11,7 @@ VENV=$E2E_DIR/.venv
 parked() { echo "PARKED: $1 (until module $2)"; }
 [ -d $VENV ] || { python3 -m venv $VENV && $VENV/bin/pip install -q -r $E2E_DIR/requirements.txt; }
 redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
-(cd "$GATEWAY_DIR" && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/shadowworker-bin ./cmd/shadowworker && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/monitorworker-bin ./cmd/monitorworker && go build -o /tmp/scoreworker-bin ./cmd/scoreworker && go build -o /tmp/suggestionworker-bin ./cmd/suggestionworker && go build -o /tmp/collectorworker-bin ./cmd/collectorworker && go build -o /tmp/builderworker-bin ./cmd/builderworker)
+(cd "$GATEWAY_DIR" && go build -o /tmp/gateway-bin . && go build -o /tmp/mockllm-bin ./cmd/mockllm && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/shadowworker-bin ./cmd/shadowworker && go build -o /tmp/logworker-bin ./cmd/logworker && go build -o /tmp/alertworker-bin ./cmd/alertworker && go build -o /tmp/statusworker-bin ./cmd/statusworker && go build -o /tmp/billingworker-bin ./cmd/billingworker && go build -o /tmp/evalworker-bin ./cmd/evalworker && go build -o /tmp/monitorworker-bin ./cmd/monitorworker && go build -o /tmp/scoreworker-bin ./cmd/scoreworker && go build -o /tmp/suggestionworker-bin ./cmd/suggestionworker && go build -o /tmp/collectorworker-bin ./cmd/collectorworker && go build -o /tmp/securityworker-bin ./cmd/securityworker && go build -o /tmp/builderworker-bin ./cmd/builderworker)
 pkill -x gateway-bin 2>/dev/null || true; pkill -x mockllm-bin 2>/dev/null || true
 rm -f /tmp/otlp-e2e.jsonl
 pkill -f otlp_collector.py 2>/dev/null || true
@@ -177,6 +177,9 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/tagbudget_e2e.py
 
 # Azure's content filter (G1): a blocked prompt is a clear 400, a filtered answer is marked, both are in the request log (real logworker + ClickHouse).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/filter_e2e.py
+
+# Security guardrails, rule layer (Phase 4 G4): refuse, hide and watch secrets and personal data in prompts and answers; findings in ClickHouse; watching adds no latency.
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/security_e2e.py
 
 # Prepaid credits (2.8): real Supabase ledger + RLS, Redis, the gateway and a real billing worker (1 s flush).
 BILLING_FLUSH_SECONDS=1 /tmp/billingworker-bin >/tmp/billingworker.log 2>&1 &

@@ -55,6 +55,9 @@ type Deps struct {
 	// (Phase 5, F3); nil = nothing is collected. TrainMasker masks them first (nil = the built-in basic masker).
 	Training    TrainingPublisher
 	TrainMasker mask.Masker
+	// Security receives the events of the security guardrails (Phase 4, G4): what was found in requests and answers, never the matched
+	// text. nil = findings are not stored (the guardrails still act on requests: mask and block do not need it).
+	Security SecurityPublisher
 	// TrainingStore deletes collected samples for POST /admin/v1/training/delete (F4); nil = 503.
 	TrainingStore TrainingStore
 	Feedback      *feedback.Store
@@ -161,6 +164,9 @@ func New(d Deps) http.Handler {
 	}
 
 	sinks := d.RequestLog
+	if d.Security != nil && len(sinks) > 0 { // before the training sink, so both strip their own copies from the record
+		sinks = []reqlog.Sink{newSecuritySink(d.Security, sinks, 2, 512, d.Log)}
+	}
 	if d.Training != nil && len(sinks) > 0 { // innermost, so the use-case label is already on the record when the sample is built
 		sinks = []reqlog.Sink{newTrainingSink(d.Training, d.TrainMasker, sinks, 2, 256, d.Log)}
 	}

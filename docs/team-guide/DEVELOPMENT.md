@@ -11,7 +11,7 @@ A multi-tenant AI gateway: customers get one API key that reaches many models (t
 ```
 gateway/                 Go module (github.com/selva/ai-gateway/gateway)
   main.go                the gateway server
-  cmd/                   workers + mock: logworker, collectorworker (training samples -> ClickHouse), builderworker (training datasets), billingworker, alertworker, statusworker, evalworker,
+  cmd/                   workers + mock: logworker, collectorworker (training samples -> ClickHouse), securityworker (guardrail findings -> ClickHouse security_events, Phase 4), builderworker (training datasets), billingworker, alertworker, statusworker, evalworker,
                          monitorworker, scoreworker, suggestionworker, mockllm
   internal/server/       HTTP handlers: chat.go (model lookup, selection), failover.go, provider_pin.go, admin.go, ...
   internal/providers/    the Azure adapter (internal/providers/openai is the Azure wire format; one instance per Azure resource) + shared contract tests

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/selva/ai-gateway/gateway/internal/embed"
 	"github.com/selva/ai-gateway/gateway/internal/feedback"
+	"github.com/selva/ai-gateway/gateway/internal/guard"
 	"github.com/selva/ai-gateway/gateway/internal/prompts"
 	"github.com/selva/ai-gateway/gateway/internal/routing"
 	"github.com/selva/ai-gateway/gateway/internal/semcache"
@@ -105,6 +106,12 @@ func main() {
 			user, pass := envOr("TRAINING_CH_USER", os.Getenv("CLICKHOUSE_USER")), envOr("TRAINING_CH_PASSWORD", os.Getenv("CLICKHOUSE_PASSWORD"))
 			trainStore = training.Admin{CH: &reqlog.ClickHouse{URL: chURL, User: user, Password: pass, Database: os.Getenv("CLICKHOUSE_DATABASE")}}
 		}
+	}
+	// security guardrail events (Phase 4, G4): what the guardrails found (never the matched text) goes to its own Redis stream, stored by
+	// securityworker. SECURITY_GUARDRAILS=off removes the whole path (a kill switch for operators); policies live in the database.
+	var secPub *guard.Publisher
+	if os.Getenv("SECURITY_GUARDRAILS") != "off" {
+		secPub = guard.NewPublisher(rdb)
 	}
 	breakerState := breaker.New(breaker.Config{Threshold: cfg.BreakerThreshold, Window: cfg.BreakerWindow, OpenFor: cfg.BreakerOpenFor})
 	go publishBreakers(rdb, breakerState) // lets the status page see this instance's circuit breakers
@@ -252,7 +259,7 @@ func main() {
 			Credits: credits, BillingSettings: server.SettingsCache(billStore, 30*time.Second), Billing: billSvc,
 			CreditFailClosed: os.Getenv("CREDIT_FAIL_CLOSED") == "1", DashboardURL: dashURL,
 			Limiter: ratelimit.NewRedis(rdb), TrustedProxies: cfg.TrustedProxies,
-			RequestLog: sinks, TraceRatio: traceRatio, Training: trainingOrNil(trainPub), TrainingStore: trainStore,
+			RequestLog: sinks, TraceRatio: traceRatio, Training: trainingOrNil(trainPub), TrainingStore: trainStore, Security: securityOrNil(secPub),
 			Cache:  cache.NewRedis(rdb),
 			Budget: budget.NewRedis(rdb), BudgetEvents: budget.NewRedisEvents(rdb), BudgetFailClosed: cfg.BudgetFailClosed,
 			Status:        func(ctx context.Context) ([]byte, error) { return status.ReadSnapshot(ctx, rdb) },
@@ -296,6 +303,9 @@ func main() {
 		logger.Warn("shutdown did not finish in time, closing the remaining connections", "err", err)
 	}
 	reqSink.Close(ctx) // flush queued request-log records
+	if secPub != nil {
+		secPub.Close(ctx) // flush queued security events
+	}
 	if trainPub != nil {
 		trainPub.Close(ctx) // flush queued training samples
 	}
@@ -352,6 +362,14 @@ func envInt(k string, def int) int {
 		return v
 	}
 	return def
+}
+
+// securityOrNil avoids the typed-nil trap, like trainingOrNil.
+func securityOrNil(p *guard.Publisher) server.SecurityPublisher {
+	if p == nil {
+		return nil
+	}
+	return p
 }
 
 // trainingOrNil avoids the typed-nil trap: a nil *training.Publisher inside the interface would not compare equal to nil.

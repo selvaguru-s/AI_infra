@@ -61,7 +61,6 @@ func (d Deps) admit(w http.ResponseWriter, r *http.Request, body []byte, model *
 	recRequestBody(r, gwctx.Key(r.Context()), body)
 	recTrainReq(r, gwctx.Key(r.Context()), body)
 	tr := trace.From(r.Context())
-	tr.Event("guardrails.input", "ok", "stub", "true", "policy", "none") // Phase 3 replaces this stub with the real checks
 	sp := tr.Start("budget.reserve", "", "estimated_tokens", strconv.FormatInt(in+out, 10))
 	if !d.reserveTokens(w, r, in+out) {
 		sp.End("error", "result", "tokens_per_minute_exceeded")

@@ -56,6 +56,7 @@ func (d Deps) embeddings(w http.ResponseWriter, r *http.Request) {
 	if d.cacheLookup(w, r, "embeddings", body, model, false) {
 		return
 	}
+	noInputGuardrails(r) // guardrails look at chat, messages and responses; there is nothing to check in an embeddings input yet
 	if !d.admit(w, r, body, model, cands, false) {
 		return
 	}
