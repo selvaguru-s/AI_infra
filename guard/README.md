@@ -63,6 +63,12 @@ Deterministic, so development, CI and the end-to-end tests never need models. Ca
 
 Anything else is `benign` / `ok` / `none` with a low score.
 
+## How the gateway uses it
+
+Environment of the gateway: `GUARD_SIDECAR_URL` (unset = no model guardrails), `GUARD_SIDECAR_TIMEOUT_MS` (default per call, 150), `GUARD_INLINE_BUDGET_MS`
+(the time a check may take while a request waits, 400), `GUARD_INLINE_MAX_INFLIGHT` (8), `GUARD_SIDECAR_OPEN_FOR_MS` (how long a failing sidecar is left alone, 10000).
+What a guardrail does when the sidecar is slow, down or busy is its own fail-open or fail-closed setting. See `docs/security/guardrail-latency.md`.
+
 ## The Go client
 
 `gateway/internal/sidecar` (used by the model guardrails from G7): a hard timeout per call (default 150 ms), the gateway's circuit breaker

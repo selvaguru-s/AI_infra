@@ -55,7 +55,7 @@ test.describe.serial("security page", () => {
     await expect(org.getByTestId("guardrail-injection").getByText("On", { exact: true })).toBeVisible();
     await org.getByRole("combobox", { name: "Prompt injection: what to do" }).click();
     await page.getByRole("option", { name: "Refuse the request" }).click();
-    await expect(org.getByTestId("note-injection")).toContainText("only watches"); // honest: refusing arrives later
+    await expect(org.getByTestId("note-injection")).toContainText("wait for the check"); // honest about the waiting time of refusing
     await org.getByRole("switch", { name: "Personal data: on or off" }).click();
     // personal data has a working check (G4): no "Not active yet", and the card says honestly what it can miss
     await expect(org.getByTestId("guardrail-pii")).not.toContainText("Not active yet");

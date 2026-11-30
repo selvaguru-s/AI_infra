@@ -62,6 +62,8 @@ type Deps struct {
 	Security SecurityPublisher
 	// Sidecar is the client for the security sidecar (Phase 4, G6); nil = no sidecar configured. The model guardrails (G7 onwards) use it.
 	Sidecar *sidecar.Client
+	// Inline limits the security checks that make a request wait (a guardrail in block mode): time budget and how many at once. nil = the defaults.
+	Inline *InlineGuard
 	// TrainingStore deletes collected samples for POST /admin/v1/training/delete (F4); nil = 503.
 	TrainingStore TrainingStore
 	Feedback      *feedback.Store
@@ -110,6 +112,9 @@ func New(d Deps) http.Handler {
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
+	}
+	if d.Inline == nil {
+		d.Inline = NewInlineGuard(0, 0) // the defaults: a 400 ms budget, 8 checks at once
 	}
 	if d.Breaker == nil {
 		d.Breaker = breaker.New(breaker.DefaultConfig())

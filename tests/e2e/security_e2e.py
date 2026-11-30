@@ -222,9 +222,11 @@ try:
         time.sleep(1.0)
         check(len(events(kid["inj"], 3, timeout=2)) == 2, "a harmless question adds nothing")
         st, h, b = chat(sec["injblock"], attack)
-        check(st == 200, f"block mode does not refuse yet (that arrives with G8) ({st})")
+        check(st == 400 and "prompt injection attempt (in your message)" in b, f"block mode refuses an attack while the request waits (G8) ({st})")
         ev = events(kid["injblock"], 1)
-        check(ev and ev[0][:4] == ("injection", "injection.user", "flag", "in"), f"...and is recorded as watch: {ev}")
+        check(ev and ev[0][:4] == ("injection", "injection.user", "block", "in"), f"...and records it as a refusal: {ev}")
+        st, h, b = chat(sec["injblock"], "What is the capital of France?")
+        check(st == 200, f"...while an ordinary question goes through ({st})")
     else:
         print("skip: no mock sidecar on " + GUARD_URL + " (make guard-setup; scripts/e2e.sh starts it): injection checks not run")
 finally:

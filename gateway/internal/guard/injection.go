@@ -51,17 +51,23 @@ func InjectionThreshold(g keystore.GuardrailPolicy) float64 {
 
 // Classifier is what CheckInjection needs from the sidecar client (*sidecar.Client satisfies it).
 type Classifier interface {
-	Classify(ctx context.Context, detectors []string, items []sidecar.Item) (*sidecar.Response, error)
+	ClassifyWithin(ctx context.Context, timeout time.Duration, detectors []string, items []sidecar.Item) (*sidecar.Response, error)
 }
+
+// InlineLimits is the smaller view used when a request WAITS for the answer (a guardrail in block mode): at most two chunks of 1,000 characters, which the
+// model reads in roughly 200 ms on four CPU threads, instead of the background view of four chunks of 2,000 (about 0.9 s). A long text keeps its start and its end.
+var InlineLimits = Limits{ChunkChars: 1000, Overlap: 100, PerSegment: 2, MaxChunks: 2}
 
 // CheckInjection runs the model over the judge view of a request body (caller format) and returns one verdict per kind of text where something
 // scored at or above the threshold: label "injection.user", "injection.tool_result" or "injection.document"; Count is how many chunks, Score the
 // highest. Nothing found = no verdicts. The text never leaves the gateway except to the sidecar on this machine, and is not stored anywhere.
 //
-// Action is capped at flag: refusing a request inline is G8 (it needs the time budget and the fail-open/closed handling), so a guardrail in block
-// mode is recorded as flag for now. An error means the check could not be done (the sidecar is slow, down, or refused the call); the caller decides what that means.
-func CheckInjection(ctx context.Context, c Classifier, api string, body []byte, g keystore.GuardrailPolicy) ([]reqlog.Verdict, error) {
-	slice, err := DefaultLimits.InputSlice(api, body, ProfileInjection)
+// Action is the guardrail's mode: flag (watch) or block. The CALLER decides what blocks (a request waiting for the answer, with a time budget: server
+// guardInput) and what only watches (the background check, which uses the larger view and seconds of time). An error means the check could not be done
+// (the sidecar is slow, down, or refused the call); the caller decides what that means (the guardrail's fail-open or fail-closed setting).
+// `within` is the time this call may take.
+func CheckInjection(ctx context.Context, c Classifier, api string, body []byte, g keystore.GuardrailPolicy, limits Limits, within time.Duration) ([]reqlog.Verdict, error) {
+	slice, err := limits.InputSlice(api, body, ProfileInjection)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +79,7 @@ func CheckInjection(ctx context.Context, c Classifier, api string, body []byte, 
 		items[i] = sidecar.Item{ID: strconv.Itoa(i), Text: c.Text}
 	}
 	t0 := time.Now()
-	resp, err := c.Classify(ctx, []string{injectionDetector}, items)
+	resp, err := c.ClassifyWithin(ctx, within, []string{injectionDetector}, items)
 	if err != nil {
 		return nil, err
 	}
@@ -99,9 +105,13 @@ func CheckInjection(ctx context.Context, c Classifier, api string, body []byte, 
 		by[k].n++
 		by[k].max = max(by[k].max, r.Score)
 	}
+	act := Flag
+	if g.Mode == keystore.ModeBlock {
+		act = Block
+	}
 	var out []reqlog.Verdict
 	for k, a := range by {
-		out = append(out, reqlog.Verdict{Guardrail: Injection, Source: SourceModel, Label: Injection + "." + string(k), Action: Flag, Stage: In, Count: a.n, Score: a.max, LatencyMS: ms})
+		out = append(out, reqlog.Verdict{Guardrail: Injection, Source: SourceModel, Label: Injection + "." + string(k), Action: act, Stage: In, Count: a.n, Score: a.max, LatencyMS: ms})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
 	return out, nil

@@ -334,3 +334,24 @@ func TestDefaultsAndConcurrency(t *testing.T) {
 		t.Fatalf("%+v", c2.Stats())
 	}
 }
+
+func TestClassifyWithinTakesItsOwnTimeAndStillCountsAgainstTheSidecar(t *testing.T) {
+	f := &fake{delay: 150 * time.Millisecond}
+	c, _ := newClient(t, f, func(cfg *Config) { cfg.Timeout = 30 * time.Millisecond }) // the default would cut this call short
+	if _, err := c.ClassifyWithin(context.Background(), time.Second, nil, one); err != nil {
+		t.Fatalf("a call that is given a second takes it: %v", err)
+	}
+	_, err := c.ClassifyWithin(context.Background(), 40*time.Millisecond, nil, one)
+	if !errors.Is(err, ErrTimeout) {
+		t.Fatalf("%v", err)
+	}
+	if st := c.Stats(); st.Timeouts != 1 || st.Errors != 1 {
+		t.Fatalf("going over the call's own time is the sidecar's failure: %+v", st)
+	}
+	if _, err := c.Classify(context.Background(), nil, one); !errors.Is(err, ErrTimeout) {
+		t.Fatalf("Classify still uses the client's default: %v", err)
+	}
+	if _, err := c.ClassifyWithin(context.Background(), 0, nil, one); !errors.Is(err, ErrTimeout) {
+		t.Fatalf("a zero time means the default: %v", err)
+	}
+}

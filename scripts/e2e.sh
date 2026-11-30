@@ -193,6 +193,9 @@ $VENV/bin/python $E2E_DIR/guard_sidecar_e2e.py
 # The real injection model through the real sidecar (skipped without the model files: python3 guard/fetch_model.py injection)
 $VENV/bin/python $E2E_DIR/guard_real_model_e2e.py
 
+# Inline refusal of prompt injection (Phase 4, G8): its own gateway and sidecar, slowed, killed and restarted; fail open/closed, circuit breaker, latency report (skipped without guard/.venv)
+GATEWAY_BIN=/tmp/gateway-bin $VENV/bin/python $E2E_DIR/guard_inline_e2e.py
+
 # Prepaid credits (2.8): real Supabase ledger + RLS, Redis, the gateway and a real billing worker (1 s flush).
 BILLING_FLUSH_SECONDS=1 /tmp/billingworker-bin >/tmp/billingworker.log 2>&1 &
 BW=$!

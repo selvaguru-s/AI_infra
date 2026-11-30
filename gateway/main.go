@@ -116,10 +116,13 @@ func main() {
 	}
 	// the security sidecar (Phase 4, G6): small classifiers next to the gateway. GUARD_SIDECAR_URL unset = the model guardrails are not
 	// available (the rule guardrails of G4 do not need it). Nothing in the request path calls it before G7; the client is built and watched now.
+	// checks that make a request wait (a guardrail in block mode): the time one model check may take and how many may run at once
+	inlineGuard := server.NewInlineGuard(time.Duration(envInt("GUARD_INLINE_BUDGET_MS", 400))*time.Millisecond, envInt("GUARD_INLINE_MAX_INFLIGHT", 8))
 	var guardSidecar *sidecar.Client
 	if u := os.Getenv("GUARD_SIDECAR_URL"); u != "" {
-		guardSidecar = sidecar.New(sidecar.Config{BaseURL: u, Timeout: time.Duration(envInt("GUARD_SIDECAR_TIMEOUT_MS", 150)) * time.Millisecond})
-		go watchSidecar(logger, guardSidecar)
+		guardSidecar = sidecar.New(sidecar.Config{BaseURL: u, Timeout: time.Duration(envInt("GUARD_SIDECAR_TIMEOUT_MS", 150)) * time.Millisecond,
+			Breaker: breaker.Config{Threshold: 5, Window: 30 * time.Second, OpenFor: time.Duration(envInt("GUARD_SIDECAR_OPEN_FOR_MS", 10000)) * time.Millisecond}})
+		go watchSidecar(logger, guardSidecar, inlineGuard)
 	}
 	breakerState := breaker.New(breaker.Config{Threshold: cfg.BreakerThreshold, Window: cfg.BreakerWindow, OpenFor: cfg.BreakerOpenFor})
 	go publishBreakers(rdb, breakerState) // lets the status page see this instance's circuit breakers
@@ -267,7 +270,7 @@ func main() {
 			Credits: credits, BillingSettings: server.SettingsCache(billStore, 30*time.Second), Billing: billSvc,
 			CreditFailClosed: os.Getenv("CREDIT_FAIL_CLOSED") == "1", DashboardURL: dashURL,
 			Limiter: ratelimit.NewRedis(rdb), TrustedProxies: cfg.TrustedProxies,
-			RequestLog: sinks, TraceRatio: traceRatio, Training: trainingOrNil(trainPub), TrainingStore: trainStore, Security: securityOrNil(secPub), Sidecar: guardSidecar,
+			RequestLog: sinks, TraceRatio: traceRatio, Training: trainingOrNil(trainPub), TrainingStore: trainStore, Security: securityOrNil(secPub), Sidecar: guardSidecar, Inline: inlineGuard,
 			Cache:  cache.NewRedis(rdb),
 			Budget: budget.NewRedis(rdb), BudgetEvents: budget.NewRedisEvents(rdb), BudgetFailClosed: cfg.BudgetFailClosed,
 			Status:        func(ctx context.Context) ([]byte, error) { return status.ReadSnapshot(ctx, rdb) },
@@ -374,7 +377,8 @@ func envInt(k string, def int) int {
 
 // watchSidecar logs when the security sidecar becomes reachable or stops being reachable (not every check), with its mode and the latency the
 // gateway sees, so an operator can tell "the models are off" from "the models are slow".
-func watchSidecar(log *slog.Logger, c *sidecar.Client) {
+func watchSidecar(log *slog.Logger, c *sidecar.Client, inline *server.InlineGuard) {
+	var lastCalls, lastChecks int64
 	up := false
 	first := true
 	time.Sleep(3 * time.Second) // the sidecar starts together with the gateway in dev: do not report a start-up race as an outage
@@ -391,6 +395,12 @@ func watchSidecar(log *slog.Logger, c *sidecar.Client) {
 			first = false
 		}
 		up = err == nil
+		// the added-latency report: what the sidecar costs (its own calls) and what the checks that made requests wait cost (p50 and p95 of the last 512)
+		if st, is := c.Stats(), inline.Stats(); st.Calls != lastCalls || is.Checks != lastChecks {
+			log.Info("security sidecar report", "calls", st.Calls, "errors", st.Errors, "timeouts", st.Timeouts, "circuit_refused", st.Rejected, "circuit_open", st.Open,
+				"p50_ms", st.P50MS, "p95_ms", st.P95MS, "inline_checks", is.Checks, "inline_p50_ms", is.P50MS, "inline_p95_ms", is.P95MS, "inline_results", is.Counts)
+			lastCalls, lastChecks = st.Calls, is.Checks
+		}
 		time.Sleep(10 * time.Second)
 	}
 }

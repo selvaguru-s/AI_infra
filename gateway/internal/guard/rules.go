@@ -37,6 +37,8 @@ const (
 	Flag  = keystore.ModeFlag
 	Mask  = keystore.ModeMask
 	Block = keystore.ModeBlock
+	// Skipped is recorded when a check could not be done and the guardrail fails OPEN: the request went through unchecked.
+	Skipped = "skipped"
 )
 
 var ruleIDs = [...]string{Secrets, PII}
@@ -177,13 +179,19 @@ func Flags(vs []reqlog.Verdict) string {
 }
 
 // Summary is a short human sentence for an error message, naming the guardrails and kinds that fired but never what matched:
-// "secrets (secret), personal data (email, card)". onlyAction limits it to verdicts with that action ("" = all).
+// "secrets (secret), personal data (email), a prompt injection attempt (in your message)". onlyAction limits it to verdicts with that action ("" = all).
 func Summary(vs []reqlog.Verdict, onlyAction string) string {
 	by := map[string][]string{}
+	where := map[string]bool{}
 	for _, v := range vs {
-		if onlyAction == "" || v.Action == onlyAction {
-			by[v.Guardrail] = append(by[v.Guardrail], v.Label)
+		if onlyAction != "" && v.Action != onlyAction {
+			continue
 		}
+		if v.Guardrail == Injection {
+			where[injectionWhere(v.Label)] = true
+			continue
+		}
+		by[v.Guardrail] = append(by[v.Guardrail], v.Label)
 	}
 	var parts []string
 	for _, id := range ruleIDs {
@@ -196,5 +204,24 @@ func Summary(vs []reqlog.Verdict, onlyAction string) string {
 			parts = append(parts, name+" ("+strings.Join(l, ", ")+")")
 		}
 	}
+	if len(where) > 0 {
+		var w []string
+		for k := range where {
+			w = append(w, k)
+		}
+		sort.Strings(w)
+		parts = append(parts, "a prompt injection attempt (in "+strings.Join(w, " and ")+")")
+	}
 	return strings.Join(parts, ", ")
+}
+
+// injectionWhere says in words where an injection verdict found it: the label is "injection.user", "injection.tool_result" or "injection.document".
+func injectionWhere(label string) string {
+	switch strings.TrimPrefix(label, Injection+".") {
+	case "tool_result":
+		return "a tool result"
+	case "document":
+		return "an attached document"
+	}
+	return "your message"
 }

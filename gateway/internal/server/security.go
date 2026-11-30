@@ -2,9 +2,12 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -12,6 +15,7 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/gwctx"
 	"github.com/selva/ai-gateway/gateway/internal/keystore"
 	"github.com/selva/ai-gateway/gateway/internal/reqlog"
+	"github.com/selva/ai-gateway/gateway/internal/sidecar"
 	"github.com/selva/ai-gateway/gateway/internal/trace"
 )
 
@@ -55,14 +59,15 @@ func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, bod
 		return body, true
 	}
 	in, out := guard.ModesFor(key.Security, guard.In), guard.ModesFor(key.Security, guard.Out)
-	_, injOn := guard.InjectionPolicy(key.Security) // the model guardrail: needs the sidecar, always checked in the background for now (G8 adds the inline refusal)
+	inj, injOn := guard.InjectionPolicy(key.Security)   // the model guardrail: needs the sidecar
+	injWatch := injOn && inj.Mode != keystore.ModeBlock // flag: checked in the background; block: checked here, while the request waits
 	rec := recOf(r)
 	if rec != nil && (len(in) > 0 || len(out) > 0 || injOn) {
 		rec.SecPolicy = key.Security // the sink needs it for the answer side too
 	}
 	// copyForBackground keeps the (possibly masked) body for the background checks: the rules in flag mode and the injection model
 	copyForBackground := func(b []byte) {
-		if rec != nil && (in.Watching() || injOn) && len(b) <= maxSecBody {
+		if rec != nil && (in.Watching() || injWatch) && len(b) <= maxSecBody {
 			rec.SecIn = append([]byte(nil), b...)
 		}
 	}
@@ -70,8 +75,11 @@ func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, bod
 		tr.Event("guardrails.input", "ok", "policy", "none")
 		return body, true
 	}
-	if !in.Inline() { // nothing to do inside the request: copy the bytes, check later in the background
+	if !in.Inline() { // no rule works inside the request: copy the bytes for the background checks
 		copyForBackground(body)
+		if injOn && !injWatch { // ...but the injection model is in block mode: it runs now, while the request waits
+			return d.injectionInline(w, r, key, api, body, inj, nil)
+		}
 		tr.Event("guardrails.input", "ok", "mode", "flag", "where", "background")
 		return body, true
 	}
@@ -100,7 +108,169 @@ func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, bod
 	}
 	copyForBackground(body) // the injection model reads what the provider will read: the masked text
 	tr.Event("guardrails.input", result, "findings", guard.Flags(vs), "latency_ms", msStr(ms))
+	if injOn && !injWatch { // the rules passed (and masked what they were told to); now the model, on the masked text
+		return d.injectionInline(w, r, key, api, body, inj, nil)
+	}
 	return body, true
+}
+
+// injectionInline asks the injection model while the request waits (a guardrail in block mode). It is bounded three ways: the time budget
+// (GUARD_INLINE_BUDGET_MS), at most MaxInflight such checks at once (a busy sidecar must not pile requests up), and the sidecar client's circuit
+// breaker (a sidecar that keeps failing is not asked, so the cost of an outage is one fast failure, not one slow one per request). A check that cannot be
+// done follows the guardrail's own setting: fail OPEN lets the request through (and records that it was not checked), fail CLOSED refuses it with a 503.
+func (d Deps) injectionInline(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, api string, body []byte, g keystore.GuardrailPolicy, _ []reqlog.Verdict) ([]byte, bool) {
+	rec := recOf(r)
+	tr := trace.From(r.Context())
+	sp := tr.Start("guardrails.injection", "", "mode", "block", "fail", g.Fail)
+	t0 := time.Now()
+	var vs []reqlog.Verdict
+	var err error
+	switch {
+	case d.Sidecar == nil:
+		err = errNoSidecar
+	case !d.Inline.acquire():
+		err = errInlineBusy
+	default:
+		vs, err = guard.CheckInjection(r.Context(), d.Sidecar, api, body, g, guard.InlineLimits, d.Inline.budget)
+		d.Inline.release()
+	}
+	ms := float64(time.Since(t0).Microseconds()) / 1000
+	switch {
+	case err == nil && guard.Blocked(vs):
+		d.Inline.record(ms, "blocked")
+		if rec != nil {
+			rec.Verdicts = append(rec.Verdicts, vs...)
+			rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+		}
+		sp.End("ok", "result", "blocked", "latency_ms", msStr(ms))
+		tr.Event("guardrails.input", "blocked", "findings", guard.Flags(vs), "latency_ms", msStr(ms))
+		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "blocked_by_security_policy",
+			"This request was blocked by your organization's security policy because it contains "+guard.Summary(vs, guard.Block)+". Rephrase it and try again.")
+		return body, false
+	case err == nil:
+		d.Inline.record(ms, "clean")
+		sp.End("ok", "result", "clean", "latency_ms", msStr(ms))
+		return body, true
+	case errors.Is(err, context.Canceled): // the caller left: nothing to decide
+		d.Inline.record(ms, "caller_left")
+		sp.End("error", "result", "caller_left")
+		return body, true
+	}
+	// the check could not be done
+	closed := g.Fail == "closed"
+	cause := unavailableCause(err)
+	action, result := guard.Skipped, "unavailable_open"
+	if closed {
+		action, result = guard.Block, "unavailable_closed"
+	}
+	d.Inline.record(ms, result)
+	if rec != nil {
+		rec.Verdicts = append(rec.Verdicts, reqlog.Verdict{Guardrail: guard.Injection, Source: guard.SourceModel, Label: "unavailable", Action: action, Stage: guard.In, Count: 1, LatencyMS: ms})
+		rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+	}
+	sp.End("error", "result", result, "cause", cause, "latency_ms", msStr(ms))
+	tr.Event("guardrails.input", result, "cause", cause)
+	slog.Warn("injection check could not be done", "request_id", gwctx.RequestID(r.Context()), "cause", cause, "fail", g.Fail, "latency_ms", ms)
+	if !closed {
+		return body, true
+	}
+	w.Header().Set("Retry-After", "2")
+	writeErrorCode(w, r, http.StatusServiceUnavailable, kindUnavailable, "security_check_unavailable",
+		"Your organization's security policy requires this request to be checked for prompt injection, and the check could not be done in time. Try again in a moment.")
+	return body, false
+}
+
+var (
+	errNoSidecar  = errors.New("no security sidecar is configured")
+	errInlineBusy = errors.New("too many inline security checks at once")
+)
+
+// unavailableCause names why a check could not be done, for the trace and the log (never the text).
+func unavailableCause(err error) string {
+	switch {
+	case errors.Is(err, errNoSidecar):
+		return "no_sidecar"
+	case errors.Is(err, errInlineBusy):
+		return "busy"
+	case errors.Is(err, sidecar.ErrCircuitOpen):
+		return "circuit_open"
+	case errors.Is(err, sidecar.ErrTimeout), errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, sidecar.ErrBadResponse):
+		return "bad_response"
+	case errors.Is(err, sidecar.ErrRequest):
+		return "refused_by_sidecar"
+	}
+	return "unavailable"
+}
+
+// InlineGuard holds the limits and the numbers of the checks that make a request wait (Phase 4, G8). One per gateway.
+type InlineGuard struct {
+	budget time.Duration
+	sem    chan struct{}
+	mu     sync.Mutex
+	lat    [512]float64
+	n      int
+	counts map[string]int64
+}
+
+// NewInlineGuard: budget is the time one model check may take (default 400 ms); maxInflight how many may run at once (default 8).
+func NewInlineGuard(budget time.Duration, maxInflight int) *InlineGuard {
+	if budget <= 0 {
+		budget = 400 * time.Millisecond
+	}
+	if maxInflight <= 0 {
+		maxInflight = 8
+	}
+	return &InlineGuard{budget: budget, sem: make(chan struct{}, maxInflight), counts: map[string]int64{}}
+}
+
+func (g *InlineGuard) acquire() bool {
+	select {
+	case g.sem <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+func (g *InlineGuard) release() { <-g.sem }
+
+func (g *InlineGuard) record(ms float64, result string) {
+	g.mu.Lock()
+	g.lat[g.n%len(g.lat)] = ms
+	g.n++
+	g.counts[result]++
+	g.mu.Unlock()
+}
+
+// InlineStats is the added-latency report: what the checks that made requests wait cost, and how they ended.
+type InlineStats struct {
+	Checks int64            // checks that ended, with how: clean, blocked, unavailable_open, unavailable_closed, caller_left
+	Counts map[string]int64 // by result
+	P50MS  float64          // of the last 512 checks
+	P95MS  float64
+}
+
+// Stats returns the report.
+func (g *InlineGuard) Stats() InlineStats {
+	g.mu.Lock()
+	n := min(g.n, len(g.lat))
+	s := append([]float64(nil), g.lat[:n]...)
+	counts := make(map[string]int64, len(g.counts))
+	var total int64
+	for k, v := range g.counts {
+		counts[k] = v
+		total += v
+	}
+	g.mu.Unlock()
+	sort.Float64s(s)
+	pct := func(q float64) float64 {
+		if len(s) == 0 {
+			return 0
+		}
+		return s[min(len(s)-1, int(q*float64(len(s))))]
+	}
+	return InlineStats{Checks: total, Counts: counts, P50MS: pct(0.5), P95MS: pct(0.95)}
 }
 
 // guardOutput checks a non-streamed answer in the caller's format. It returns the body to send and, when a guardrail in block mode refuses
@@ -257,9 +427,9 @@ func (s *securitySink) one(rec reqlog.Record) {
 	}()
 	var vs []reqlog.Verdict
 	if len(rec.SecIn) > 0 {
-		if g, ok := guard.InjectionPolicy(rec.SecPolicy); ok && s.model != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second) // background: generous, it holds up nothing
-			found, err := guard.CheckInjection(ctx, s.model, rec.API, rec.SecIn, g)
+		if g, ok := guard.InjectionPolicy(rec.SecPolicy); ok && g.Mode != keystore.ModeBlock && s.model != nil { // block mode was checked while the request waited
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			found, err := guard.CheckInjection(ctx, s.model, rec.API, rec.SecIn, g, guard.DefaultLimits, 8*time.Second) // background: it holds nothing up, so the full view and seconds of time
 			cancel()
 			if err != nil {
 				if n := s.Unavail.Add(1); n == 1 || n%100 == 0 {

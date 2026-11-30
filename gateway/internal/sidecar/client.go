@@ -117,9 +117,19 @@ func New(cfg Config) *Client {
 	return &Client{base: strings.TrimRight(cfg.BaseURL, "/"), timeout: cfg.Timeout, hc: cfg.HTTP, br: breaker.New(cfg.Breaker).WithClock(cfg.Now)}
 }
 
-// Classify sends the items to the named detectors (none named = all) and returns one result per item and detector.
-// An empty list of items is answered without a call.
+// Classify sends the items to the named detectors (none named = all) and returns one result per item and detector, within the client's default
+// timeout. An empty list of items is answered without a call.
 func (c *Client) Classify(ctx context.Context, detectors []string, items []Item) (*Response, error) {
+	return c.ClassifyWithin(ctx, c.timeout, detectors, items)
+}
+
+// ClassifyWithin is Classify with the time this call may take (the smaller of that and the caller's own deadline). A request that is waiting for
+// the answer uses its inline budget; a background check that holds nothing up can afford seconds. Going over the time is a TIMEOUT: it counts against the
+// sidecar and feeds the circuit breaker, unlike the caller's own context ending.
+func (c *Client) ClassifyWithin(ctx context.Context, timeout time.Duration, detectors []string, items []Item) (*Response, error) {
+	if timeout <= 0 {
+		timeout = c.timeout
+	}
 	if len(items) == 0 {
 		return &Response{}, nil
 	}
@@ -135,7 +145,7 @@ func (c *Client) Classify(ctx context.Context, detectors []string, items []Item)
 		return nil, ErrCircuitOpen
 	}
 	c.calls.Add(1)
-	cctx, cancel := context.WithTimeout(ctx, c.timeout)
+	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	start := time.Now() // real time: this is what the caller waited, whatever clock the breaker runs on
 	resp, err := c.do(cctx, ctx, body)
