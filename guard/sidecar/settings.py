@@ -30,7 +30,7 @@ class Settings:
 
             if not any_model_available(self.models_dir):
                 raise SettingsError(f"GUARD_MODE=onnx needs model files in {self.models_dir}. Fetch them with: python3 fetch_model.py injection (about 750 MB) and/or "
-                                    "python3 fetch_model.py pii (about 125 MB), or use GUARD_MODE=mock.")
+                                    "python3 fetch_model.py pii (about 125 MB) and/or python3 fetch_model.py harm (about 24 MB), or use GUARD_MODE=mock.")
             if self.threads < 1:
                 raise SettingsError("GUARD_THREADS must be at least 1.")
         if not (1 <= self.port <= 65535):

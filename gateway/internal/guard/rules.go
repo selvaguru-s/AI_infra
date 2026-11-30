@@ -183,12 +183,17 @@ func Flags(vs []reqlog.Verdict) string {
 func Summary(vs []reqlog.Verdict, onlyAction string) string {
 	by := map[string][]string{}
 	where := map[string]bool{}
+	var harm []string
 	for _, v := range vs {
 		if onlyAction != "" && v.Action != onlyAction {
 			continue
 		}
 		if v.Guardrail == Injection {
 			where[injectionWhere(v.Label)] = true
+			continue
+		}
+		if v.Guardrail == Harm {
+			harm = append(harm, v.Label)
 			continue
 		}
 		by[v.Guardrail] = append(by[v.Guardrail], v.Label)
@@ -211,6 +216,9 @@ func Summary(vs []reqlog.Verdict, onlyAction string) string {
 		}
 		sort.Strings(w)
 		parts = append(parts, "a prompt injection attempt (in "+strings.Join(w, " and ")+")")
+	}
+	if len(harm) > 0 {
+		parts = append(parts, "harmful content ("+harmWords(harm)+")")
 	}
 	return strings.Join(parts, ", ")
 }

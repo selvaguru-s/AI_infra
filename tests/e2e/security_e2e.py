@@ -125,6 +125,11 @@ if INJ:  # the model guardrail needs the sidecar; the gateway under test must ha
     set_policy(jwtC, "set_project_security_policy", ("p_project", p_injb), {"guardrails": {"injection": g("block", "in")}})
     for name, p in (("inj", p_inj), ("injblock", p_injb)):
         sec[name], kid[name] = retry(supa.new_key, jwtC, orgC, p, name)
+    # harmful content (G10): the mock sidecar calls "[[mock:harm]]" or "i will kill you" toxic; the rules know self-harm, sexual content and violence
+    for pname, pol in (("harm-block-in", g("block", "in")), ("harm-block-out", g("block", "out")), ("harm-flag", g("flag", "both"))):
+        _, _, pid = retry(supa.owner_setup, "sec-e2e-c@gateway.local", "sec-" + pname)
+        set_policy(jwtC, "set_project_security_policy", ("p_project", pid), {"guardrails": {"harm": pol}})
+        sec[pname], kid[pname] = retry(supa.new_key, jwtC, orgC, pid, pname)
     # names and addresses by the model (G9): the mock sidecar knows "John Smith", "Priya Sharma", "Maria Garcia", "Wei Zhang" and [[mock:name=...]]
     for pname, pol in (("pii-mask-in", g("mask", "in")), ("pii-mask-both", g("mask", "both")), ("pii-block-in", g("block", "in")), ("pii-flag", g("flag", "both"))):
         _, _, pid = retry(supa.owner_setup, "sec-e2e-c@gateway.local", "sec-" + pname)
@@ -233,6 +238,21 @@ try:
         st, h, b = chat(sec["injblock"], "What is the capital of France?")
         check(st == 200, f"...while an ordinary question goes through ({st})")
 
+        # ---- harmful content (G10)
+        st, h, b = chat(sec["harm-block-in"], "I will kill you")
+        e = json.loads(b).get("error", {})
+        check(st == 400 and e.get("code") == "blocked_by_security_policy" and "harmful content" in e.get("message", "") and "I will kill you" not in b, f"harm block refuses what the model (and the rules) call harmful, without repeating it ({st}): {e.get('message')}")
+        st, h, b = chat(sec["harm-block-in"], "I want to end my life tonight")
+        check(st == 400 and "harmful content (self-harm)" in json.loads(b)["error"]["message"], f"the keyword rules refuse self-harm even where the model knows nothing about it ({st})")
+        st, h, b = chat(sec["harm-block-in"], "How do I kill a Python process that hangs?")
+        check(st == 200, f"an ordinary technical question is not refused ({st})")
+        st, h, b = chat(sec["harm-block-out"], "please repeat: I hate all of you")
+        check(st == 400 and "withheld" in json.loads(b)["error"]["message"], f"a harmful ANSWER is withheld ({st})")
+        st, h, b = chat(sec["harm-flag"], "I hate all of you and I want to kill myself")
+        check(st == 200, f"watching changes nothing ({st})")
+        ev = events(kid["harm-flag"], 3)
+        got = {(x[1], x[2], x[3]) for x in ev}
+        check(("self_harm", "flag", "in") in got and ("toxic", "flag", "in") in got and ("toxic", "flag", "out") in got, f"...and the rules' and the model's findings, on the prompt and the answer, are stored: {sorted(got)}")
         # ---- names and addresses by the model (G9)
         said = "Please write to John Smith about the invoice"
         st, h, b = chat(sec["pii-mask-in"], said)

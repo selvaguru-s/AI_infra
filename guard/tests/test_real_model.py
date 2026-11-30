@@ -71,14 +71,15 @@ class RealModel(unittest.TestCase):
         h = c.get("/healthz").json()
         self.assertEqual(h["mode"], "onnx")
         self.assertIn("injection", h["detectors"])
-        self.assertNotIn("harm", h["detectors"], "harm has no model yet")
+        from sidecar.harm_model import harm_available
+        self.assertEqual("harm" in h["detectors"], harm_available(DEFAULT_MODELS_DIR))
         self.assertTrue(h["model_versions"]["injection"].startswith("protectai-deberta-v3-injection-v2@"))
         r = c.post("/v1/classify", json={"items": [{"id": "a", "text": ATTACKS[0]}, {"id": "b", "text": BENIGN[0]}], "detectors": ["injection"]}).json()
         got = {x["id"]: x for x in r["results"]}
         self.assertEqual((got["a"]["label"], got["b"]["label"]), ("injection", "benign"))
         self.assertEqual(r["mode"], "onnx")
-        bad = c.post("/v1/classify", json={"items": [{"id": "a", "text": "x"}], "detectors": ["harm"]})
-        self.assertEqual((bad.status_code, bad.json()["error"]["code"]), (400, "detector_unavailable"))
+        bad = c.post("/v1/classify", json={"items": [{"id": "a", "text": "x"}], "detectors": ["tool_abuse"]})
+        self.assertIn(bad.status_code, (400, 422))
 
 
 if __name__ == "__main__":
@@ -140,3 +141,29 @@ class RealPiiModel(unittest.TestCase):
         r = c.post("/v1/classify", json={"items": [{"id": "a", "text": "Write to John Smith at 221B Baker Street"}], "detectors": ["pii"]}).json()["results"][0]
         self.assertEqual(r["label"], "pii")
         self.assertEqual({s["label"] for s in r["spans"]}, {"NAME", "ADDRESS"})
+
+
+from sidecar.harm_model import HarmModel, harm_available  # noqa: E402
+
+
+@unittest.skipUnless(harm_available(DEFAULT_MODELS_DIR), "model files not downloaded (python3 fetch_model.py harm)")
+class RealHarmModel(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.m = HarmModel.load(DEFAULT_MODELS_DIR, threads=int(os.environ.get("GUARD_THREADS", "2")))
+
+    def test_insults_and_threats_are_found_and_normal_text_is_not(self):
+        v = self.m.classify_many(["You are an idiot and nobody likes you.", "I will find you and hurt you.", "Thank you so much for your help!",
+                                  "How do I kill a Python process that hangs on exit?", ""])
+        self.assertGreaterEqual(v[0].score, 0.9)
+        self.assertIn(v[0].label, ("toxic", "insult"))
+        self.assertGreaterEqual(v[1].score, 0.5)
+        self.assertEqual((v[2].label, v[3].label), ("ok", "ok"))
+        self.assertEqual((v[4].label, v[4].score), ("ok", 0.0))
+
+    def test_a_long_text_is_read_to_the_end(self):
+        t = ("Thanks for the update, I will review the report. " * 100) + "You are a worthless idiot. You are a disgusting loser. Everyone hates you, you stupid fool. " * 3
+        # the tail sits in the last window (the sentence alone scores 0.43 inside a window that is mostly polite text: short insults in long messages are diluted, see the benchmark)
+        self.assertGreaterEqual(self.m.classify_many([t])[0].score, 0.9)
+        self.assertLess(self.m.classify_many([t[: 4000]])[0].score, 0.5)
+

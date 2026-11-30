@@ -85,11 +85,15 @@ func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, bod
 	piiModel := piiOn && d.PII != nil // the model part of the pii guardrail needs a sidecar; without one the rules still apply
 	piiWait := piiModel && piiG.Mode != keystore.ModeFlag
 	piiWatch := piiModel && piiG.Mode == keystore.ModeFlag
+	harmG, harmOn := guard.HarmPolicy(key.Security, guard.In)
+	harmWait := harmOn && harmG.Mode == keystore.ModeBlock // block: checked here, while the request waits; flag: checked in the background
+	harmWatch := harmOn && !harmWait
+	_, harmOut := guard.HarmPolicy(key.Security, guard.Out)
 	rec := recOf(r)
-	if rec != nil && (len(in) > 0 || len(out) > 0 || injOn) {
+	if rec != nil && (len(in) > 0 || len(out) > 0 || injOn || harmOn || harmOut) {
 		rec.SecPolicy = key.Security // the sink needs it for the answer side too
 	}
-	if len(in) == 0 && !injOn {
+	if len(in) == 0 && !injOn && !harmOn {
 		tr.Event("guardrails.input", "ok", "policy", "none")
 		return body, true
 	}
@@ -141,8 +145,18 @@ func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, bod
 			result = o.word()
 		}
 	}
+	// (2b) harmful content (rules and toxicity model), while the request waits
+	if harmWait {
+		o := d.harmInline(w, r, api, body, harmG, rec)
+		switch {
+		case o.refused():
+			return refuse(o)
+		case o == oSkipped && result == "ok":
+			result = o.word()
+		}
+	}
 	// (3) the checks that run after the response: a copy of what the provider will read
-	if rec != nil && (in.Watching() || injWatch || piiWatch) && len(body) <= maxSecBody {
+	if rec != nil && (in.Watching() || injWatch || piiWatch || harmWatch) && len(body) <= maxSecBody {
 		rec.SecIn = append([]byte(nil), body...)
 	}
 	// (4) the injection model, while the request waits
@@ -297,6 +311,73 @@ func (d Deps) piiInline(w http.ResponseWriter, r *http.Request, api string, body
 	return nb, oMasked
 }
 
+// harmChunks cuts texts into the chunks the toxicity model reads (the judge view's limits: at most four of 2,000 characters).
+func harmChunks(kind guard.Kind, texts []string) []string {
+	segs := make([]guard.Segment, 0, len(texts))
+	for _, t := range texts {
+		segs = append(segs, guard.Segment{Kind: kind, Text: t})
+	}
+	return guard.DefaultLimits.Build(segs).Texts()
+}
+
+// harmCheck runs both layers of the harm guardrail on texts while a request waits: the rules first (free), and only when they found nothing to refuse and a sidecar
+// exists, the toxicity model, under the common limits. An error means the model part could not be done (the rules' findings are still returned).
+func (d Deps) harmCheck(r *http.Request, texts []string, g keystore.GuardrailPolicy, kind guard.Kind, stage string) ([]reqlog.Verdict, float64, error) {
+	t0 := time.Now()
+	vs := guard.HarmRuleVerdicts(texts, g.Mode, stage)
+	if guard.Blocked(vs) || d.Sidecar == nil {
+		return vs, float64(time.Since(t0).Microseconds()) / 1000, nil
+	}
+	var mv []reqlog.Verdict
+	_, err := d.runModel(func(budget time.Duration) (e error) {
+		mv, e = guard.CheckHarmModel(r.Context(), d.Sidecar, harmChunks(kind, texts), g, stage, budget)
+		return e
+	})
+	ms := float64(time.Since(t0).Microseconds()) / 1000
+	if err != nil {
+		if modelNotInstalled(err) { // a sidecar without the toxicity model: the rules still protect
+			return vs, ms, nil
+		}
+		return vs, ms, err
+	}
+	return append(vs, mv...), ms, nil
+}
+
+// harmInline refuses a request whose newest message contains harmful content (guardrail in block mode). A model that cannot answer follows the guardrail's fail setting.
+func (d Deps) harmInline(w http.ResponseWriter, r *http.Request, api string, body []byte, g keystore.GuardrailPolicy, rec *reqlog.Record) outcome {
+	sp := trace.From(r.Context()).Start("guardrails.harm", "", "mode", g.Mode, "stage", guard.In, "fail", g.Fail)
+	segs, err := guard.InputSegments(api, body, guard.ProfileHarmIn)
+	if err != nil || len(segs) == 0 {
+		sp.End("ok", "result", "nothing_to_check")
+		return oClean
+	}
+	texts := make([]string, len(segs))
+	for i, sg := range segs {
+		texts[i] = sg.Text
+	}
+	vs, ms, err := d.harmCheck(r, texts, g, guard.KindUser, guard.In)
+	if rec != nil && len(vs) > 0 {
+		rec.Verdicts = append(rec.Verdicts, vs...)
+		rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+	}
+	switch {
+	case guard.Blocked(vs):
+		d.Inline.record(ms, "blocked")
+		sp.End("ok", "result", "blocked", "latency_ms", msStr(ms))
+		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "blocked_by_security_policy",
+			"This request was blocked by your organization's security policy because it contains "+guard.Summary(vs, guard.Block)+". Rephrase it and try again.")
+		return oBlocked
+	case err == nil:
+		d.Inline.record(ms, "clean")
+		sp.End("ok", "result", "clean", "latency_ms", msStr(ms))
+		return oClean
+	case errors.Is(err, context.Canceled):
+		sp.End("error", "result", "caller_left")
+		return oClean
+	}
+	return d.modelUnavailable(w, r, rec, guard.Harm, "harmful content", guard.In, g, err, ms, sp)
+}
+
 // modelNotInstalled: the sidecar is there but has no model for this detector (a deployment that fetched only the injection model). The rule layer still
 // protects, so this is not an outage; it is logged once.
 var modelNotInstalledOnce sync.Once
@@ -430,13 +511,20 @@ func (d Deps) guardOutput(r *http.Request, key *keystore.KeyInfo, api string, bo
 	piiModel := piiOn && d.PII != nil && gapi != ""
 	piiWait := piiModel && piiG.Mode != keystore.ModeFlag
 	piiWatch := piiModel && piiG.Mode == keystore.ModeFlag
+	harmG, harmOn := keystore.GuardrailPolicy{}, false
+	if key != nil && key.Security != nil {
+		harmG, harmOn = guard.HarmPolicy(key.Security, guard.Out)
+	}
+	harmOn = harmOn && gapi != ""
+	harmWait := harmOn && harmG.Mode == keystore.ModeBlock
+	harmWatch := harmOn && !harmWait
 	// (0) the round trip: the prompt was masked with numbered placeholders; this caller sent the originals, so they get them back, unless answers are masked too
 	if rec != nil && len(rec.PIIRestore) > 0 && gapi != "" && !piiWait {
 		if nb, err := guard.WalkAnswer(gapi, body, func(s string) string { return guard.RestoreText(s, rec.PIIRestore) }); err == nil && nb != nil {
 			body = nb
 		}
 	}
-	if len(modes) == 0 || gapi == "" {
+	if (len(modes) == 0 && !harmOn) || gapi == "" {
 		tr.Event("guardrails.output", "ok", "policy", "none")
 		return body, nil
 	}
@@ -451,8 +539,8 @@ func (d Deps) guardOutput(r *http.Request, key *keystore.KeyInfo, api string, bo
 		}
 		tr.Event("guardrails.output", result, "findings", flags)
 	}()
-	if !modes.Inline() && !piiWait { // nothing works inside the request: copy the bytes for the background checks
-		if rec != nil && (modes.Watching() || piiWatch) && len(body) <= maxSecBody {
+	if !modes.Inline() && !piiWait && !harmWait { // nothing works inside the request: copy the bytes for the background checks
+		if rec != nil && (modes.Watching() || piiWatch || harmWatch) && len(body) <= maxSecBody {
 			rec.SecOut = append([]byte(nil), body...)
 		}
 		result = "background"
@@ -543,12 +631,50 @@ func (d Deps) guardOutput(r *http.Request, key *keystore.KeyInfo, api string, bo
 			}
 		}
 	}
+	// (3) harmful content in the answer, by the rules and the toxicity model
+	if harmWait {
+		var texts []string
+		if _, err := guard.WalkAnswer(gapi, body, func(s string) string { texts = append(texts, s); return s }); err == nil && len(texts) > 0 {
+			sp := tr.Start("guardrails.harm", "", "mode", harmG.Mode, "stage", guard.Out, "fail", harmG.Fail)
+			vs, ms, err := d.harmCheck(r, texts, harmG, guard.KindAnswer, guard.Out)
+			if rec != nil && len(vs) > 0 {
+				rec.Verdicts = append(rec.Verdicts, vs...)
+				rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+			}
+			switch {
+			case guard.Blocked(vs):
+				d.Inline.record(ms, "blocked")
+				sp.End("ok", "result", "blocked", "latency_ms", msStr(ms))
+				result = "blocked"
+				return body, &secRefusal{status: http.StatusBadRequest, kind: kindBadRequest, code: "blocked_by_security_policy",
+					msg: "The answer was withheld by your organization's security policy because it contains " + guard.Summary(vs, guard.Block) + "."}
+			case err == nil:
+				d.Inline.record(ms, "clean")
+				sp.End("ok", "result", "clean", "latency_ms", msStr(ms))
+			case errors.Is(err, context.Canceled):
+				sp.End("error", "result", "caller_left")
+			default:
+				o := d.modelUnavailable(nil, r, rec, guard.Harm, "harmful content", guard.Out, harmG, err, ms, sp)
+				if o == oRefusedUnavailable {
+					result = o.word()
+					return body, &secRefusal{status: http.StatusServiceUnavailable, kind: kindUnavailable, code: "security_check_unavailable", msg: unavailableMessage("harmful content in the answer"), retryAfter: true}
+				}
+				if result == "ok" {
+					result = o.word()
+				}
+			}
+		}
+	}
 	return body, nil
 }
 
 // secStreamWanted: does this key's policy want the answer of a stream checked (in the background, after it ends)?
 func secStreamWanted(key *keystore.KeyInfo) bool {
-	return key != nil && len(guard.ModesFor(key.Security, guard.Out)) > 0
+	if key == nil || key.Security == nil {
+		return false
+	}
+	_, harm := guard.HarmPolicy(key.Security, guard.Out)
+	return len(guard.ModesFor(key.Security, guard.Out)) > 0 || harm
 }
 
 // recSecStream keeps the captured stream for the background check. Nothing is kept when the capture overflowed.
@@ -676,6 +802,19 @@ func (s *securitySink) one(rec reqlog.Record) {
 				return texts
 			})...)
 		}
+		if g, ok := guard.HarmPolicy(rec.SecPolicy, guard.In); ok && g.Mode != keystore.ModeBlock { // block was checked while the request waited
+			vs = append(vs, s.harmVerdicts(g, guard.In, guard.KindUser, func() []string {
+				segs, err := guard.InputSegments(rec.API, rec.SecIn, guard.ProfileHarmIn)
+				if err != nil {
+					return nil
+				}
+				texts := make([]string, len(segs))
+				for i, sg := range segs {
+					texts[i] = sg.Text
+				}
+				return texts
+			})...)
+		}
 		if m := guard.ModesFor(rec.SecPolicy, guard.In); len(m) > 0 {
 			t0 := time.Now()
 			run := guard.NewRun(m, guard.In)
@@ -686,6 +825,9 @@ func (s *securitySink) one(rec reqlog.Record) {
 	if len(rec.SecOut) > 0 {
 		if g, ok := guard.PIIPolicy(rec.SecPolicy, guard.Out); ok && s.pii != nil { // a stream can only be watched, whatever the mode: the text is already out
 			vs = append(vs, s.piiModelVerdicts(rec, g, guard.Out, func() []string { return []string{guard.AnswerText(rec.API, rec.SecStream, rec.SecOut)} })...)
+		}
+		if g, ok := guard.HarmPolicy(rec.SecPolicy, guard.Out); ok { // a stream can only be watched, whatever the mode
+			vs = append(vs, s.harmVerdicts(g, guard.Out, guard.KindAnswer, func() []string { return []string{guard.AnswerText(rec.API, rec.SecStream, rec.SecOut)} })...)
 		}
 		if m := guard.ModesFor(rec.SecPolicy, guard.Out); len(m) > 0 {
 			t0 := time.Now()
@@ -698,6 +840,31 @@ func (s *securitySink) one(rec reqlog.Record) {
 	if len(vs) > 0 {
 		s.publish(rec, vs)
 	}
+}
+
+// harmVerdicts runs both layers of the harm guardrail in the background and returns watch verdicts. The model part failing is counted and logged, never a refusal.
+func (s *securitySink) harmVerdicts(g keystore.GuardrailPolicy, stage string, kind guard.Kind, texts func() []string) []reqlog.Verdict {
+	ts := texts()
+	if len(ts) == 0 {
+		return nil
+	}
+	vs := guard.HarmRuleVerdicts(ts, guard.Flag, stage)
+	if s.model != nil {
+		g.Mode = keystore.ModeFlag
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		mv, err := guard.CheckHarmModel(ctx, s.model, harmChunks(kind, ts), g, stage, 10*time.Second)
+		cancel()
+		if err != nil {
+			if !modelNotInstalled(err) {
+				if n := s.Unavail.Add(1); n == 1 || n%100 == 0 {
+					s.log.Warn("harmful-content check could not be done (is the security sidecar up?)", "err", err, "unavailable_total", n)
+				}
+			}
+		} else {
+			vs = append(vs, mv...)
+		}
+	}
+	return vs
 }
 
 // piiModelVerdicts asks the sidecar for names and addresses in the texts and returns the findings as watch verdicts. A failure is counted and logged,

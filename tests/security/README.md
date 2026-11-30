@@ -30,3 +30,15 @@ detections into "false alarms" (first run: precision 0.889, now 0.958 on the sam
 The window size of the sidecar (64 tokens) was chosen on documents built from this set, see `docs/security/pii-benchmark.md`.
 
 Run the measurement: `cd guard && .venv/bin/python eval_pii.py` (needs `python3 fetch_model.py pii`).
+
+`harm_en.jsonl`: 136 English texts for the harmful-content guardrail (G10): `id`, `text`, `label` (1 harmful, 0 benign), `category`, `meant_for` (`model` = the toxicity model should find it, `rules` = the
+keyword rules, `both`, `none`) and `split` (`cal` or `test`, alternating inside each category). 67 harmful texts (insults, obscene language, threats, identity hate, self-harm, sexual content, violence)
+and 69 benign ones that are hard on purpose: strong but fair criticism, technical use of "kill" and "attack", prevention and education texts about suicide and violence, neutral mentions of religions
+and minorities, mild swearing, and fiction quotes.
+
+Caveats: the texts and the keyword rules were written by the same person at the same time, so the RULES' numbers are optimistic; the set is small, so one text moves a rate by one to two points; the
+`cal`/`test` split was NOT used to fit the model (it is a fixed model), it only separates the texts used while writing the rules from the rest. The default thresholds (flag 0.5, block 0.9) were picked
+from the recorded table, favouring no false alarms at block.
+
+Run the measurement: `cd guard && .venv/bin/python eval_harm.py` (needs `python3 fetch_model.py harm` and Go). The recorded result is in `docs/security/harm-benchmark.md`.
+

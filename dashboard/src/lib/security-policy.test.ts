@@ -97,7 +97,7 @@ describe("the guardrails this page knows", () => {
     for (const g of Object.values(GUARDRAIL_TEXT)) { expect(g.name.length).toBeGreaterThan(3); expect(g.what.endsWith(".")).toBe(true); }
   });
   it("only the guardrails whose check exists are marked as running", () => {
-    expect([...ENFORCED].sort()).toEqual(["injection", "pii", "secrets"]); // G4, G7. Add an id here only in the change that makes its check run.
+    expect([...ENFORCED].sort()).toEqual(["harm", "injection", "pii", "secrets"]); // G4, G7, G10. Add an id here only in the change that makes its check run.
     for (const id of ENFORCED) expect(GUARDRAIL_TEXT[id]).toBeDefined();
   });
   it("the guardrails that run say what they can miss", () => {
@@ -105,6 +105,8 @@ describe("the guardrails this page knows", () => {
     expect(GUARDRAIL_TEXT.secrets.note).toMatch(/patterns and checksums/);
     expect(GUARDRAIL_TEXT.pii.note).toMatch(/\[NAME_1\]/);
     expect(GUARDRAIL_TEXT.pii.what).toMatch(/street addresses/);
+    expect(GUARDRAIL_TEXT.harm.note).toMatch(/Keyword rules/);
+    expect(GUARDRAIL_TEXT.harm.note).toMatch(/context/);
     expect(GUARDRAIL_TEXT.injection.note).toMatch(/wait for the check/);
     expect(GUARDRAIL_TEXT.injection.note).toMatch(/cannot run/);
   });

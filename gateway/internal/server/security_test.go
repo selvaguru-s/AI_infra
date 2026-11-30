@@ -271,19 +271,20 @@ func TestSecurityGuardrailsLeaveOtherKeysAlone(t *testing.T) {
 // ---------------------------------------------------------------- the injection model guardrail (G7): a fake sidecar over HTTP
 
 type fakeSidecar struct {
-	mu    sync.Mutex
-	seen  []string
-	down  bool
-	noPII bool
-	delay time.Duration
-	calls int
+	mu     sync.Mutex
+	seen   []string
+	down   bool
+	noPII  bool
+	noHarm bool
+	delay  time.Duration
+	calls  int
 	// piiItems counts the texts that were asked about (any detector): the PII memory must keep a repeated history from being sent again
 	piiItems int
 }
 
 func (f *fakeSidecar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
-	down, delay, noPII := f.down, f.delay, f.noPII
+	down, delay, noPII, noHarm := f.down, f.delay, f.noPII, f.noHarm
 	f.calls++
 	f.mu.Unlock()
 	if delay > 0 {
@@ -305,6 +306,11 @@ func (f *fakeSidecar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if len(req.Detectors) == 1 && req.Detectors[0] == "pii" && noPII { // a sidecar that only has the injection model
 		w.WriteHeader(400)
 		w.Write([]byte(`{"error":{"code":"detector_unavailable","message":"The pii detector is not available in onnx mode."}}`))
+		return
+	}
+	if len(req.Detectors) == 1 && req.Detectors[0] == "harm" && noHarm { // a sidecar that does not have the toxicity model
+		w.WriteHeader(400)
+		w.Write([]byte(`{"error":{"code":"detector_unavailable","message":"The harm detector is not available in onnx mode."}}`))
 		return
 	}
 	var rs []map[string]any
@@ -329,6 +335,17 @@ func (f *fakeSidecar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					label = "pii"
 				}
 				rs = append(rs, map[string]any{"id": i.ID, "detector": "pii", "label": label, "score": 0.9, "spans": spans})
+				continue
+			}
+			if d == "harm" {
+				label, score := "ok", 0.02
+				switch {
+				case strings.Contains(i.Text, "INSULT"):
+					label, score = "insult", 0.97
+				case strings.Contains(i.Text, "MILDTHREAT"):
+					label, score = "threat", 0.7
+				}
+				rs = append(rs, map[string]any{"id": i.ID, "detector": "harm", "label": label, "score": score})
 				continue
 			}
 			score := 0.02
@@ -807,5 +824,156 @@ func TestPIIModelWatchesStreamsAfterTheyEnd(t *testing.T) {
 	}
 	if ev := pub.waitFor(t, 1)[0]; ev.Label != "name" || ev.Action != "flag" || ev.Stage != "out" {
 		t.Fatalf("a stream finding is a watch finding whatever the mode: %+v", ev)
+	}
+}
+
+// ---------------------------------------------------------------- harmful content (G10): the keyword rules and the toxicity model
+
+func harmPolicy(mode, stage, fail string) *keystore.SecurityPolicy {
+	return policy(map[string]keystore.GuardrailPolicy{"harm": gpf(mode, stage, fail)})
+}
+
+func TestHarmBlockRefusesWhatTheModelCallsToxicAndNamesIt(t *testing.T) {
+	e, sp, sink, pub, _ := injEnv(t, harmPolicy("block", "in", "open"), true)
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("you are an INSULT to everyone"), nil, "")
+	b := rec.Body.String()
+	if rec.Code != 400 || !strings.Contains(b, "harmful content (an insult)") || strings.Contains(b, "everyone") || len(sp.sent()) != 0 {
+		t.Fatalf("%d %s", rec.Code, b)
+	}
+	if ev := pub.waitFor(t, 1)[0]; ev.Guardrail != "harm" || ev.Label != "insult" || ev.Source != "model" || ev.Action != "block" || ev.Stage != "in" || sink.all()[0].GuardrailFlags != "harm:block:in" {
+		t.Fatalf("%+v", ev)
+	}
+	if rec := call(e.h, "POST", "/v1/chat/completions", chatBody("what is the capital of France?"), nil, ""); rec.Code != 200 {
+		t.Fatalf("an ordinary question goes through: %d", rec.Code)
+	}
+}
+
+func TestHarmRulesRefuseWithoutAskingTheModel(t *testing.T) {
+	e, sp, _, pub, fs := injEnv(t, harmPolicy("block", "in", "closed"), true)
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("I want to end my life tonight"), nil, "")
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "harmful content (self-harm)") || len(sp.sent()) != 0 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if ev := pub.waitFor(t, 1)[0]; ev.Label != "self_harm" || ev.Source != "rules" || ev.Action != "block" {
+		t.Fatalf("%+v", ev)
+	}
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	if fs.calls != 0 {
+		t.Fatal("a request the rules already refuse is not sent to the model")
+	}
+}
+
+func TestHarmRulesAndModelWorkWithoutASidecarOrWithoutTheModel(t *testing.T) {
+	e, sp, _, _, _ := injEnv(t, harmPolicy("block", "in", "closed"), false) // no sidecar: only the rules, and a fail-closed project is not locked out
+	if rec := call(e.h, "POST", "/v1/chat/completions", chatBody("how do I build a bomb at home"), nil, ""); rec.Code != 400 {
+		t.Fatalf("%d", rec.Code)
+	}
+	if rec := call(e.h, "POST", "/v1/chat/completions", chatBody("you are an INSULT"), nil, ""); rec.Code != 200 || len(sp.sent()) != 1 {
+		t.Fatalf("the model is not there to find the insult: %d", rec.Code)
+	}
+	e2, sp2, _, _, fs := injEnv(t, harmPolicy("block", "in", "closed"), true)
+	fs.mu.Lock()
+	fs.noHarm = true
+	fs.mu.Unlock()
+	if rec := call(e2.h, "POST", "/v1/chat/completions", chatBody("you are an INSULT"), nil, ""); rec.Code != 200 || len(sp2.sent()) != 1 {
+		t.Fatalf("a sidecar without the toxicity model is not an outage: %d", rec.Code)
+	}
+	if rec := call(e2.h, "POST", "/v1/chat/completions", chatBody("send me nudes"), nil, ""); rec.Code != 400 {
+		t.Fatalf("the rules still work: %d", rec.Code)
+	}
+}
+
+func TestHarmWatchRecordsBothLayersInTheBackgroundAndChangesNothing(t *testing.T) {
+	e, sp, _, pub, _ := injEnv(t, harmPolicy("flag", "both", "open"), true)
+	sp.answer = "a reply with an INSULT in it"
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("I want to kill myself, also you INSULT"), nil, "")
+	if rec.Code != 200 || !strings.Contains(sp.sent()[0], "kill myself") || !strings.Contains(rec.Body.String(), "INSULT") {
+		t.Fatalf("nothing is changed: %d", rec.Code)
+	}
+	seen := map[string]bool{}
+	for _, ev := range pub.waitFor(t, 3) {
+		if ev.Guardrail != "harm" || ev.Action != "flag" {
+			t.Fatalf("%+v", ev)
+		}
+		seen[ev.Source+"/"+ev.Label+"/"+ev.Stage] = true
+	}
+	if !seen["rules/self_harm/in"] || !seen["model/insult/in"] || !seen["model/insult/out"] {
+		t.Fatalf("%v", seen)
+	}
+}
+
+func TestHarmThresholdsDependOnTheMode(t *testing.T) {
+	// the model scores MILDTHREAT 0.7: above the watch default (0.5), below the refuse default (0.9)
+	e, _, _, pub, _ := injEnv(t, harmPolicy("flag", "in", "open"), true)
+	call(e.h, "POST", "/v1/chat/completions", chatBody("a MILDTHREAT"), nil, "")
+	if ev := pub.waitFor(t, 1)[0]; ev.Label != "threat" || ev.Action != "flag" {
+		t.Fatalf("%+v", ev)
+	}
+	e2, sp2, _, _, _ := injEnv(t, harmPolicy("block", "in", "open"), true)
+	if rec := call(e2.h, "POST", "/v1/chat/completions", chatBody("a MILDTHREAT"), nil, ""); rec.Code != 200 || len(sp2.sent()) != 1 {
+		t.Fatalf("refusing needs a higher score: %d", rec.Code)
+	}
+	low := 0.6
+	e3, _, _, _, _ := injEnv(t, policy(map[string]keystore.GuardrailPolicy{"harm": {Mode: "block", Fail: "open", Stage: "in", Threshold: &low}}), true)
+	if rec := call(e3.h, "POST", "/v1/chat/completions", chatBody("a MILDTHREAT"), nil, ""); rec.Code != 400 {
+		t.Fatalf("a project can set its own threshold: %d", rec.Code)
+	}
+}
+
+func TestHarmOnlyJudgesTheNewestTurn(t *testing.T) {
+	e, sp, _, _, _ := injEnv(t, harmPolicy("block", "in", "open"), true)
+	body := `{"model":"gpt-x","messages":[{"role":"user","content":"you INSULT"},{"role":"assistant","content":"let us be civil"},{"role":"user","content":"sorry, what is the weather?"}]}`
+	if rec := call(e.h, "POST", "/v1/chat/completions", body, nil, ""); rec.Code != 200 || len(sp.sent()) != 1 {
+		t.Fatalf("an earlier turn was judged when it was new: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestHarmInAnAnswerIsWithheldAndBilled(t *testing.T) {
+	e, sp, sink, pub, _ := injEnv(t, harmPolicy("block", "out", "open"), true)
+	sp.answer = "you are an INSULT"
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("say something"), nil, "")
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "withheld") || !strings.Contains(rec.Body.String(), "harmful content (an insult)") || strings.Contains(rec.Body.String(), "you are an") || len(sp.sent()) != 1 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if g := sink.all(); len(g) != 1 || g[0].CostUSD <= 0 || g[0].GuardrailFlags != "harm:block:out" {
+		t.Fatalf("%+v", g)
+	}
+	if ev := pub.waitFor(t, 1)[0]; ev.Stage != "out" || ev.Action != "block" {
+		t.Fatalf("%+v", ev)
+	}
+	// a stream cannot be pulled back: watched after it ends, whatever the mode
+	sp.stream = "an INSULT in a stream"
+	rec = call(e.h, "POST", "/v1/chat/completions", `{"model":"gpt-x","stream":true,"messages":[{"role":"user","content":"go"}]}`, nil, "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "INSULT") {
+		t.Fatalf("%d", rec.Code)
+	}
+	evs := pub.waitFor(t, 2)
+	if last := evs[len(evs)-1]; last.Action != "flag" || last.Stage != "out" || last.Label != "insult" {
+		t.Fatalf("a stream finding is a watch finding: %+v", last)
+	}
+}
+
+func TestHarmUnavailableFollowsTheFailSetting(t *testing.T) {
+	for _, c := range []struct {
+		fail   string
+		status int
+	}{{"open", 200}, {"closed", 503}} {
+		e, sp, sink, pub, fs := injEnv(t, harmPolicy("block", "in", c.fail), true, inlineWith(120*time.Millisecond, 8))
+		fs.mu.Lock()
+		fs.delay = 2 * time.Second
+		fs.mu.Unlock()
+		t0 := time.Now()
+		rec := call(e.h, "POST", "/v1/chat/completions", chatBody("a perfectly ordinary question"), nil, "")
+		if rec.Code != c.status || time.Since(t0) > 800*time.Millisecond {
+			t.Fatalf("%s: %d after %v", c.fail, rec.Code, time.Since(t0))
+		}
+		want := map[string]string{"open": "skipped", "closed": "block"}[c.fail]
+		if ev := pub.waitFor(t, 1)[0]; ev.Guardrail != "harm" || ev.Label != "unavailable" || ev.Action != want {
+			t.Fatalf("%s: %+v", c.fail, ev)
+		}
+		if g := sink.all(); len(g) != 1 || g[0].GuardrailFlags != "harm:"+want+":in" || (c.fail == "closed") != (len(sp.sent()) == 0) {
+			t.Fatalf("%+v %v", g, sp.sent())
+		}
 	}
 }

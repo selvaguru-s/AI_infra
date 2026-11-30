@@ -1087,3 +1087,14 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - The inline model check on answers (names in a non-streamed answer) can hide or refuse them; a refusal for an unavailable check is a 503 with Retry-After, a refusal for a finding is a 400, and the model call is billed either way.
 - Not done on purpose: the training masker hand-off. mask.Masker has no error return, so a failed sidecar call would have to either leak a name into training data or silently drop it; it needs an interface change and the owner's decision first.
 - The labelled set was changed after the first run (postcodes labelled as part of addresses, four long documents added): documented in tests/security/README.md, with the first-run numbers.
+
+## 2026-11-30: G10 harmful content
+
+- Owner chose "toxicity only to start": one small model (minuva/MiniLMv2-toxic-jigsaw-onnx, Apache 2.0, 23 MB, English) for insults, profanity, threats and hate speech. Self-harm, sexual content and violence are keyword rules about intent or request, not bare words, because the model was never trained on them and bare words flag prevention texts and technical language.
+- Both layers sit under one guardrail id (`harm`) with the labels self_harm, sexual, violence (rules) and toxic, insult, threat, ... (model), so one switch and one policy row control them.
+- Default thresholds apply to the model's highest category score: 0.5 to watch, 0.9 to refuse. Refusing must not turn away people who only complain ("your code is garbage" scores 0.80), so the refuse default is high; recall at block is lower on purpose. A project can set its own threshold.
+- In block mode the rules run first and a refusal by them skips the model call. A sidecar without the toxicity model, or no sidecar, leaves the rules working and is not an outage (same rule as the personal-data model).
+- Streams are watched only (G12 is the place for hold-back). The guardrail judges the newest user turn only (judge view profile), so an old insult in a chat history does not refuse every later request.
+- Known limits, shown on the Security page: hate speech without insulting words, subtle self-harm, quoted fiction. A model for self-harm, sexual content and violence is left for a later module.
+- The labelled set and the rules were written by the same person; the rules' numbers are optimistic and say so in tests/security/README.md and the benchmark.
+

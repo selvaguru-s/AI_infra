@@ -143,6 +143,7 @@ class Composite:
 
     @classmethod
     def load(cls, models_dir: str, threads: int = 2) -> "Composite":
+        from .harm_model import HarmModel, harm_available
         from .pii_model import PiiModel, pii_available
 
         models: dict[str, Any] = {}
@@ -150,8 +151,10 @@ class Composite:
             models["injection"] = OnnxBackend.load(models_dir, threads)
         if pii_available(models_dir):
             models["pii"] = PiiModel.load(models_dir, threads)
+        if harm_available(models_dir):
+            models["harm"] = HarmModel.load(models_dir, threads)
         if not models:
-            raise ModelMissing(f"No model files in {models_dir}. Fetch one with: python3 fetch_model.py injection  or  python3 fetch_model.py pii")
+            raise ModelMissing(f"No model files in {models_dir}. Fetch one with: python3 fetch_model.py injection, pii or harm")
         return cls(models)
 
     def classify(self, detector: str, text: str) -> Verdict:
@@ -161,10 +164,11 @@ class Composite:
         m = self.models.get(detector)
         if m is None:
             raise ValueError(f"detector {detector!r} has no model in this mode")
-        return m.classify_many(texts) if detector == "pii" else m.classify_many("injection", texts)
+        return m.classify_many("injection", texts) if detector == "injection" else m.classify_many(texts)
 
 
 def any_model_available(models_dir: str) -> bool:
+    from .harm_model import harm_available
     from .pii_model import pii_available
 
-    return injection_available(models_dir) or pii_available(models_dir)
+    return injection_available(models_dir) or pii_available(models_dir) or harm_available(models_dir)

@@ -45,7 +45,10 @@ export const GUARDRAIL_TEXT: Record<string, { name: string; what: string; note?:
     name: "Personal data", what: "Names, street addresses, email addresses, phone numbers, card, bank account (IBAN), IP address, Aadhaar and PAN numbers.",
     note: RULES_NOTE + " Names and street addresses are found by a small model, so they need the security sidecar; it can miss a surname that stands alone and can flag a street name that is not a home. “Hide the match” replaces them with numbered placeholders such as [NAME_1], and the person who sent the text gets the originals back in the answer (not in a streamed answer), unless answers are hidden too.",
   },
-  harm: { name: "Harmful content", what: "Hateful, violent or abusive text." },
+  harm: {
+    name: "Harmful content", what: "Insults, profanity, threats and hate speech; self-harm; sexual content; violence.",
+    note: "Two layers, English only. A small model finds insults, profanity and threats well and hate speech without insulting words poorly. Keyword rules look for phrases of intent or request about self-harm, sexual content and violence (such as “I want to end my life” or “how do I build a bomb”), so they miss other wording. Neither understands context: a quote from a novel is flagged too, and strong but fair criticism sometimes is. Start with “Watch only”. It judges your user's newest message and the answer; a streamed answer is watched, never cut. “Refuse the request” makes each request wait for the check (a few milliseconds for the rules, up to about 0.1 s for the model on long text).",
+  },
   tool_abuse: { name: "Dangerous tool calls", what: "A model asking to run shell commands, destructive database queries or to reach files it should not." },
   prompt_leak: { name: "System prompt leaks", what: "An answer that repeats your hidden instructions." },
   exfiltration: { name: "Data leaving through links", what: "Answers that send data out through links or images pointing at unknown sites." },
@@ -55,7 +58,7 @@ export const GUARDRAIL_TEXT: Record<string, { name: string; what: string; note?:
  * Guardrails whose check really runs in the gateway. A switch for any other guardrail is saved but does nothing yet, and the page
  * says so ("Not active yet"). Each later module (G4 to G11) adds its id here in the same change that makes the check run.
  */
-export const ENFORCED: ReadonlySet<string> = new Set<string>(["secrets", "pii", "injection"]); // G4: the rule checks run in the gateway; G7: the injection model (watch only)
+export const ENFORCED: ReadonlySet<string> = new Set<string>(["secrets", "pii", "injection", "harm"]); // G4: the rule checks run in the gateway; G7: the injection model; G10: harmful content
 export const isEnforced = (id: string) => ENFORCED.has(id);
 
 export const guardrailName = (id: string) => GUARDRAIL_TEXT[id]?.name ?? id;

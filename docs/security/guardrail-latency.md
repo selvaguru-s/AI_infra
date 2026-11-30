@@ -18,6 +18,8 @@ tests/e2e/.venv/bin/python tests/e2e/guard_inline_e2e.py                        
 | `injection` model, **refuse**, long prompt (about 4,000 characters) | the model reads the first and last 1,000 characters | **about 180 ms** (p95 202 ms) |
 | `pii` model (names and addresses), **hide** or **refuse**, short prompt | one model call | **about 4.5 ms** (p95 5 ms) |
 | `pii` model, long prompt (about 4,000 characters) | the whole text, in 64-token windows | **about 46 ms** (p95 48 ms) |
+| `harm` (rules + toxicity model), **refuse**, short prompt | the rules, then one model call | **about 4 ms** (p95 4.5 ms) |
+| `harm`, **refuse**, long prompt (about 4,000 characters) | the newest message in chunks of at most 2,000 characters | **about 45 ms** (p95 49 ms) |
 | `injection` model, sidecar **slow** | at most the budget (default 400 ms, `GUARD_INLINE_BUDGET_MS`), then fail open or closed | up to the budget, once per failing request until the circuit opens |
 | `injection` model, sidecar **dead** | the first failures; once the circuit is open, nothing | about 1 ms |
 

@@ -2,6 +2,7 @@
 """Downloads a security model from Hugging Face into guard/models/<name>/ and checks it. Standard library only.
 
     python3 fetch_model.py injection          # ProtectAI deberta-v3-base-prompt-injection-v2 (Apache 2.0, not gated), about 750 MB
+    python3 fetch_model.py harm               # minuva/MiniLMv2-toxic-jigsaw-onnx (Apache 2.0, not gated): toxicity, int8, about 24 MB
     python3 fetch_model.py pii                # temperate-works/pii (Apache 2.0, not gated): person names and street addresses, int8, about 125 MB
 
 What it does: asks the Hugging Face API for the file sizes and checksums, downloads each file into a NEW folder (never over an existing one),
@@ -22,6 +23,13 @@ MODELS = {
         # remote path -> local file name
         "files": {"onnx/model.onnx": "model.onnx", "onnx/tokenizer.json": "tokenizer.json", "onnx/config.json": "config.json",
                   "onnx/tokenizer_config.json": "tokenizer_config.json", "onnx/special_tokens_map.json": "special_tokens_map.json", "LICENSE": "LICENSE"},
+    },
+    "harm": {
+        "dir": "minuva-toxic-minilm",
+        "repo": "minuva/MiniLMv2-toxic-jigsaw-onnx",
+        "license": "apache-2.0",
+        "files": {"model_optimized_quantized.onnx": "model.onnx", "tokenizer.json": "tokenizer.json", "config.json": "config.json", "tokenizer_config.json": "tokenizer_config.json",
+                  "special_tokens_map.json": "special_tokens_map.json", "README.md": "MODEL_CARD.md"},
     },
     "pii": {
         "dir": "temperate-pii",
