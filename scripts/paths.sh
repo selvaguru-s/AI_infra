@@ -22,8 +22,8 @@ fi
 : "${DASHBOARD_DIR:=$FRONTEND_DIR/dashboard}" "${ADMIN_DIR:=$FRONTEND_DIR/admin}"
 : "${GATEWAY_DIR:=$BACKEND_DIR/gateway}"
 : "${SUPABASE_DIR:=$PLATFORM_DIR/supabase}" "${INFRA_DIR:=$PLATFORM_DIR/infra}"
-: "${E2E_DIR:=$ROOT/tests/e2e}" "${ENV_FILE:=$ROOT/.env}"
-export ROOT SCRIPTS_DIR FRONTEND_DIR BACKEND_DIR PLATFORM_DIR DASHBOARD_DIR ADMIN_DIR GATEWAY_DIR SUPABASE_DIR INFRA_DIR E2E_DIR ENV_FILE
+: "${E2E_DIR:=$ROOT/tests/e2e}" "${ENV_FILE:=$ROOT/.env}" "${GUARD_DIR:=$ROOT/guard}"
+export ROOT SCRIPTS_DIR FRONTEND_DIR BACKEND_DIR PLATFORM_DIR DASHBOARD_DIR ADMIN_DIR GATEWAY_DIR SUPABASE_DIR INFRA_DIR E2E_DIR ENV_FILE GUARD_DIR
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then   # run, not sourced: print one value (used by the Makefile)
   [ "${1:-}" = "--get" ] && [ -n "${2:-}" ] || { echo "usage: source scripts/paths.sh   |   scripts/paths.sh --get NAME" >&2; exit 2; }

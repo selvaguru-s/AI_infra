@@ -1,0 +1,3 @@
+-r requirements.txt
+# only the tests: fastapi's TestClient needs httpx
+httpx==0.29.0

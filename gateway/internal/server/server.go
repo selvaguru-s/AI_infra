@@ -22,6 +22,7 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/providers"
 	"github.com/selva/ai-gateway/gateway/internal/ratelimit"
 	"github.com/selva/ai-gateway/gateway/internal/reqlog"
+	"github.com/selva/ai-gateway/gateway/internal/sidecar"
 )
 
 // Embedder turns text into a unit vector for the platform's own features (internal/embed implements it); ok=false = skip.
@@ -58,6 +59,8 @@ type Deps struct {
 	// Security receives the events of the security guardrails (Phase 4, G4): what was found in requests and answers, never the matched
 	// text. nil = findings are not stored (the guardrails still act on requests: mask and block do not need it).
 	Security SecurityPublisher
+	// Sidecar is the client for the security sidecar (Phase 4, G6); nil = no sidecar configured. The model guardrails (G7 onwards) use it.
+	Sidecar *sidecar.Client
 	// TrainingStore deletes collected samples for POST /admin/v1/training/delete (F4); nil = 503.
 	TrainingStore TrainingStore
 	Feedback      *feedback.Store

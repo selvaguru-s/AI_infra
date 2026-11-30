@@ -1,0 +1,4 @@
+# The security sidecar (Phase 4, G6). Pinned to what the tests ran with. Install: make guard-setup (a venv in guard/.venv).
+fastapi==0.165.0
+uvicorn==0.55.0
+# G7 adds the real models: onnxruntime (CPU) and the tokenizer library for the chosen model. They are NOT installed yet; mock mode needs neither.

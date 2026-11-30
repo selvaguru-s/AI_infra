@@ -13,6 +13,11 @@ if [ -x "$INFRA_DIR/jaeger/bin/jaeger" ]; then
   export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
 fi
 MOCK_ADDR=:9001 /tmp/gw-dev/mockllm >/tmp/gw-dev/mock.log 2>&1 & echo $! >/tmp/gw-dev/pids
+# the security sidecar (Phase 4, G6) in MOCK mode: no model weights. Skipped when guard/.venv does not exist (make guard-setup) or GUARD_SIDECAR=off.
+if [ "${GUARD_SIDECAR:-on}" != "off" ] && [ -x "$GUARD_DIR/.venv/bin/python" ]; then
+  (cd "$GUARD_DIR" && GUARD_MODE=mock GUARD_PORT=8095 .venv/bin/python -m sidecar >/tmp/gw-dev/guard.log 2>&1 & echo $! >>/tmp/gw-dev/pids)
+  export GUARD_SIDECAR_URL=http://127.0.0.1:8095
+fi
 # a second mock plays a self-hosted vLLM server (Bearer key, /v1 paths) for customers' own models: provider id selfhost-mock
 MOCK_ADDR=:9014 /tmp/gw-dev/mockllm >/tmp/gw-dev/mock-selfhost.log 2>&1 & echo $! >>/tmp/gw-dev/pids
 # a stand-in for the Hugging Face dataset list (F23, public dataset suggestions); the dashboard below is pointed at it with HF_HUB_URL

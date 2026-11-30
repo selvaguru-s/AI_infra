@@ -42,6 +42,9 @@ npm ci
 # python environments (the e2e scripts)
 python3 -m venv tests/e2e/.venv && tests/e2e/.venv/bin/pip install -r tests/e2e/requirements.txt
 
+# the security sidecar (small classifiers, Phase 4): its own venv. Optional: without it dev-up simply does not start the sidecar.
+make guard-setup
+
 # go modules download on first build
 (cd gateway && go build ./...)
 ```
@@ -134,6 +137,7 @@ The answer comes from the mock LLM. Use `provider/model` (for example `azure-eas
 | `cd gateway && go vet ./... && go test -race ./...` | all Go unit tests | fast |
 | `cd dashboard && npx tsc --noEmit && npx vitest run` | customer app types and unit tests | |
 | `make admin-test` | operator app types and unit tests | |
+| `make guard-test` | the security sidecar's Python tests (no network, no model weights) | needs `make guard-setup` once |
 | `make test-rls` | cross-tenant isolation + every SQL test | ~5 min, hits your Supabase project, rolls back |
 | `make e2e` | the whole real stack with the SDKs against a mock provider (~870 checks) | **stop the dev stack first**; ~7-10 min |
 | `make dashboard-e2e` | Playwright browser tests of the customer app | builds first; needs the dev stack |

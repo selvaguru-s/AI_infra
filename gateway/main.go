@@ -36,6 +36,7 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/ratelimit"
 	"github.com/selva/ai-gateway/gateway/internal/reqlog"
 	"github.com/selva/ai-gateway/gateway/internal/server"
+	"github.com/selva/ai-gateway/gateway/internal/sidecar"
 	"github.com/selva/ai-gateway/gateway/internal/status"
 	"github.com/selva/ai-gateway/gateway/internal/training"
 )
@@ -112,6 +113,13 @@ func main() {
 	var secPub *guard.Publisher
 	if os.Getenv("SECURITY_GUARDRAILS") != "off" {
 		secPub = guard.NewPublisher(rdb)
+	}
+	// the security sidecar (Phase 4, G6): small classifiers next to the gateway. GUARD_SIDECAR_URL unset = the model guardrails are not
+	// available (the rule guardrails of G4 do not need it). Nothing in the request path calls it before G7; the client is built and watched now.
+	var guardSidecar *sidecar.Client
+	if u := os.Getenv("GUARD_SIDECAR_URL"); u != "" {
+		guardSidecar = sidecar.New(sidecar.Config{BaseURL: u, Timeout: time.Duration(envInt("GUARD_SIDECAR_TIMEOUT_MS", 150)) * time.Millisecond})
+		go watchSidecar(logger, guardSidecar)
 	}
 	breakerState := breaker.New(breaker.Config{Threshold: cfg.BreakerThreshold, Window: cfg.BreakerWindow, OpenFor: cfg.BreakerOpenFor})
 	go publishBreakers(rdb, breakerState) // lets the status page see this instance's circuit breakers
@@ -259,7 +267,7 @@ func main() {
 			Credits: credits, BillingSettings: server.SettingsCache(billStore, 30*time.Second), Billing: billSvc,
 			CreditFailClosed: os.Getenv("CREDIT_FAIL_CLOSED") == "1", DashboardURL: dashURL,
 			Limiter: ratelimit.NewRedis(rdb), TrustedProxies: cfg.TrustedProxies,
-			RequestLog: sinks, TraceRatio: traceRatio, Training: trainingOrNil(trainPub), TrainingStore: trainStore, Security: securityOrNil(secPub),
+			RequestLog: sinks, TraceRatio: traceRatio, Training: trainingOrNil(trainPub), TrainingStore: trainStore, Security: securityOrNil(secPub), Sidecar: guardSidecar,
 			Cache:  cache.NewRedis(rdb),
 			Budget: budget.NewRedis(rdb), BudgetEvents: budget.NewRedisEvents(rdb), BudgetFailClosed: cfg.BudgetFailClosed,
 			Status:        func(ctx context.Context) ([]byte, error) { return status.ReadSnapshot(ctx, rdb) },
@@ -362,6 +370,29 @@ func envInt(k string, def int) int {
 		return v
 	}
 	return def
+}
+
+// watchSidecar logs when the security sidecar becomes reachable or stops being reachable (not every check), with its mode and the latency the
+// gateway sees, so an operator can tell "the models are off" from "the models are slow".
+func watchSidecar(log *slog.Logger, c *sidecar.Client) {
+	up := false
+	first := true
+	time.Sleep(3 * time.Second) // the sidecar starts together with the gateway in dev: do not report a start-up race as an outage
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		mode, err := c.Healthy(ctx)
+		cancel()
+		if first || (err == nil) != up {
+			if err == nil {
+				log.Info("security sidecar reachable", "mode", mode)
+			} else {
+				log.Warn("security sidecar NOT reachable: model guardrails use their fail-open or fail-closed setting until it is back", "err", err)
+			}
+			first = false
+		}
+		up = err == nil
+		time.Sleep(10 * time.Second)
+	}
 }
 
 // securityOrNil avoids the typed-nil trap, like trainingOrNil.
