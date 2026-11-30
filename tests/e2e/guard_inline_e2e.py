@@ -15,7 +15,7 @@ GUARD = os.path.join(ROOT, "guard")
 PY = os.path.join(GUARD, ".venv", "bin", "python")
 GWBIN = os.environ.get("GATEWAY_BIN", "/tmp/gateway-bin")
 CH = os.environ.get("CLICKHOUSE_URL", "http://localhost:8123")
-SC_PORT, GW_PORT = int(os.environ.get("GUARD_INLINE_SC_PORT", "8198")), int(os.environ.get("GUARD_INLINE_GW_PORT", "8088"))
+SC_PORT, GW_PORT = int(os.environ.get("GUARD_INLINE_SC_PORT", "8198")), int(os.environ.get("GUARD_INLINE_GW_PORT", "8188"))
 GW, SC = f"http://127.0.0.1:{GW_PORT}", f"http://127.0.0.1:{SC_PORT}"
 BUDGET_MS, OPEN_FOR_MS = 300, 1500
 REAL = os.environ.get("GUARD_INLINE_MODE") == "onnx"  # run the REAL model in the sidecar (needs the model files): measures the real added latency; the mock-only scenarios are skipped

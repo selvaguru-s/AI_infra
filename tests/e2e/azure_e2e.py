@@ -60,7 +60,7 @@ try:
     O.chat.completions.create(model="gpt-5-mini", messages=[{"role": "user", "content": "[[mock:filter]]"}])
     check(False, "content filter should be a 400")
 except openai.BadRequestError as e:
-    check(e.code == "content_filter" and "content management policy" in str(e), "Azure content filter -> 400 content_filter (the caller's prompt), message passed through")
+    check(e.code == "content_filter" and "blocked by the AI provider's content filter" in str(e) and "hate (medium)" in str(e), "Azure content filter -> 400 content_filter (the caller's prompt), a clear message naming the category (G1)")
 for directive, exc, label in [("[[mock:429]]", openai.RateLimitError, "429 -> RateLimit"), ("[[mock:500]]", openai.APIStatusError, "500 -> 502")]:
     try:
         O.chat.completions.create(model="gpt-5-mini", messages=[{"role": "user", "content": directive}]); check(False, label)

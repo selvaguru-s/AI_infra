@@ -16,7 +16,7 @@ pkill -x gateway-bin 2>/dev/null || true; pkill -x mockllm-bin 2>/dev/null || tr
 rm -f /tmp/otlp-e2e.jsonl
 pkill -f otlp_collector.py 2>/dev/null || true
 $VENV/bin/python $E2E_DIR/otlp_collector.py 4318 /tmp/otlp-e2e.jsonl >/tmp/otlp-collector.log 2>&1 &
-trap '[ -f /tmp/guard-e2e-gw.pid ] && kill $(cat /tmp/guard-e2e-gw.pid) 2>/dev/null; pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null; $VENV/bin/python $E2E_DIR/a1_fixture.py delete >/dev/null 2>&1; $VENV/bin/python $E2E_DIR/selfhost_e2e.py delete >/dev/null 2>&1; $VENV/bin/python $E2E_DIR/own_model_gate_e2e.py delete >/dev/null 2>&1' EXIT
+trap 'set +e; [ -f /tmp/guard-e2e-gw.pid ] && kill $(cat /tmp/guard-e2e-gw.pid) 2>/dev/null; pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null; $VENV/bin/python $E2E_DIR/a1_fixture.py delete >/dev/null 2>&1; $VENV/bin/python $E2E_DIR/selfhost_e2e.py delete >/dev/null 2>&1; $VENV/bin/python $E2E_DIR/own_model_gate_e2e.py delete >/dev/null 2>&1' EXIT
 MOCK_ADDR=:9001 /tmp/mockllm-bin >/tmp/mockllm.log 2>&1 &
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway.log 2>&1 &
 sleep 2.5
