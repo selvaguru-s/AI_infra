@@ -15,3 +15,6 @@ __pycache__/
 # training kit output (adapters, reports) and the customers' files are never committed
 training/out/
 training/*.jsonl
+
+# security models downloaded by guard/fetch_model.py (large; fetched on demand)
+guard/models/

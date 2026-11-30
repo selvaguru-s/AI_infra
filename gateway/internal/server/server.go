@@ -16,6 +16,7 @@ import (
 	"github.com/selva/ai-gateway/gateway/internal/breaker"
 	"github.com/selva/ai-gateway/gateway/internal/budget"
 	"github.com/selva/ai-gateway/gateway/internal/cache"
+	"github.com/selva/ai-gateway/gateway/internal/guard"
 	"github.com/selva/ai-gateway/gateway/internal/gwctx"
 	"github.com/selva/ai-gateway/gateway/internal/keystore"
 	"github.com/selva/ai-gateway/gateway/internal/mask"
@@ -168,7 +169,11 @@ func New(d Deps) http.Handler {
 
 	sinks := d.RequestLog
 	if d.Security != nil && len(sinks) > 0 { // before the training sink, so both strip their own copies from the record
-		sinks = []reqlog.Sink{newSecuritySink(d.Security, sinks, 2, 512, d.Log)}
+		var model guard.Classifier // a typed nil must not become a non-nil interface
+		if d.Sidecar != nil {
+			model = d.Sidecar
+		}
+		sinks = []reqlog.Sink{newSecuritySink(d.Security, model, sinks, 2, 512, d.Log)}
 	}
 	if d.Training != nil && len(sinks) > 0 { // innermost, so the use-case label is already on the record when the sample is built
 		sinks = []reqlog.Sink{newTrainingSink(d.Training, d.TrainMasker, sinks, 2, 256, d.Log)}

@@ -44,6 +44,7 @@ python3 -m venv tests/e2e/.venv && tests/e2e/.venv/bin/pip install -r tests/e2e/
 
 # the security sidecar (small classifiers, Phase 4): its own venv. Optional: without it dev-up simply does not start the sidecar.
 make guard-setup
+# the real prompt-injection model (optional, about 750 MB, Apache 2.0): python3 guard/fetch_model.py injection   then GUARD_MODE=onnx scripts/dev-up.sh
 
 # go modules download on first build
 (cd gateway && go build ./...)

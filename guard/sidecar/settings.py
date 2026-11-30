@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+DEFAULT_MODELS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models")
+
 
 class SettingsError(Exception):
     """A setting that makes the service unable to start. The message says what to change."""
@@ -11,7 +13,9 @@ class SettingsError(Exception):
 
 @dataclass(frozen=True)
 class Settings:
-    mode: str = "mock"          # mock | onnx (onnx arrives with G7)
+    mode: str = "mock"          # mock | onnx (the real models, G7)
+    models_dir: str = DEFAULT_MODELS_DIR  # where fetch_model.py puts them
+    threads: int = 2            # CPU threads one model call may use (onnx mode)
     host: str = "127.0.0.1"     # the sidecar is for the gateway on the same machine: it listens on the loopback by default
     port: int = 8095
     max_items: int = 64         # texts per call
@@ -19,10 +23,16 @@ class Settings:
     max_sleep_ms: int = 5000    # the longest [[mock:sleep=N]] the mock obeys
 
     def validate(self) -> "Settings":
+        if self.mode not in ("mock", "onnx"):
+            raise SettingsError(f"GUARD_MODE must be 'mock' or 'onnx' (got {self.mode!r}).")
         if self.mode == "onnx":
-            raise SettingsError("GUARD_MODE=onnx needs the real models, which arrive with module G7. Use GUARD_MODE=mock for now.")
-        if self.mode != "mock":
-            raise SettingsError(f"GUARD_MODE must be 'mock' (got {self.mode!r}).")
+            from .onnx_backend import injection_available
+
+            if not injection_available(self.models_dir):
+                raise SettingsError(f"GUARD_MODE=onnx needs the model files in {self.models_dir}. Fetch them with: python3 fetch_model.py injection (about 750 MB), "
+                                    "or use GUARD_MODE=mock.")
+            if self.threads < 1:
+                raise SettingsError("GUARD_THREADS must be at least 1.")
         if not (1 <= self.port <= 65535):
             raise SettingsError("GUARD_PORT must be a port number.")
         if self.max_items < 1 or self.max_chars < 1:
@@ -45,6 +55,8 @@ def from_env() -> Settings:
     return Settings(
         mode=os.environ.get("GUARD_MODE", d.mode).strip().lower(),
         host=os.environ.get("GUARD_HOST", d.host),
+        models_dir=os.environ.get("GUARD_MODELS_DIR", d.models_dir),
+        threads=_int("GUARD_THREADS", d.threads),
         port=_int("GUARD_PORT", d.port),
         max_items=_int("GUARD_MAX_ITEMS", d.max_items),
         max_chars=_int("GUARD_MAX_CHARS", d.max_chars),

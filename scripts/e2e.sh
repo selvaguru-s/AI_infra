@@ -16,7 +16,7 @@ pkill -x gateway-bin 2>/dev/null || true; pkill -x mockllm-bin 2>/dev/null || tr
 rm -f /tmp/otlp-e2e.jsonl
 pkill -f otlp_collector.py 2>/dev/null || true
 $VENV/bin/python $E2E_DIR/otlp_collector.py 4318 /tmp/otlp-e2e.jsonl >/tmp/otlp-collector.log 2>&1 &
-trap 'pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null; $VENV/bin/python $E2E_DIR/a1_fixture.py delete >/dev/null 2>&1; $VENV/bin/python $E2E_DIR/selfhost_e2e.py delete >/dev/null 2>&1; $VENV/bin/python $E2E_DIR/own_model_gate_e2e.py delete >/dev/null 2>&1' EXIT
+trap '[ -f /tmp/guard-e2e-gw.pid ] && kill $(cat /tmp/guard-e2e-gw.pid) 2>/dev/null; pkill -x gateway-bin 2>/dev/null; pkill -x mockllm-bin 2>/dev/null; pkill -f otlp_collector.py 2>/dev/null; $VENV/bin/python $E2E_DIR/a1_fixture.py delete >/dev/null 2>&1; $VENV/bin/python $E2E_DIR/selfhost_e2e.py delete >/dev/null 2>&1; $VENV/bin/python $E2E_DIR/own_model_gate_e2e.py delete >/dev/null 2>&1' EXIT
 MOCK_ADDR=:9001 /tmp/mockllm-bin >/tmp/mockllm.log 2>&1 &
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway.log 2>&1 &
 sleep 2.5
@@ -90,7 +90,13 @@ wait_up 8101
 GATEWAY_URL=http://localhost:8101 $VENV/bin/python $E2E_DIR/catalog_admin_e2e.py
 
 # BYOK + access modes against the REAL Supabase (Auth, Vault, RLS) with 1s key/credential cache TTLs.
-SEMANTIC_CACHE_TIMEOUT_MS=3000 CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=e2e-dummy-secret DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 PROMPT_LABEL_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 \
+# the security sidecar in MOCK mode for the model guardrails (Phase 4, G6/G7): skipped without guard/.venv (then security_e2e.py skips its injection checks)
+GUARD_URL=""
+if [ -x "$ROOT/guard/.venv/bin/python" ]; then
+  (cd "$ROOT/guard" && GUARD_MODE=mock GUARD_PORT=8095 .venv/bin/python -m sidecar >/tmp/guard-e2e-gw.log 2>&1 & echo $! >/tmp/guard-e2e-gw.pid)
+  GUARD_URL=http://127.0.0.1:8095
+fi
+SEMANTIC_CACHE_TIMEOUT_MS=3000 CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=e2e-dummy-secret DASHBOARD_URL=http://localhost:3000 GATEWAY_ADDR=:8086 KEY_CACHE_TTL_SECONDS=1 AUTO_SCORE_TTL_SECONDS=1 PROMPT_LABEL_TTL_SECONDS=1 CRED_CACHE_TTL_SECONDS=1 GUARD_SIDECAR_URL=$GUARD_URL \
   AZURE_OPENAI_API_KEY=mock AZURE_OPENAI_BASE_URL=http://127.0.0.1:9001 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 /tmp/gateway-bin >/tmp/gateway-byok.log 2>&1 &
 sleep 2
 wait_up 8086
@@ -183,6 +189,9 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/security_e2e.py
 
 # The security sidecar (Phase 4, G6): the real Python sidecar in mock mode and the real Go client; fail-open/closed, circuit breaker, recovery (skipped without guard/.venv).
 $VENV/bin/python $E2E_DIR/guard_sidecar_e2e.py
+
+# The real injection model through the real sidecar (skipped without the model files: python3 guard/fetch_model.py injection)
+$VENV/bin/python $E2E_DIR/guard_real_model_e2e.py
 
 # Prepaid credits (2.8): real Supabase ledger + RLS, Redis, the gateway and a real billing worker (1 s flush).
 BILLING_FLUSH_SECONDS=1 /tmp/billingworker-bin >/tmp/billingworker.log 2>&1 &

@@ -160,10 +160,11 @@ class Privacy(unittest.TestCase):
 
 
 class Settings_(unittest.TestCase):
-    def test_onnx_mode_is_refused_until_the_models_exist(self):
-        with self.assertRaises(SettingsError) as cm:
-            create_app(Settings(mode="onnx"))
-        self.assertIn("G7", str(cm.exception))
+    def test_onnx_mode_is_refused_until_the_model_files_exist(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as empty, self.assertRaises(SettingsError) as cm:
+            create_app(Settings(mode="onnx", models_dir=empty))
+        self.assertIn("fetch_model.py", str(cm.exception))
         with self.assertRaises(SettingsError):
             create_app(Settings(mode="banana"))
         with self.assertRaises(SettingsError):
@@ -173,11 +174,11 @@ class Settings_(unittest.TestCase):
 
     def test_from_env(self):
         import os
-        old = {k: os.environ.get(k) for k in ("GUARD_MODE", "GUARD_PORT", "GUARD_MAX_ITEMS")}
+        old = {k: os.environ.get(k) for k in ("GUARD_MODE", "GUARD_PORT", "GUARD_MAX_ITEMS", "GUARD_THREADS")}
         try:
-            os.environ.update({"GUARD_MODE": " MOCK ", "GUARD_PORT": "9123", "GUARD_MAX_ITEMS": "5"})
+            os.environ.update({"GUARD_MODE": " MOCK ", "GUARD_PORT": "9123", "GUARD_MAX_ITEMS": "5", "GUARD_THREADS": "3"})
             s = from_env()
-            self.assertEqual((s.mode, s.port, s.max_items, s.host), ("mock", 9123, 5, "127.0.0.1"))
+            self.assertEqual((s.mode, s.port, s.max_items, s.host, s.threads), ("mock", 9123, 5, "127.0.0.1", 3))
             os.environ["GUARD_PORT"] = "abc"
             with self.assertRaises(SettingsError):
                 from_env()

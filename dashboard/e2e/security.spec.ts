@@ -44,7 +44,8 @@ test.describe.serial("security page", () => {
     await expect(proj).toContainText("This project: Sec project");
     await expect(page.getByTestId("summary-org")).toHaveText("No guardrail is on.");
     // honest about what is not built yet
-    await expect(org.getByTestId("guardrail-injection")).toContainText("Not active yet");
+    await expect(org.getByTestId("guardrail-harm")).toContainText("Not active yet");
+    await expect(org.getByTestId("guardrail-injection")).not.toContainText("Not active yet");
     await expect(org.getByRole("button", { name: "Save" })).toBeDisabled();
 
     // baseline: injection on, then "Refuse the request"; personal data on (stays "Watch only")
@@ -54,11 +55,12 @@ test.describe.serial("security page", () => {
     await expect(org.getByTestId("guardrail-injection").getByText("On", { exact: true })).toBeVisible();
     await org.getByRole("combobox", { name: "Prompt injection: what to do" }).click();
     await page.getByRole("option", { name: "Refuse the request" }).click();
+    await expect(org.getByTestId("note-injection")).toContainText("only watches"); // honest: refusing arrives later
     await org.getByRole("switch", { name: "Personal data: on or off" }).click();
     // personal data has a working check (G4): no "Not active yet", and the card says honestly what it can miss
     await expect(org.getByTestId("guardrail-pii")).not.toContainText("Not active yet");
     await expect(org.getByTestId("note-pii")).toContainText("patterns and checksums");
-    await expect(org.getByTestId("guardrail-injection")).toContainText("Not active yet");
+    await expect(org.getByTestId("guardrail-harm")).toContainText("Not active yet"); // no check for harmful content yet
     await expect(org.getByRole("button", { name: "Save" })).toBeEnabled();
     await org.getByRole("button", { name: "Save" }).click();
     await expect(org.getByRole("button", { name: "Save" })).toBeDisabled(); // only a successful save makes the stored policy equal the draft

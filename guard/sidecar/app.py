@@ -69,7 +69,7 @@ class Stats:
 
 def create_app(settings: Settings, backend: Backend | None = None) -> FastAPI:
     settings.validate()
-    backend = backend or make_backend(settings.mode)
+    backend = backend or make_backend(settings.mode, settings.models_dir, settings.threads)
     stats = Stats()
     app = FastAPI(title="Security sidecar", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -82,7 +82,7 @@ def create_app(settings: Settings, backend: Backend | None = None) -> FastAPI:
     @app.get("/healthz")
     def healthz() -> dict:
         return {
-            "status": "ok", "mode": backend.mode, "detectors": list(DETECTORS), "model_versions": backend.versions,
+            "status": "ok", "mode": backend.mode, "detectors": list(backend.detectors), "model_versions": backend.versions,
             "uptime_s": round(time.time() - stats.started, 1), "calls": stats.calls, "items": stats.items, "errors": stats.errors,
             "p50_ms": stats.percentile(0.5), "p95_ms": stats.percentile(0.95),
         }
@@ -90,10 +90,13 @@ def create_app(settings: Settings, backend: Backend | None = None) -> FastAPI:
     @app.post("/v1/classify")
     def classify(req: ClassifyRequest) -> JSONResponse:
         t0 = time.perf_counter()
-        detectors = list(dict.fromkeys(req.detectors)) if req.detectors is not None else list(DETECTORS)
+        detectors = list(dict.fromkeys(req.detectors)) if req.detectors is not None else list(backend.detectors)
         unknown = [d for d in detectors if d not in DETECTORS]
         if unknown:
             return _error(400, "unknown_detector", f"Unknown detector {unknown[0][:40]!r}. Known: {', '.join(DETECTORS)}.")
+        missing = [d for d in detectors if d not in backend.detectors]
+        if missing:
+            return _error(400, "detector_unavailable", f"The {missing[0]} detector is not available in {backend.mode} mode. Available: {', '.join(backend.detectors)}.")
         if not detectors:
             return _error(400, "invalid_request", "detectors must not be empty (leave it out for all of them).")
         if not req.items:
@@ -122,10 +125,12 @@ def create_app(settings: Settings, backend: Backend | None = None) -> FastAPI:
                 stats.record(len(req.items), (time.perf_counter() - t0) * 1000, error=True)
                 return _error(500, "mock_error", "The mock was asked to fail ([[mock:error]]).")
 
+        # one model call per detector over all texts (the model batches them), results ordered texts first, then detectors
+        verdicts = {d: backend.classify_many(d, [i.text for i in req.items]) for d in detectors}
         results = []
-        for i in req.items:
+        for n, i in enumerate(req.items):
             for d in detectors:
-                v = backend.classify(d, i.text)
+                v = verdicts[d][n]
                 results.append({"id": i.id, "detector": d, "label": v.label, "score": round(v.score, 4),
                                 "spans": [{"start": s.start, "end": s.end, "label": s.label, "score": round(s.score, 4)} for s in v.spans]})
         ms = (time.perf_counter() - t0) * 1000

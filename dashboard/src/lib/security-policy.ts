@@ -33,7 +33,10 @@ const RULES_NOTE = "Found by patterns and checksums, so something without a reco
 
 /** Plain-words names for the guardrails. An id the database knows but this list does not is shown by its id. */
 export const GUARDRAIL_TEXT: Record<string, { name: string; what: string; note?: string }> = {
-  injection: { name: "Prompt injection", what: "Text that tries to take over the model, such as “ignore your instructions”, also when it is hidden in a document or a tool result." },
+  injection: {
+    name: "Prompt injection", what: "Text that tries to take over the model, such as “ignore your instructions”, also when it is hidden in a document or a tool result.",
+    note: "Found by a small model that reads your user's newest message, tool results and attached documents (not your system prompt). It catches most direct attempts and many hidden ones, but misses some role-play jailbreaks and some instructions worded like ordinary business text, and it can flag a question that is itself about prompt injection. For now it only watches: “Refuse the request” is recorded as watch only until a later release.",
+  },
   secrets: {
     name: "Secrets and keys", what: "API keys, tokens and passwords that end up in a prompt or an answer.",
     note: RULES_NOTE,
@@ -52,7 +55,7 @@ export const GUARDRAIL_TEXT: Record<string, { name: string; what: string; note?:
  * Guardrails whose check really runs in the gateway. A switch for any other guardrail is saved but does nothing yet, and the page
  * says so ("Not active yet"). Each later module (G4 to G11) adds its id here in the same change that makes the check run.
  */
-export const ENFORCED: ReadonlySet<string> = new Set<string>(["secrets", "pii"]); // G4: the rule checks run in the gateway
+export const ENFORCED: ReadonlySet<string> = new Set<string>(["secrets", "pii", "injection"]); // G4: the rule checks run in the gateway; G7: the injection model (watch only)
 export const isEnforced = (id: string) => ENFORCED.has(id);
 
 export const guardrailName = (id: string) => GUARDRAIL_TEXT[id]?.name ?? id;

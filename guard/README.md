@@ -3,8 +3,9 @@
 Small classifiers that the gateway asks, one HTTP call at a time, whether a piece of text looks like a prompt injection, harmful, or
 personal data. It runs on the same machine as the gateway (CPU only) and listens on `127.0.0.1:8095` by default.
 
-**Status (Phase 4, module G6):** the service, its contract and a deterministic **mock** backend. There are no model weights yet: they
-arrive with G7 (and are downloaded only after the owner says yes). `GUARD_MODE=onnx` is refused until then.
+**Status (Phase 4, modules G6 and G7):** the service, its contract, a deterministic **mock** backend (default) and, with `GUARD_MODE=onnx`, the real
+prompt-injection model. Other detectors (`pii`, `harm`) have no model yet and answer `detector_unavailable` in onnx mode. Weights are downloaded only after
+the owner says yes (CLAUDE.md rule 4) and are never committed (`guard/models/` is git-ignored).
 
 ## Run it
 
@@ -14,9 +15,20 @@ make guard-run       # mock mode on 127.0.0.1:8095
 make guard-test      # the Python tests (no network)
 ```
 
+### The real injection model
+
+```bash
+python3 guard/fetch_model.py injection     # about 750 MB: ProtectAI deberta-v3-base-prompt-injection-v2 (Apache 2.0, not gated), checksum-verified
+GUARD_MODE=onnx make guard-run             # or: GUARD_MODE=onnx scripts/dev-up.sh
+cd guard && .venv/bin/python eval_injection.py --write-doc   # measure it on tests/security/injection_en.jsonl, rewrite docs/security/injection-benchmark.md
+```
+
+The score is a rescaled confidence (`sigmoid(margin / 4)`); the gateway's default thresholds are 0.89 (flag) and 0.95 (block). About 14 ms for a short text and
+about 215 ms for a 2,000-character chunk on 4 CPU threads (`GUARD_THREADS`). Results and caveats: `docs/security/injection-benchmark.md`.
+
 `scripts/dev-up.sh` starts it in mock mode when `guard/.venv` exists (set `GUARD_SIDECAR=off` to skip it) and gives the gateway
-`GUARD_SIDECAR_URL=http://127.0.0.1:8095`. Settings: `GUARD_MODE`, `GUARD_HOST`, `GUARD_PORT`, `GUARD_MAX_ITEMS` (64 texts per call),
-`GUARD_MAX_CHARS` (8192 per text).
+`GUARD_SIDECAR_URL=http://127.0.0.1:8095`. Settings: `GUARD_MODE` (`mock` or `onnx`), `GUARD_HOST`, `GUARD_PORT`, `GUARD_MAX_ITEMS` (64 texts per call),
+`GUARD_MAX_CHARS` (8192 per text), `GUARD_MODELS_DIR`, `GUARD_THREADS`.
 
 ## The contract
 

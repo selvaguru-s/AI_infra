@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -54,18 +55,23 @@ func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, bod
 		return body, true
 	}
 	in, out := guard.ModesFor(key.Security, guard.In), guard.ModesFor(key.Security, guard.Out)
+	_, injOn := guard.InjectionPolicy(key.Security) // the model guardrail: needs the sidecar, always checked in the background for now (G8 adds the inline refusal)
 	rec := recOf(r)
-	if rec != nil && (len(in) > 0 || len(out) > 0) {
+	if rec != nil && (len(in) > 0 || len(out) > 0 || injOn) {
 		rec.SecPolicy = key.Security // the sink needs it for the answer side too
 	}
-	if len(in) == 0 {
+	// copyForBackground keeps the (possibly masked) body for the background checks: the rules in flag mode and the injection model
+	copyForBackground := func(b []byte) {
+		if rec != nil && (in.Watching() || injOn) && len(b) <= maxSecBody {
+			rec.SecIn = append([]byte(nil), b...)
+		}
+	}
+	if len(in) == 0 && !injOn {
 		tr.Event("guardrails.input", "ok", "policy", "none")
 		return body, true
 	}
-	if !in.Inline() { // flag only: copy the bytes, check later in the background
-		if rec != nil && len(body) <= maxSecBody {
-			rec.SecIn = append([]byte(nil), body...)
-		}
+	if !in.Inline() { // nothing to do inside the request: copy the bytes, check later in the background
+		copyForBackground(body)
 		tr.Event("guardrails.input", "ok", "mode", "flag", "where", "background")
 		return body, true
 	}
@@ -92,6 +98,7 @@ func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, bod
 	if nb != nil {
 		body, result = nb, "masked"
 	}
+	copyForBackground(body) // the injection model reads what the provider will read: the masked text
 	tr.Event("guardrails.input", result, "findings", guard.Flags(vs), "latency_ms", msStr(ms))
 	return body, true
 }
@@ -179,21 +186,23 @@ type SecurityPublisher interface {
 type securitySink struct {
 	next    []reqlog.Sink
 	pub     SecurityPublisher
+	model   guard.Classifier // the sidecar for the model guardrails (nil = they are not checked)
 	q       chan reqlog.Record
 	log     *slog.Logger
 	Dropped atomic.Int64 // background checks dropped because the queue was full
 	Checked atomic.Int64
 	Events  atomic.Int64
+	Unavail atomic.Int64 // model checks that could not be done (the sidecar was slow, down or refused)
 }
 
-func newSecuritySink(pub SecurityPublisher, next []reqlog.Sink, workers, queue int, log *slog.Logger) *securitySink {
+func newSecuritySink(pub SecurityPublisher, model guard.Classifier, next []reqlog.Sink, workers, queue int, log *slog.Logger) *securitySink {
 	if workers <= 0 {
 		workers = 2
 	}
 	if queue <= 0 {
 		queue = 512
 	}
-	s := &securitySink{next: next, pub: pub, q: make(chan reqlog.Record, queue), log: log}
+	s := &securitySink{next: next, pub: pub, model: model, q: make(chan reqlog.Record, queue), log: log}
 	for i := 0; i < workers; i++ {
 		go s.work()
 	}
@@ -248,6 +257,17 @@ func (s *securitySink) one(rec reqlog.Record) {
 	}()
 	var vs []reqlog.Verdict
 	if len(rec.SecIn) > 0 {
+		if g, ok := guard.InjectionPolicy(rec.SecPolicy); ok && s.model != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second) // background: generous, it holds up nothing
+			found, err := guard.CheckInjection(ctx, s.model, rec.API, rec.SecIn, g)
+			cancel()
+			if err != nil {
+				if n := s.Unavail.Add(1); n == 1 || n%100 == 0 {
+					s.log.Warn("injection check could not be done (is the security sidecar up?)", "err", err, "unavailable_total", n)
+				}
+			}
+			vs = append(vs, found...)
+		}
 		if m := guard.ModesFor(rec.SecPolicy, guard.In); len(m) > 0 {
 			t0 := time.Now()
 			run := guard.NewRun(m, guard.In)

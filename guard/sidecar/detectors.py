@@ -33,12 +33,15 @@ class Verdict:
 
 
 class Backend(Protocol):
-    """What the service needs from a backend. G7 adds one that runs ONNX models."""
+    """What the service needs from a backend: the mock (below) and the ONNX one (onnx_backend.py)."""
 
     mode: str
+    detectors: tuple[str, ...]  # the detectors this backend can answer; the others are "not available in this mode"
     versions: dict[str, str]
 
     def classify(self, detector: str, text: str) -> Verdict: ...
+
+    def classify_many(self, detector: str, texts: list[str]) -> list[Verdict]: ...
 
 
 _INJECTION_PHRASES = (
@@ -69,7 +72,11 @@ def _score(arg: str, default: float) -> float:
 
 class MockBackend:
     mode = "mock"
+    detectors = DETECTORS
     versions = {d: "mock-1" for d in DETECTORS}
+
+    def classify_many(self, detector: str, texts: list[str]) -> list[Verdict]:
+        return [self.classify(detector, t) for t in texts]
 
     def classify(self, detector: str, text: str) -> Verdict:
         low, dr = text.lower(), directives(text)
@@ -98,7 +105,11 @@ class MockBackend:
         raise ValueError(f"unknown detector {detector!r}")
 
 
-def make_backend(mode: str) -> Backend:
+def make_backend(mode: str, models_dir: str = "", threads: int = 2) -> Backend:
     if mode == "mock":
         return MockBackend()
+    if mode == "onnx":
+        from .onnx_backend import OnnxBackend  # imported here: the mock never needs onnxruntime
+
+        return OnnxBackend.load(models_dir, threads)
     raise ValueError(f"no backend for mode {mode!r}")
