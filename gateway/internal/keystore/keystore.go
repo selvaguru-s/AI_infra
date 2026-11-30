@@ -50,6 +50,9 @@ type KeyInfo struct {
 	StoreBodies bool `json:"store_bodies"`
 	// the org's billing state (module 2.8): credit enforcement and per-org price overrides (nil = platform default)
 	Billing BillingState `json:"billing"`
+	// Phase 4 (G2): the project's EFFECTIVE security policy (org baseline merged with the project's own, never weaker than the baseline).
+	// nil = no guardrail is on. Serialized like everything here (the key cache keeps KeyInfo as JSON in Redis).
+	Security *SecurityPolicy `json:"security,omitempty"`
 	// model selection (module 3.3a): agents, rules and default models that can apply to this key
 	Selection Selection  `json:"selection"`
 	ExpiresAt *time.Time `json:"expires_at"`
