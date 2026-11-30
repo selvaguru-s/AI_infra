@@ -82,6 +82,10 @@ type Record struct {
 	Language           string `json:"language,omitempty"`   // 3.11b: ISO code or "und"
 	PromptID           string `json:"prompt_id,omitempty"`
 	PromptVersion      int    `json:"prompt_version,omitempty"`
+	// Azure's own content filter (G1): "input" = it blocked the prompt, "output" = it filtered or cut the answer, "" = nothing.
+	// FilterDetail is the compact JSON of the categories that fired, e.g. {"hate":"high"}.
+	Filtered     string `json:"filtered,omitempty"`
+	FilterDetail string `json:"filter_detail,omitempty"`
 	// ClassifyBody is the request body kept until the use-case classifier has run (module 3.11b); it never leaves the gateway.
 	ClassifyBody []byte `json:"-"`
 	// TrainReq and TrainResp are the caller-format request and answer bytes copied for training-data collection (Phase 5, F3), ONLY

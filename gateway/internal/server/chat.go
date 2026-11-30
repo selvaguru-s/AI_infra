@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -413,6 +414,9 @@ func (d Deps) respondOK(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 		h.Set("x-gateway-warning", warn)
 		d.Log.Warn("empty reply: output limit reached", "request_id", gwctx.RequestID(r.Context()), "api", api, "model", model.PublicName, "completion_tokens", usage.CompletionTokens)
 	}
+	if where, _ := gwctx.FilterFrom(r.Context()).Get(); where != "" { // Azure's filter touched the answer (G1); the body is passed on as it is
+		h.Set("x-gateway-filter", where)
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
 
@@ -451,6 +455,12 @@ func (d Deps) writeProviderError(w http.ResponseWriter, r *http.Request, route c
 		if status < 400 || status > 499 {
 			status = http.StatusBadRequest
 		}
+		if pe.Code == "content_filter" { // Azure's content filter refused the prompt (G1): a clear, provider-neutral message
+			gwctx.NoteFilter(r.Context(), "input", pe.Filter)
+			w.Header().Set("x-gateway-filter", "input")
+			writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "content_filter", filterMessage(pe.Filter))
+			return
+		}
 		writeErrorCode(w, r, status, kindBadRequest, pe.Code, pe.Message)
 	case providers.KindRateLimit:
 		if pe.RetryAfter > 0 {
@@ -464,4 +474,19 @@ func (d Deps) writeProviderError(w http.ResponseWriter, r *http.Request, route c
 	default:
 		writeErrorCode(w, r, http.StatusBadGateway, kindUpstream, "upstream_error", "The upstream provider returned an error.")
 	}
+}
+
+// filterMessage is what a caller reads when the provider's content filter refused the prompt: what happened, which categories fired
+// (when the provider said), and what to do. The code is "content_filter", the same one Azure and the OpenAI SDKs already use.
+func filterMessage(cats map[string]string) string {
+	msg := "The prompt was blocked by the AI provider's content filter. Rephrase it and try again."
+	if len(cats) == 0 {
+		return msg
+	}
+	names := make([]string, 0, len(cats))
+	for k, sev := range cats {
+		names = append(names, k+" ("+sev+")")
+	}
+	sort.Strings(names)
+	return "The prompt was blocked by the AI provider's content filter: " + strings.Join(names, ", ") + ". Rephrase it and try again."
 }

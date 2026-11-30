@@ -993,3 +993,23 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Tests: operator SQL tests simulate a 2FA-verified session ('aal': 'aal2' in the claims); the new operator_mfa_p3b test proves a password-only operator session is refused. Test operators get a fresh TOTP factor per run (keys cannot be read back), then sign in through the code step like a person.
 - Observed: Supabase accepted the same code twice and the previous 30-second window's code. That is the platform's behaviour (no replay block); kept, noted for the security review.
 
+## 2026-11-30: P4 SSO deferred
+- SAML SSO is skipped for now (owner's choice). Supabase offers it only on paid plans, and early customers are covered by email + password with two-factor login (P3a). Revisit when an enterprise customer requires it; the plan entry P4 stays open.
+
+
+## 2026-11-30: S0 small security model shortlist
+- Source: public model cards found by web search (nothing downloaded, nothing measured here). Licences and CPU latencies are TO BE VERIFIED on the model pages and benchmarked in the sidecar (G6) before use.
+- Injection / jailbreak (G7), owner's choice: Llama Prompt Guard 2 22M (Meta lists 19.3 ms and 88.7% attack detection; 512-token window; Llama licence with a click-through on Hugging Face, so the owner accepts it before any download). Fallback or comparison: ProtectAI deberta-v3-base-prompt-injection-v2 (Apache 2.0, ONNX in the repo, likely slower).
+- PII names and addresses (G9): urchade/gliner_multi_pii-v1 (Apache 2.0 per its card). Avoid nvidia/gliner-PII until its licence conflict (NVIDIA Open Model License vs Apache) is settled; the knowledgator model's licence was not found.
+- Harm (G10), owner's choice: toxicity only to start, minuva/MiniLMv2-toxic-jigsaw-onnx (Apache 2.0, about 23M parameters). It does not cover self-harm, sexual content or violence: those start as keyword rules, a second model is a later decision.
+- Latency budget (proposal): p95 under 50 ms per detector on CPU, detectors in parallel in block mode; flag mode runs in the background. Record real p95 in G6 and per model in G7/G9/G10.
+- ONNX plan: use shipped ONNX where it exists; otherwise export with Optimum and INT8-quantise, and compare against the original on the labelled English test set in tests/security/ before accepting it.
+- Every download is asked first (CLAUDE.md rule 4).
+
+## 2026-11-30: G1 Azure filter results
+- Only what BLOCKED is kept (categories with filtered:true, with severity or "detected"). Azure's all-safe annotations on every answer are ignored: they carry no decision, and storing them would cost bytes on every request. If G15 wants "our verdicts vs Azure's" including unblocked severities, extend FilterCategories then.
+- Zero parsing on the normal path: the adapter scans each answer (or stream chunk) once for `"filtered":true` / `finish_reason":"content_filter"` and parses JSON only when one is found. This keeps CLAUDE.md's "nothing new in the request path" rule.
+- Where it is noted: a holder in the request context (gwctx.FilterNote) written by the adapter and read once by the access-log middleware, instead of changing every front's call site (chat, messages, responses, cascade, three stream fronts).
+- Caller-facing error: HTTP 400, code `content_filter` (the code Azure and the OpenAI SDKs already use), a message in plain words with the categories and no provider name, plus header `x-gateway-filter: input`. Failover is not tried: a 400 is the caller's prompt, and another Azure route would filter it the same way.
+- Filtered ANSWERS are not turned into errors: the 200 body (finish_reason content_filter) is passed on unchanged so billing and clients behave as before; the gateway only marks it (`x-gateway-filter: output`, non-stream) and logs it.
+- ClickHouse: columns `filtered` LowCardinality(String) and `filter_detail` String on gateway.requests (schema.sql, applied with scripts/ch-schema.sh; idempotent). No Postgres change.

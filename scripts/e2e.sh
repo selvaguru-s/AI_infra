@@ -175,6 +175,9 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/semantic_e2e.py
 # Tag budgets + hourly rollups (2.2): real Supabase + Redis (+ ClickHouse if running).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/tagbudget_e2e.py
 
+# Azure's content filter (G1): a blocked prompt is a clear 400, a filtered answer is marked, both are in the request log (real logworker + ClickHouse).
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/filter_e2e.py
+
 # Prepaid credits (2.8): real Supabase ledger + RLS, Redis, the gateway and a real billing worker (1 s flush).
 BILLING_FLUSH_SECONDS=1 /tmp/billingworker-bin >/tmp/billingworker.log 2>&1 &
 BW=$!

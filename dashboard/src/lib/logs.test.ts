@@ -79,7 +79,7 @@ describe("use-case filter (module 3.11b)", () => {
     expect(buildWhere(ORG, null, parseFilters({})).where).not.toContain("use_case");
   });
   it("is exported in the CSV", () => {
-    const r = csvLine({ request_id: "r", created_at: "t", status: 200, error_code: "", api: "chat", stream: false, model_requested: "m", model: "m", provider: "p", credential_source: "platform", key_prefix: "k", tags: {}, prompt_tokens: 1, completion_tokens: 1, cached_tokens: 0, cost_usd: "0", saved_cost_usd: "0", latency_ms: 1, ttft_ms: null, attempts: 1, cache: "", outcome: "", route_trail: "", project_id: "p", trace_id: "", session_id: "", use_case: "qa", difficulty: 3, language: "en" });
+    const r = csvLine({ request_id: "r", created_at: "t", status: 200, error_code: "", api: "chat", stream: false, model_requested: "m", model: "m", provider: "p", credential_source: "platform", key_prefix: "k", tags: {}, prompt_tokens: 1, completion_tokens: 1, cached_tokens: 0, cost_usd: "0", saved_cost_usd: "0", latency_ms: 1, ttft_ms: null, attempts: 1, cache: "", outcome: "", route_trail: "", project_id: "p", trace_id: "", session_id: "", use_case: "qa", difficulty: 3, language: "en", filtered: "", filter_detail: "" });
     expect(r.endsWith(",qa,3,en")).toBe(true);
   });
 });
@@ -87,7 +87,7 @@ describe("use-case filter (module 3.11b)", () => {
 describe("csv", () => {
   const row = (over: Partial<LogRow>): LogRow => ({ request_id: "req_1", created_at: "2026-11-14 10:00:00.123", status: 200, error_code: "", api: "chat", stream: false, model_requested: "m", model: "m", provider: "openai",
     credential_source: "platform", key_prefix: "gw_live_ab12", tags: { team: "x", c: "a" }, trace_id: "4bf92f3577b34da6a3ce929d0e0e4736", session_id: "s1", prompt_tokens: 1, completion_tokens: 2, cached_tokens: 0, cost_usd: "0.00001175", saved_cost_usd: "0",
-    latency_ms: 5, ttft_ms: null, attempts: 1, cache: "miss", outcome: "", route_trail: "openai=ok", project_id: "p", use_case: "translation", difficulty: 2, language: "fr", ...over });
+    latency_ms: 5, ttft_ms: null, attempts: 1, cache: "miss", outcome: "", route_trail: "openai=ok", project_id: "p", use_case: "translation", difficulty: 2, language: "fr", filtered: "", filter_detail: "", ...over });
   it("escapes commas, quotes and newlines", () => {
     expect(csvLine(row({ error_code: 'a,"b"\nc' }))).toContain('"a,""b""\nc"');
   });

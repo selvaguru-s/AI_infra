@@ -38,6 +38,10 @@ func responsesHandler(w http.ResponseWriter, r *http.Request) {
 		apiError(w, 400, "invalid_request_error", "invalid_request", "model and input are required")
 		return
 	}
+	if strings.Contains(fmt.Sprint(req["input"]), "[[mock:filter]]") { // Azure's content filter refuses the prompt
+		filterRefusal(w)
+		return
+	}
 	model := fmt.Sprint(req["model"])
 	system := ""
 	if s, ok := req["instructions"].(string); ok {

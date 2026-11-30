@@ -47,7 +47,9 @@ CREATE TABLE IF NOT EXISTS gateway.requests
     difficulty            UInt8 DEFAULT 0,                     -- 3.11b: 1-5 heuristic, 0 = not classified
     language              LowCardinality(String) DEFAULT '',   -- 3.11b: ISO code, "und" = undetermined
     prompt_id             String DEFAULT '',                   -- 3.7
-    prompt_version        UInt32 DEFAULT 0                     -- 3.7
+    prompt_version        UInt32 DEFAULT 0,                    -- 3.7
+    filtered              LowCardinality(String) DEFAULT '',   -- G1: Azure's content filter: input (prompt blocked), output (answer filtered or cut), '' = nothing
+    filter_detail         String DEFAULT ''                    -- G1: the categories that fired, e.g. {"hate":"high"}
 )
 -- ReplacingMergeTree is the backstop for at-least-once delivery: a duplicate (same sorting key) disappears at merge time.
 -- The ingest also sends a deterministic insert_deduplication_token, so an identical retried batch is dropped at insert time.
@@ -75,6 +77,8 @@ ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS difficulty UInt8 DEFAULT 0
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS language LowCardinality(String) DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS prompt_id String DEFAULT '';
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS prompt_version UInt32 DEFAULT 0;
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS filtered LowCardinality(String) DEFAULT ''; -- G1: Azure's content filter: input | output | ''
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS filter_detail String DEFAULT '';             -- G1: the categories that fired (JSON)
 -- module 3.2a: /v1/feedback checks a request id inside one org; the bloom filter skips granules without it. Parts written
 -- before this index existed are simply scanned (run `ALTER TABLE gateway.requests MATERIALIZE INDEX idx_request_id` once to index them).
 ALTER TABLE gateway.requests ADD INDEX IF NOT EXISTS idx_request_id request_id TYPE bloom_filter(0.01) GRANULARITY 4;

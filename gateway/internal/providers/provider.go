@@ -169,6 +169,8 @@ type Error struct {
 	Code       string
 	RetryAfter time.Duration
 	Cause      error
+	// Filter: the categories Azure's content filter blocked, when this is a content_filter refusal (code "content_filter")
+	Filter map[string]string
 }
 
 func (e *Error) Error() string {

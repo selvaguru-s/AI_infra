@@ -101,8 +101,10 @@ func accessLogT(log *slog.Logger, now func() time.Time, ratio float64, sinks ...
 			rec.TraceID, rec.SessionID = tr.ID, tr.Session
 			w.Header().Set("traceparent", tr.Traceparent())
 			w.Header().Set("x-gateway-trace-id", tr.ID)
-			next.ServeHTTP(sw, r.WithContext(trace.With(withRec(r.Context(), rec), tr)))
-			defer func() { // the request log is best effort: nothing in it may ever break a response
+			ctx, fnote := gwctx.WithFilterNote(withRec(r.Context(), rec))
+			next.ServeHTTP(sw, r.WithContext(trace.With(ctx, tr)))
+			rec.Filtered, rec.FilterDetail = fnote.Get() // what Azure's content filter did (G1)
+			defer func() {                               // the request log is best effort: nothing in it may ever break a response
 				if v := recover(); v != nil {
 					log.Error("request log failed", "panic", v)
 				}

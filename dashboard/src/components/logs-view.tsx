@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getFeedback, getLogDetail, getTrace, giveFeedback, type FeedbackItem } from "@/app/(app)/actions";
 import { PageHeader } from "@gateway/ui/components/page-header";
 import { EmptyState } from "@/components/empty-state";
+import { describeFilter } from "@/lib/log-filter";
 import type { LogDetail, LogFilters, LogRow, SpanRow } from "@/lib/logs";
 
 type Options = { models: string[]; keys: string[]; providers: string[] };
@@ -178,6 +179,7 @@ function DetailBody({ row: r, data, error, spans, loading, canSettings }: { row:
         <KV k="Time (UTC)" v={r.created_at} />
         <KV k="Status" v={<Tone tone={statusTone(r.status)}>{r.status}</Tone>} />
         <KV k="Error code" v={r.error_code} />
+        <KV k="Provider filter" v={describeFilter(r.filtered, r.filter_detail) ? <span data-testid="provider-filter">{describeFilter(r.filtered, r.filter_detail)}</span> : ""} />
         <KV k="API" v={`${r.api}${r.stream ? " (stream)" : ""}`} />
         <KV k="Model" v={r.model_requested && r.model_requested !== r.model ? `${r.model_requested} → ${r.model}` : r.model} />
         <KV k="Provider" v={`${r.provider}${r.credential_source ? ` · ${r.credential_source} key` : ""}`} />

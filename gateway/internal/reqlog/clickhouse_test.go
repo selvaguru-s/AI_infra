@@ -270,3 +270,14 @@ func TestRetentionDeletesOldRowsPerOrg(t *testing.T) {
 		t.Fatal("idempotent")
 	}
 }
+
+func TestChRowCarriesTheFilterColumns(t *testing.T) {
+	row := chRow(Record{RequestID: "r1", Filtered: "input", FilterDetail: `{"hate":"high"}`})
+	if row["filtered"] != "input" || row["filter_detail"] != `{"hate":"high"}` {
+		t.Fatalf("got %v %v", row["filtered"], row["filter_detail"])
+	}
+	row = chRow(Record{RequestID: "r2"})
+	if row["filtered"] != "" || row["filter_detail"] != "" {
+		t.Fatal("an unfiltered request writes empty strings, not nulls")
+	}
+}

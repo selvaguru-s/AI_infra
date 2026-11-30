@@ -234,6 +234,7 @@ func (a *Adapter) chatOnce(ctx context.Context, call providers.ChatCall, extra m
 		}
 		return nil, providers.NewStatusError(a.name, code, "", msg, "")
 	}
+	providers.NoteFilterBody(ctx, respBody)
 	usage, err := chat.ParseUsage(respBody)
 	if err != nil {
 		return nil, &providers.Error{Provider: a.name, Kind: providers.KindServer, Status: resp.StatusCode,
@@ -258,7 +259,11 @@ func (a *Adapter) statusError(resp *http.Response, body []byte) *providers.Error
 		msg = parsed.Error.Message
 		code, _ = parsed.Error.Code.(string)
 	}
-	return providers.NewStatusError(a.name, resp.StatusCode, resp.Header.Get("Retry-After"), msg, code)
+	e := providers.NewStatusError(a.name, resp.StatusCode, resp.Header.Get("Retry-After"), msg, code)
+	if code == "content_filter" { // Azure refused the prompt: keep which categories fired
+		e.Filter = providers.FilterErrorCategories(body)
+	}
+	return e
 }
 
 func (a *Adapter) SupportsEmbeddings() bool { return !a.noEmbeddings }

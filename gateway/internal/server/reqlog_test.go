@@ -201,3 +201,37 @@ func TestClipKeepsUTF8AndFlagsTruncation(t *testing.T) {
 		t.Fatalf("a huge prompt is capped at %d bytes and flagged: %d %v", maxBodyLog, len(r.RequestBody), r.BodiesTruncated)
 	}
 }
+
+func TestContentFilterRefusalIsClearAndLogged(t *testing.T) {
+	c := &capSink{}
+	e := logEnv(t, bkey(nil), c)
+	e.oa.fails["k-o"] = &providers.Error{Provider: "openai", Kind: providers.KindBadRequest, Status: 400, Code: "content_filter",
+		Message: "The response was filtered due to the prompt triggering Azure OpenAI's content management policy.",
+		Filter:  map[string]string{"violence": "medium", "hate": "high"}}
+	rec := call(e.h, "POST", "/v1/chat/completions", `{"model":"gpt-x","messages":[{"role":"user","content":"hi"}]}`, nil, "")
+	body := rec.Body.String()
+	if rec.Code != 400 || rec.Header().Get("x-gateway-filter") != "input" ||
+		!strings.Contains(body, `"code":"content_filter"`) || !strings.Contains(body, "hate (high), violence (medium)") ||
+		strings.Contains(body, "Azure") { // the message is the gateway's, in plain words, and names no provider
+		t.Fatalf("got %d %v %s", rec.Code, rec.Header(), body)
+	}
+	got := c.all()
+	if len(got) != 1 || got[0].Filtered != "input" || got[0].FilterDetail != `{"hate":"high","violence":"medium"}` || got[0].ErrorCode != "content_filter" || got[0].Status != 400 {
+		t.Fatalf("the log says what happened: %+v", got)
+	}
+	// without categories the message is still clear
+	e2 := logEnv(t, bkey(nil), &capSink{})
+	e2.oa.fails["k-o"] = &providers.Error{Provider: "openai", Kind: providers.KindBadRequest, Status: 400, Code: "content_filter", Message: "x"}
+	if r2 := call(e2.h, "POST", "/v1/chat/completions", `{"model":"gpt-x","messages":[{"role":"user","content":"hi"}]}`, nil, ""); r2.Code != 400 || !strings.Contains(r2.Body.String(), "blocked by the AI provider's content filter. Rephrase") {
+		t.Fatalf("got %d %s", r2.Code, r2.Body)
+	}
+}
+
+func TestOrdinaryRequestsLeaveTheFilterColumnsEmpty(t *testing.T) {
+	c := &capSink{}
+	e := logEnv(t, bkey(nil), c)
+	call(e.h, "POST", "/v1/chat/completions", `{"model":"gpt-x","messages":[{"role":"user","content":"hi"}]}`, nil, "")
+	if got := c.all(); len(got) != 1 || got[0].Filtered != "" || got[0].FilterDetail != "" {
+		t.Fatalf("%+v", got)
+	}
+}

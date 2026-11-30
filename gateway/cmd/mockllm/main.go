@@ -23,6 +23,9 @@
 //	[[mock:judge=bad]]        -> a reply that is not JSON, every time
 //	[[mock:judge=badonce]]    -> not JSON the first time; valid JSON when the prompt carries the retry marker "REPLY WITH JSON ONLY"
 //
+//	[[mock:filter]]           -> Azure's HTTP 400 "content_filter" for the PROMPT, with the per-category result (hate blocked, medium)
+//	[[mock:filterout]]        -> a 200 whose ANSWER Azure filtered: empty text, finish_reason content_filter, violence blocked (medium); also when streaming
+//
 //	[[mock:emptymodel=NAME]]                              -> an EMPTY answer, but only when the request is for exactly the model NAME (cascade tests: only the cheap model is bad)
 //	[[mock:refusemodel=NAME]]                             -> the answer "I'm sorry, but I can't help with that." for exactly the model NAME
 //	[[mock:badjsonmodel=NAME]]                            -> the answer "this is not json" for exactly the model NAME
@@ -146,6 +149,20 @@ func tail(s string, n int) string {
 
 func words(s string) int { return len(strings.Fields(s)) }
 
+// filterRefusal is Azure's HTTP 400 for a prompt its content filter blocked, with the per-category result.
+func filterRefusal(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{
+		"message": "The response was filtered due to the prompt triggering Azure OpenAI's content management policy.", "type": nil, "param": "prompt",
+		"code": "content_filter", "status": 400,
+		"innererror": map[string]any{"code": "ResponsibleAIPolicyViolation", "content_filter_result": map[string]any{
+			"hate":      map[string]any{"filtered": true, "severity": "medium"},
+			"violence":  map[string]any{"filtered": false, "severity": "safe"},
+			"jailbreak": map[string]any{"filtered": false, "detected": false},
+		}}}})
+}
+
 func apiError(w http.ResponseWriter, status int, typ, code, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -227,6 +244,7 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	cached, nWords, streamErr, drop := 0, 0, -1, -1
+	filterOut := false            // set by the filterout directive
 	badReply, hasBad := "", false // set by the emptymodel / refusemodel / badjsonmodel directives
 	delay := 30 * time.Millisecond
 	for _, m := range directive.FindAllStringSubmatch(text, -1) {
@@ -235,9 +253,11 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 		case d == "400":
 			apiError(w, 400, "invalid_request_error", "invalid_prompt", "mock: the prompt was rejected")
 			return
-		case d == "filter": // Azure content management policy
-			apiError(w, 400, "invalid_request_error", "content_filter", "The response was filtered due to the prompt triggering Azure OpenAI's content management policy.")
+		case d == "filter": // Azure content management policy: the 400 carries which categories blocked the prompt
+			filterRefusal(w)
 			return
+		case d == "filterout":
+			filterOut = true
 		case d == "401":
 			apiError(w, 401, "invalid_request_error", "invalid_api_key", "mock: bad provider key")
 			return
@@ -325,23 +345,35 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if filterOut {
+		reply = ""
+	}
 	if req.Stream {
-		streamReply(w, r, req.Model, reply, tool, prompt, completion, cached, delay, streamErr, drop)
+		streamReply(w, r, req.Model, reply, tool, prompt, completion, cached, delay, streamErr, drop, filterOut)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("x-request-id", "mockreq_"+strconv.FormatInt(time.Now().UnixNano(), 36))
-	json.NewEncoder(w).Encode(map[string]any{
+	choice := map[string]any{"index": 0, "finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": reply}}
+	out := map[string]any{
 		"id": "chatcmpl-mock-" + strconv.FormatInt(time.Now().UnixNano(), 36), "object": "chat.completion",
 		"created": time.Now().Unix(), "model": req.Model,
-		"choices": []map[string]any{{"index": 0, "finish_reason": "stop",
-			"message": map[string]any{"role": "assistant", "content": reply}}},
+		"choices": []map[string]any{choice},
 		"usage": map[string]any{"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": prompt + completion,
 			"prompt_tokens_details": map[string]any{"cached_tokens": cached}},
-	})
+	}
+	if strings.HasPrefix(r.URL.Path, "/openai/") { // Azure annotates every answer with its filter results; only filtered:true means something
+		choice["content_filter_results"] = map[string]any{"hate": map[string]any{"filtered": false, "severity": "safe"}, "violence": map[string]any{"filtered": false, "severity": "safe"}}
+		out["prompt_filter_results"] = []map[string]any{{"prompt_index": 0, "content_filter_results": map[string]any{"hate": map[string]any{"filtered": false, "severity": "safe"}}}}
+	}
+	if filterOut {
+		choice["finish_reason"] = "content_filter"
+		choice["content_filter_results"] = map[string]any{"violence": map[string]any{"filtered": true, "severity": "medium"}}
+	}
+	json.NewEncoder(w).Encode(out)
 }
 
-func streamReply(w http.ResponseWriter, r *http.Request, model, reply, tool string, prompt, completion, cached int, delay time.Duration, streamErr, drop int) {
+func streamReply(w http.ResponseWriter, r *http.Request, model, reply, tool string, prompt, completion, cached int, delay time.Duration, streamErr, drop int, filterOut bool) {
 	started.Add(1)
 	id := "chatcmpl-mock-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -400,7 +432,15 @@ func streamReply(w http.ResponseWriter, r *http.Request, model, reply, tool stri
 		}
 		send(map[string]any{"content": text}, nil, nil)
 	}
-	send(map[string]any{}, "stop", nil)
+	if filterOut { // Azure cuts the stream: the last chunk says which category fired
+		b, _ := json.Marshal(map[string]any{"id": id, "object": "chat.completion.chunk", "created": time.Now().Unix(), "model": model,
+			"choices": []map[string]any{{"index": 0, "delta": map[string]any{}, "finish_reason": "content_filter",
+				"content_filter_results": map[string]any{"violence": map[string]any{"filtered": true, "severity": "medium"}}}}, "usage": nil})
+		fmt.Fprintf(w, "data: %s\n\n", b)
+		fl.Flush()
+	} else {
+		send(map[string]any{}, "stop", nil)
+	}
 	send(nil, nil, map[string]any{"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": prompt + completion,
 		"prompt_tokens_details": map[string]any{"cached_tokens": cached}})
 	fmt.Fprint(w, "data: [DONE]\n\n")

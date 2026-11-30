@@ -103,6 +103,7 @@ func (s *stream) next() (*providers.StreamChunk, error) {
 		return nil, &providers.Error{Provider: s.name, Kind: providers.KindServer, Message: "upstream ended the stream with finish_reason=error"}
 	}
 
+	providers.NoteFilterBody(s.ctx, data)
 	if bytes.Contains(data, []byte(`"prompt_filter_results"`)) && isFilterOnlyChunk(data) {
 		// Azure opens every stream with a chunk that has EMPTY choices and only prompt_filter_results. OpenAI never sends
 		// one, and clients that read chunk.choices[0] crash on it, so it is dropped: callers see an OpenAI-shaped stream.

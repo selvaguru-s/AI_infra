@@ -33,6 +33,8 @@ export type LogRow = {
   use_case: string; // 3.11b: what the request is for ("" = not labelled)
   difficulty: number; // 1-5, 0 = not labelled
   language: string;
+  filtered: string; // G1: Azure's content filter: "input" (prompt blocked), "output" (answer filtered or cut), "" (nothing)
+  filter_detail: string; // the categories that fired, JSON like {"hate":"high"}
 };
 
 export type LogFilters = {
@@ -140,7 +142,7 @@ export function buildWhere(orgId: string, projectId: string | null, f: LogFilter
 
 const COLS = `request_id, toString(created_at) AS created_at, status, error_code, api, stream, model_requested, model, provider, credential_source,
   key_prefix, tags, prompt_tokens, completion_tokens, cached_tokens, toString(cost_usd) AS cost_usd, toString(saved_cost_usd) AS saved_cost_usd,
-  latency_ms, ttft_ms, attempts, cache, outcome, route_trail, toString(project_id) AS project_id, trace_id, session_id, use_case, difficulty, language`;
+  latency_ms, ttft_ms, attempts, cache, outcome, route_trail, toString(project_id) AS project_id, trace_id, session_id, use_case, difficulty, language, filtered, filter_detail`;
 
 export const PAGE_SIZE = 50;
 

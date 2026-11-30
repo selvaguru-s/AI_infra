@@ -201,6 +201,29 @@ test.describe.serial("logs page", () => {
     expect(res.headers()["location"]).toContain("/login");
   });
 
+  test("detail drawer: says what the provider's content filter did (G1)", async ({ page }) => {
+    const keyId = "00000000-0000-0000-0000-00000000aaaa";
+    const mk = (id: string, ageMin: number, extra: Record<string, unknown>) => JSON.stringify({
+      request_id: id, created_at: fmt(new Date(now - ageMin * 60_000)), org_id: orgId, project_id: projectId, key_id: keyId, key_prefix: "gw_live_aaaa", api: "chat",
+      model_requested: "gpt-5-mini", model: "gpt-5-mini", provider: "azure-openai", credential_source: "platform", prompt_tokens: 5, completion_tokens: 0, cost_usd: "0.00000000",
+      latency_ms: 90, attempts: 1, route_trail: "azure-openai=ok", tags: {}, ...extra });
+    await chExec("INSERT INTO gateway.requests SETTINGS date_time_input_format='best_effort' FORMAT JSONEachRow",
+      mk("uilog-filter-in", 2, { status: 400, error_code: "content_filter", filtered: "input", filter_detail: '{"hate":"high","jailbreak":"detected"}' }));
+    await signInToOrg(page);
+    await page.goto("/logs?range=7d&status=client"); // the only 4xx (not 402/429) row of this org
+    await dataRows(page);
+    await openDrawer(page, page.getByRole("row").nth(1));
+    const d = page.getByRole("dialog");
+    await expect(d.getByTestId("provider-filter")).toHaveText("Blocked the prompt: hate (high), jailbreak attempt");
+    await expect(d.getByText("content_filter").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    // an ordinary row shows no filter line
+    await page.goto("/logs?range=7d&status=server");
+    await dataRows(page);
+    await openDrawer(page, page.getByRole("row").nth(1));
+    await expect(page.getByRole("dialog").getByTestId("provider-filter")).toHaveCount(0);
+  });
+
   test("settings: privacy switch and retention are saved", async ({ page }) => {
     await signInToOrg(page);
     await page.getByRole("link", { name: "Settings" }).click();
