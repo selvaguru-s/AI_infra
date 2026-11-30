@@ -24,6 +24,7 @@ export const AUDIT_AREAS = {
   quality: { label: "Datasets, evaluations and monitors", types: ["datasets", "eval_rubrics", "eval_runs", "quality_monitors"] },
   routing: { label: "Model rules and trials", types: ["model_profiles", "model_rules", "canary_trials"] },
   own_models: { label: "Own models", types: ["own_model_requests"] },
+  security: { label: "Security settings", types: ["org_security_policies", "project_security_policies"] },
 } as const satisfies Record<string, { label: string; types: readonly string[] }>;
 export type AuditArea = keyof typeof AUDIT_AREAS;
 
@@ -93,6 +94,10 @@ const SPECIAL: Record<string, string> = {
   "member.invite_revoked": "Cancelled an invite",
   "member.joined": "Joined the organization",
   "member.mfa_reset": "Two-factor login was reset by support",
+  "org_security_policies.insert": "Set the organization's security baseline",
+  "org_security_policies.update": "Changed the organization's security baseline",
+  "project_security_policies.insert": "Set a project's security rules",
+  "project_security_policies.update": "Changed a project's security rules",
   "org.mfa_required": "Required two-factor login",
   "org.mfa_not_required": "Stopped requiring two-factor login",
   "org_members.insert": "Added a member",

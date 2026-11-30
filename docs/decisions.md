@@ -1023,3 +1023,10 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - The gateway reads the EFFECTIVE policy as a computed column of projects (`effective_security_policy`, PostgREST), inside the existing key lookup, so there is still one query per cold key. It is compact (only guardrails that are on) and `KeyInfo.Security` is JSON-serialized, nil when nothing is on (zero bytes in the cache and one nil check in the request path).
 - Rollout safety: a gateway deployed BEFORE the migration gets a 400 for the unknown column; the lookup then retries without it and logs one warning, so every key keeps working (without policies) instead of the whole gateway refusing requests. Apply the migration first anyway.
 - A policy change reaches the gateway when the key cache expires (the key cache TTL), not instantly. The instant refresh of P2 is per key; refreshing every key of an org or project is not built. G3's screen should say so.
+
+## 2026-11-30: G3 Security page
+- One page, /security (Account section), with two cards, instead of a card inside Settings plus a project tab: the page already has to explain two layers, a project row shows why its effective setting differs from what was typed, and Settings is already long. Only owners and admins reach it (cap org.settings), the same two roles the database lets write.
+- The page reads the EFFECTIVE policy from the database (`projects.effective_security_policy`) for the "Raised to ..." sentences, so the merge is never re-implemented in the browser. `lib/security-policy.ts` only words it.
+- Honest by construction: until the check of a guardrail exists, its switch is saved but marked "Not active yet" (`ENFORCED` is empty). Each of G4-G11 adds its id in the change that makes the check run.
+- No threshold control yet: a number nobody can calibrate is worse than none. A threshold already stored is kept when saving. Revisit with G7 (injection) when real scores exist.
+- Saving "off" removes the entry (no entry = off), and a project row switched off means "no setting of my own", never "lower the baseline".

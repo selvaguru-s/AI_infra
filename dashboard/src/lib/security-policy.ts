@@ -1,0 +1,138 @@
+// Phase 4 G3: the security policy as the Security page shows and edits it. The rules themselves (what is allowed, the merge of the
+// organization's baseline with a project's own settings) live in the database (supabase/migrations/20261130000001_security_policies.sql);
+// this file only reads and writes the same JSON, words it for people, and explains why a project's effective setting differs from
+// what was typed ("the organization requires at least ..."). Pure functions: no server or browser APIs.
+
+export const MODES = ["off", "flag", "mask", "block"] as const;
+export type Mode = (typeof MODES)[number];
+export type Fail = "open" | "closed";
+export type Stage = "in" | "out" | "both";
+
+export type Entry = { mode: Mode; fail?: Fail; stage?: Stage; threshold?: number };
+export type Policy = { guardrails: Record<string, Entry>; holdBack: boolean };
+/** One row of public.security_guardrail_catalog(): what the database allows for a guardrail. */
+export type CatalogItem = { id: string; modes: string[]; stages: string[]; default_stage: string };
+
+export const EMPTY_POLICY: Policy = { guardrails: {}, holdBack: false };
+
+const RANK: Record<Mode, number> = { off: 0, flag: 1, mask: 2, block: 3 };
+export const modeRank = (m: Mode) => RANK[m];
+const isMode = (v: unknown): v is Mode => typeof v === "string" && (MODES as readonly string[]).includes(v);
+
+export const MODE_LABEL: Record<Mode, string> = { off: "Off", flag: "Watch only", mask: "Hide the match", block: "Refuse the request" };
+export const MODE_HINT: Record<Mode, string> = {
+  off: "Not checked.",
+  flag: "Checked in the background and recorded. It never changes or stops a request, and adds no waiting time.",
+  mask: "The match is replaced with a placeholder before the text goes on. The check runs before the request, so it adds a little waiting time.",
+  block: "The request (or the answer) is refused with a clear error. The check runs before the request, so it adds a little waiting time.",
+};
+export const FAIL_LABEL: Record<Fail, string> = { open: "Let the request through", closed: "Refuse the request" };
+export const STAGE_LABEL: Record<Stage, string> = { in: "What you send (prompts)", out: "What comes back (answers)", both: "Both" };
+
+/** Plain-words names for the guardrails. An id the database knows but this list does not is shown by its id. */
+export const GUARDRAIL_TEXT: Record<string, { name: string; what: string }> = {
+  injection: { name: "Prompt injection", what: "Text that tries to take over the model, such as “ignore your instructions”, also when it is hidden in a document or a tool result." },
+  secrets: { name: "Secrets and keys", what: "API keys, tokens and passwords that end up in a prompt or an answer." },
+  pii: { name: "Personal data", what: "Names, email addresses, phone numbers, card and ID numbers." },
+  harm: { name: "Harmful content", what: "Hateful, violent or abusive text." },
+  tool_abuse: { name: "Dangerous tool calls", what: "A model asking to run shell commands, destructive database queries or to reach files it should not." },
+  prompt_leak: { name: "System prompt leaks", what: "An answer that repeats your hidden instructions." },
+  exfiltration: { name: "Data leaving through links", what: "Answers that send data out through links or images pointing at unknown sites." },
+};
+
+/**
+ * Guardrails whose check really runs in the gateway. A switch for any other guardrail is saved but does nothing yet, and the page
+ * says so ("Not active yet"). Each later module (G4 to G11) adds its id here in the same change that makes the check run.
+ */
+export const ENFORCED: ReadonlySet<string> = new Set<string>([]);
+export const isEnforced = (id: string) => ENFORCED.has(id);
+
+export const guardrailName = (id: string) => GUARDRAIL_TEXT[id]?.name ?? id;
+
+/** Reads the JSON stored in the database (or the effective policy). Anything odd is dropped rather than shown wrongly. */
+export function parsePolicy(raw: unknown): Policy {
+  const out: Policy = { guardrails: {}, holdBack: false };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  const r = raw as { guardrails?: unknown; streaming?: unknown };
+  if (r.guardrails && typeof r.guardrails === "object" && !Array.isArray(r.guardrails)) {
+    for (const [id, v] of Object.entries(r.guardrails as Record<string, unknown>)) {
+      if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+      const e = v as Record<string, unknown>;
+      if (!isMode(e.mode)) continue;
+      const entry: Entry = { mode: e.mode };
+      if (e.fail === "open" || e.fail === "closed") entry.fail = e.fail;
+      if (e.stage === "in" || e.stage === "out" || e.stage === "both") entry.stage = e.stage;
+      if (typeof e.threshold === "number" && e.threshold >= 0.01 && e.threshold <= 0.99) entry.threshold = e.threshold;
+      out.guardrails[id] = entry;
+    }
+  }
+  const s = r.streaming as { hold_back?: unknown } | undefined;
+  out.holdBack = !!s && typeof s === "object" && s.hold_back === true;
+  return out;
+}
+
+/** The JSON the database function takes. Guardrails that are off are left out (no entry = off), and so is anything that is not set. */
+export function buildPolicy(p: Policy): Record<string, unknown> {
+  const guardrails: Record<string, unknown> = {};
+  for (const [id, e] of Object.entries(p.guardrails)) {
+    if (e.mode === "off") continue;
+    const o: Record<string, unknown> = { mode: e.mode };
+    if (e.fail) o.fail = e.fail;
+    if (e.stage) o.stage = e.stage;
+    if (e.threshold !== undefined) o.threshold = e.threshold;
+    guardrails[id] = o;
+  }
+  const out: Record<string, unknown> = { v: 1 };
+  if (Object.keys(guardrails).length) out.guardrails = guardrails;
+  if (p.holdBack) out.streaming = { hold_back: true };
+  return out;
+}
+
+/** True when two policies say the same thing (used to enable the Save button only after a real change). */
+export function samePolicy(a: Policy, b: Policy): boolean {
+  return JSON.stringify(buildPolicy(a)) === JSON.stringify(buildPolicy(b));
+}
+
+/** Sets one guardrail, keeping what the person already chose for it (fail, stage, threshold). Switching ON starts at "Watch only". */
+export function setMode(p: Policy, id: string, mode: Mode): Policy {
+  const cur = p.guardrails[id];
+  return { ...p, guardrails: { ...p.guardrails, [id]: { ...cur, mode } } };
+}
+export function setField<K extends "fail" | "stage">(p: Policy, id: string, key: K, value: Entry[K]): Policy {
+  const cur = p.guardrails[id] ?? { mode: "off" as Mode };
+  return { ...p, guardrails: { ...p.guardrails, [id]: { ...cur, [key]: value } } };
+}
+
+export const entryMode = (p: Policy, id: string): Mode => p.guardrails[id]?.mode ?? "off";
+
+/** The modes a guardrail offers in the menu once it is on (the database list without "off", which is the switch). */
+export function onModes(item: CatalogItem | undefined): Mode[] {
+  const all = (item?.modes ?? ["flag", "block"]).filter((m): m is Mode => isMode(m) && m !== "off");
+  return all.length ? all : ["flag"];
+}
+
+/**
+ * Why a project's effective setting is not what was set on the project: the sentence under a guardrail row, or null when the project's own
+ * setting is what applies. `effective` is the policy the database computed (baseline merged with the project, never weaker than the baseline).
+ */
+export function whyDifferent(id: string, own: Policy, effective: Policy): string | null {
+  const mine = entryMode(own, id);
+  const eff = effective.guardrails[id];
+  if (!eff) return null;
+  if (mine === "off") return `Switched on by your organization: ${MODE_LABEL[eff.mode].toLowerCase()}.`;
+  if (modeRank(eff.mode) > modeRank(mine)) return `Raised to “${MODE_LABEL[eff.mode].toLowerCase()}” because your organization requires at least that.`;
+  const ownEntry = own.guardrails[id];
+  if (eff.fail === "closed" && ownEntry?.fail !== "closed") return "If the check cannot run, requests are refused, because your organization requires it.";
+  const ownStage = ownEntry?.stage;
+  if (ownStage && eff.stage && eff.stage !== ownStage) return `Also checks ${eff.stage === "both" ? "prompts and answers" : eff.stage === "in" ? "prompts" : "answers"}, because your organization does.`;
+  return null;
+}
+
+/** "3 guardrails on: watch only 2, refuse 1" style summary line for a card header. */
+export function summary(p: Policy): string {
+  const on = Object.values(p.guardrails).filter((e) => e.mode !== "off");
+  if (!on.length) return "No guardrail is on.";
+  const count = (m: Mode) => on.filter((e) => e.mode === m).length;
+  const parts = (["flag", "mask", "block"] as const).filter((m) => count(m) > 0).map((m) => `${MODE_LABEL[m].toLowerCase()} ${count(m)}`);
+  return `${on.length} ${on.length === 1 ? "guardrail" : "guardrails"} on (${parts.join(", ")}).`;
+}

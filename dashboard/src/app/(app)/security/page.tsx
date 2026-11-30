@@ -1,0 +1,33 @@
+import { SecurityView } from "@/components/security-view";
+import { requireCap } from "@/lib/data";
+import { can } from "@/lib/roles";
+import { parsePolicy, type CatalogItem } from "@/lib/security-policy";
+import { createClient } from "@/lib/supabase/server";
+
+// Phase 4 G3: the organization's security baseline and the current project's own settings. Everything is read as the signed-in user
+// (RLS lets owners, admins, developers and analysts read policies; only owners and admins can write them, through database functions).
+// The page cap "org.settings" is the same two roles that can write, and only hides the link.
+export default async function SecurityPage() {
+  const ctx = await requireCap("org.settings");
+  const supabase = await createClient();
+  const [catalog, org, project, effective] = await Promise.all([
+    supabase.rpc("security_guardrail_catalog"),
+    supabase.from("org_security_policies").select("policy").eq("org_id", ctx.org.id).maybeSingle(),
+    ctx.project ? supabase.from("project_security_policies").select("policy").eq("project_id", ctx.project.id).maybeSingle() : Promise.resolve({ data: null }),
+    ctx.project ? supabase.from("projects").select("effective_security_policy").eq("id", ctx.project.id).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const items = ((catalog.data ?? []) as CatalogItem[]);
+  return (
+    <SecurityView
+      catalog={items}
+      orgName={ctx.org.name}
+      project={ctx.project ? { name: ctx.project.name } : null}
+      orgPolicy={parsePolicy((org.data as { policy?: unknown } | null)?.policy)}
+      projectPolicy={parsePolicy((project.data as { policy?: unknown } | null)?.policy)}
+      effective={parsePolicy((effective.data as { effective_security_policy?: unknown } | null)?.effective_security_policy)}
+      canEditOrg={can(ctx.role, "org.settings")}
+      canEditProject={can(ctx.role, "projects.manage")}
+      error={catalog.error ? "The list of guardrails could not be loaded right now. Reload the page in a moment." : null}
+    />
+  );
+}

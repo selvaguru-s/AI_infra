@@ -26,6 +26,7 @@ export const PAGE_HELP: Record<string, { title: string; text: string }> = {
   "/billing": { title: "Billing", text: "Your prepaid credit. Requests are paid from it; add more any time. Pricing and every payment are listed here." },
   "/members": { title: "Members", text: "Who can access this organization and what each person may do." },
   "/account": { title: "Account security", text: "Your own sign-in: turn two-factor login on or off." },
+  "/security": { title: "Security", text: "Choose which checks protect your requests and answers. Set a baseline for the whole organization and, if you like, stricter rules for one project. A project can add to the baseline but never lower it. Only owners and admins can change it." },
   "/audit": { title: "Audit log", text: "Who changed what in this organization, and when. Only owners and admins can see it." },
   "/settings": { title: "Settings", text: "Organization-wide choices, such as whether prompts and answers are stored in Logs and for how long." },
 };

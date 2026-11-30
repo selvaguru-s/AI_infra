@@ -1,0 +1,145 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { ShieldCheck } from "lucide-react";
+import { saveSecurityPolicy } from "@/app/(app)/security-actions";
+import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
+import { PageHeader } from "@gateway/ui/components/page-header";
+import { SimpleSelect } from "@gateway/ui/components/form";
+import { Alert, AlertDescription, AlertTitle } from "@gateway/ui/components/ui/alert";
+import { Badge } from "@gateway/ui/components/ui/badge";
+import { Button } from "@gateway/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
+import { Label } from "@gateway/ui/components/ui/label";
+import { Switch } from "@gateway/ui/components/ui/switch";
+import {
+  buildPolicy, entryMode, FAIL_LABEL, GUARDRAIL_TEXT, guardrailName, isEnforced, MODE_HINT, MODE_LABEL, onModes, samePolicy, setField, setMode, STAGE_LABEL, summary, whyDifferent,
+  type CatalogItem, type Fail, type Mode, type Policy, type Stage,
+} from "@/lib/security-policy";
+
+/** Phase 4 G3: the Security page. Two cards with the same editor: the organization's baseline, and the current project's own settings. */
+export function SecurityView({ catalog, orgName, project, orgPolicy, projectPolicy, effective, canEditOrg, canEditProject, error }: {
+  catalog: CatalogItem[]; orgName: string; project: { name: string } | null; orgPolicy: Policy; projectPolicy: Policy; effective: Policy;
+  canEditOrg: boolean; canEditProject: boolean; error: string | null;
+}) {
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+      <PageHeader title="Security" description="Choose which checks protect your requests and answers, for the whole organization and for one project. A project can be stricter than the organization, never looser." />
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      <Alert>
+        <ShieldCheck aria-hidden />
+        <AlertTitle>The checks are being switched on one at a time</AlertTitle>
+        <AlertDescription>
+          You can choose your settings now. They are saved, and each one starts to apply the day its check goes live. A guardrail marked
+          “Not active yet” does nothing for now. Changes reach the gateway within a minute.
+        </AlertDescription>
+      </Alert>
+      <PolicyCard
+        scope="org" title={`Organization baseline: ${orgName}`} description="Applies to every project. Projects can add to it, but cannot switch off or lower anything set here."
+        catalog={catalog} saved={orgPolicy} effective={null} canEdit={canEditOrg} />
+      {project ? (
+        <PolicyCard
+          scope="project" title={`This project: ${project.name}`} description="Extra settings for this project only. What actually applies is the stricter of this and the organization baseline."
+          catalog={catalog} saved={projectPolicy} effective={effective} canEdit={canEditProject} />
+      ) : (
+        <Card><CardHeader><CardTitle>This project</CardTitle><CardDescription>Select a project (top bar) to set rules for just that project.</CardDescription></CardHeader></Card>
+      )}
+    </div>
+  );
+}
+
+function PolicyCard({ scope, title, description, catalog, saved, effective, canEdit }: {
+  scope: "org" | "project"; title: string; description: string; catalog: CatalogItem[]; saved: Policy; effective: Policy | null; canEdit: boolean;
+}) {
+  const [base, setBase] = useState(saved); // what is stored now (moves forward after a successful save)
+  const [draft, setDraft] = useState(saved);
+  const [flash, setFlash] = useState<Flash>(null);
+  const [pending, start] = useTransition();
+  const dirty = !samePolicy(base, draft);
+  const tag = scope === "org" ? "org" : "project";
+  const save = () => start(async () => {
+    const r = await saveSecurityPolicy(scope, buildPolicy(draft));
+    if (r.ok) setBase(draft);
+    setFlash(r.ok ? { kind: "success", text: r.message ?? "Saved." } : { kind: "danger", text: r.error });
+  });
+  return (
+    <Card data-testid={`policy-${tag}`}>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+        <p className="text-sm text-muted-foreground" data-testid={`summary-${tag}`}>{summary(base)}</p>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <FlashAlert flash={flash} />
+        <ul className="flex flex-col divide-y">
+          {catalog.map((item) => (
+            <GuardrailRow key={item.id} item={item} tag={tag} draft={draft} onChange={setDraft} disabled={!canEdit || pending}
+              why={effective ? whyDifferent(item.id, draft, effective) : null} />
+          ))}
+        </ul>
+        <div className="flex items-start gap-3 border-t pt-4">
+          <Switch id={`hold-${tag}`} aria-label="Check streamed answers before showing them" checked={draft.holdBack} disabled={!canEdit || pending}
+            onCheckedChange={(v) => setDraft({ ...draft, holdBack: v })} className="mt-0.5" />
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`hold-${tag}`}>Check streamed answers before showing them</Label>
+            <p className="text-sm text-muted-foreground">
+              Holds each piece of a streamed answer back until it has been checked, so a refused answer is never shown. The answer starts a little later. Only used by guardrails set to refuse.
+            </p>
+          </div>
+          <span className="ml-auto text-sm text-muted-foreground" aria-hidden>{draft.holdBack ? "On" : "Off"}</span>
+        </div>
+        {!canEdit && <p className="text-sm text-muted-foreground">Only owners and admins can change this.</p>}
+      </CardContent>
+      <CardFooter className="gap-3">
+        <Button onClick={save} disabled={!canEdit || !dirty || pending}>{pending ? "Saving…" : "Save"}</Button>
+        {dirty && !pending && <Button variant="ghost" onClick={() => { setDraft(base); setFlash(null); }}>Discard changes</Button>}
+      </CardFooter>
+    </Card>
+  );
+}
+
+function GuardrailRow({ item, tag, draft, onChange, disabled, why }: {
+  item: CatalogItem; tag: string; draft: Policy; onChange: (p: Policy) => void; disabled: boolean; why: string | null;
+}) {
+  const name = guardrailName(item.id);
+  const mode = entryMode(draft, item.id);
+  const on = mode !== "off";
+  const modes = onModes(item);
+  const entry = draft.guardrails[item.id];
+  const stages = item.stages.filter((s): s is Stage => s === "in" || s === "out" || s === "both");
+  const inline = mode === "mask" || mode === "block";
+  return (
+    <li className="flex flex-col gap-3 py-4 first:pt-0" data-testid={`guardrail-${item.id}`}>
+      <div className="flex items-start gap-3">
+        <Switch id={`g-${tag}-${item.id}`} aria-label={`${name}: on or off`} checked={on} disabled={disabled} className="mt-0.5"
+          onCheckedChange={(v) => onChange(setMode(draft, item.id, v ? (entry && entry.mode !== "off" ? entry.mode : modes[0]) : "off"))} />
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Label htmlFor={`g-${tag}-${item.id}`} className="font-medium">{name}</Label>
+            {!isEnforced(item.id) && <Badge variant="outline">Not active yet</Badge>}
+          </div>
+          <p className="text-sm text-muted-foreground">{GUARDRAIL_TEXT[item.id]?.what ?? "A check the gateway can run."}</p>
+          {why && <p className="text-sm" data-testid={`why-${item.id}`}>{why}</p>}
+        </div>
+        <span className="ml-auto text-sm text-muted-foreground" aria-hidden>{on ? "On" : "Off"}</span>
+      </div>
+      {on && (
+        <div className="grid gap-3 pl-0 sm:grid-cols-3 sm:pl-12">
+          <div className="flex flex-col gap-1">
+            <SimpleSelect label={`${name}: what to do`} showLabel value={mode} onChange={(v) => onChange(setMode(draft, item.id, v as Mode))} disabled={disabled}
+              items={modes.map((m) => [m, MODE_LABEL[m]] as const)} />
+            <p className="text-xs text-muted-foreground">{MODE_HINT[mode]}</p>
+          </div>
+          {stages.length > 1 && (
+            <SimpleSelect label={`${name}: where to look`} showLabel value={entry?.stage ?? item.default_stage} disabled={disabled}
+              onChange={(v) => onChange(setField(draft, item.id, "stage", v as Stage))} items={stages.map((s) => [s, STAGE_LABEL[s]] as const)} />
+          )}
+          {inline && (
+            <SimpleSelect label={`${name}: if the check cannot run`} showLabel value={entry?.fail ?? "open"} disabled={disabled}
+              onChange={(v) => onChange(setField(draft, item.id, "fail", v as Fail))} items={(["open", "closed"] as const).map((f) => [f, FAIL_LABEL[f]] as const)} />
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
