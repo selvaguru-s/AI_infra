@@ -187,7 +187,11 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/prompts_e2e.py
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/snippets_e2e.py
 # the qantuslab Python SDK (I4): unit tests without network, then every feature and typed error against the gateway
 PYTHONPATH=$E2E_DIR/../../sdk/python/src $VENV/bin/python -m unittest discover -s $E2E_DIR/../../sdk/python/tests
+# (a logworker runs meanwhile: the tags check reads the request log in ClickHouse)
+WORKER_ID=sdk-e2e CLICKHOUSE_URL=http://localhost:8123 /tmp/logworker-bin >/tmp/logworker-sdk.log 2>&1 &
+LW=$!
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/sdk_python_e2e.py
+kill $LW 2>/dev/null || true
 # the Python examples on the public docs page 'Python SDK (qantuslab)' are cut out of the page and RUN
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/docs_sdk_examples_e2e.py
 

@@ -60,7 +60,7 @@ reset role;
 -- ---- the operator
 select pg_temp.as_user('00000000-0000-0000-0000-0000005100c1');
 select pg_temp.check((select jsonb_array_length(public.platform_list_own_models() -> 'requests') >= 2 and (public.platform_list_own_models() -> 'counts' ->> 'requested')::int >= 2), 'the operator lists requests of every org, with counts');
-select pg_temp.check((select jsonb_array_length(public.platform_list_own_models('requested') -> 'requests') >= 2 and jsonb_array_length(public.platform_list_own_models('training') -> 'requests') = 0), 'the list filters by status');
+select pg_temp.check((select jsonb_array_length(public.platform_list_own_models('requested') -> 'requests') >= 2 and (select count(*) from jsonb_array_elements(public.platform_list_own_models('training') -> 'requests') r where r ->> 'status' <> 'training') = 0), 'the list filters by status');
 select pg_temp.check((select r ->> 'customer_email' = 'ex-owner@t.test' and r ->> 'project_name' = 'ex-proj' and r ->> 'org_name' is not null
                         from jsonb_array_elements(public.platform_list_own_models() -> 'requests') r where r ->> 'id' = :'r1'), 'a row shows the customer, org and project');
 select pg_temp.denied('select public.platform_list_own_models(''bogus'')', 'an unknown status is refused', '22023');
