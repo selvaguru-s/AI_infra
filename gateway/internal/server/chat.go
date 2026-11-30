@@ -401,13 +401,16 @@ func (d Deps) respondOK(w http.ResponseWriter, r *http.Request, key *keystore.Ke
 	d.settleTokens(r, usage)           // replace the tokens-per-minute estimate with real usage
 	d.settleSpend(r, won.route, usage) // ...and the cost reservation with the real cost
 	d.settleCredits(r, won, usage)     // ...and the credit hold with the real charge
-	if refusal != "" {                 // the model was called and is paid for; the caller gets the refusal, and nothing is cached or logged as a body
+	if refusal != nil {                // the model was called and is paid for; the caller gets the refusal, and nothing is cached or logged as a body
 		recServed(r, requested, model, won, &usage)
 		w.Header().Set("x-model-requested", requested)
 		w.Header().Set("x-model-used", model.PublicName)
 		w.Header().Set("x-gateway-cost-usd", strconv.FormatFloat(providers.Cost(route, usage)+carryCost(r), 'f', 8, 64))
 		setRouteHeaders(w.Header(), won, tr)
-		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "blocked_by_security_policy", refusal)
+		if refusal.retryAfter {
+			w.Header().Set("Retry-After", "2")
+		}
+		writeErrorCode(w, r, refusal.status, refusal.kind, refusal.code, refusal.msg)
 		return
 	}
 	if !fromFallback { // an agent fallback's answer is not cached under the selected model's key

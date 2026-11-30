@@ -109,7 +109,7 @@ def make_backend(mode: str, models_dir: str = "", threads: int = 2) -> Backend:
     if mode == "mock":
         return MockBackend()
     if mode == "onnx":
-        from .onnx_backend import OnnxBackend  # imported here: the mock never needs onnxruntime
+        from .onnx_backend import Composite  # imported here: the mock never needs onnxruntime
 
-        return OnnxBackend.load(models_dir, threads)
+        return Composite.load(models_dir, threads)
     raise ValueError(f"no backend for mode {mode!r}")

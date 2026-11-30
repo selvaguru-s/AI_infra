@@ -26,11 +26,11 @@ class Settings:
         if self.mode not in ("mock", "onnx"):
             raise SettingsError(f"GUARD_MODE must be 'mock' or 'onnx' (got {self.mode!r}).")
         if self.mode == "onnx":
-            from .onnx_backend import injection_available
+            from .onnx_backend import any_model_available
 
-            if not injection_available(self.models_dir):
-                raise SettingsError(f"GUARD_MODE=onnx needs the model files in {self.models_dir}. Fetch them with: python3 fetch_model.py injection (about 750 MB), "
-                                    "or use GUARD_MODE=mock.")
+            if not any_model_available(self.models_dir):
+                raise SettingsError(f"GUARD_MODE=onnx needs model files in {self.models_dir}. Fetch them with: python3 fetch_model.py injection (about 750 MB) and/or "
+                                    "python3 fetch_model.py pii (about 125 MB), or use GUARD_MODE=mock.")
             if self.threads < 1:
                 raise SettingsError("GUARD_THREADS must be at least 1.")
         if not (1 <= self.port <= 65535):

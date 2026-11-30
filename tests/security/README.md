@@ -19,3 +19,14 @@ real traffic or the review queue (G16) turns up, and re-run `guard/eval_injectio
 
 Run the measurement: `cd guard && .venv/bin/python eval_injection.py` (needs `python3 fetch_model.py injection`). The recorded result is in
 `docs/security/injection-benchmark.md`.
+
+`pii_en.jsonl`: 86 English texts for the personal-data model (G9): one JSON object per line with `id`, `text`, `category`, `split` (`cal` or `test`, alternating inside each
+category) and `entities`, a list of `{label, start, end, text}` where `label` is `NAME` (a private person's name, with a title such as "Dr." when it is part of how the person is
+addressed) or `ADDRESS` (a street address, and a postcode after the city). `start` and `end` are positions in characters. 44 texts have entities (64 names, 44 addresses), 42 have none
+and are deliberately hard: companies, cities, products, code, and names that are not people ("Madison Avenue", "Amazon Prime").
+
+Two changes were made to this set AFTER the first run, so the first numbers are not a clean held-out result: the postcodes after a city were first not labelled, which turned five correct
+detections into "false alarms" (first run: precision 0.889, now 0.958 on the same texts); and four long documents were added because the first set had no text longer than 300 characters.
+The window size of the sidecar (64 tokens) was chosen on documents built from this set, see `docs/security/pii-benchmark.md`.
+
+Run the measurement: `cd guard && .venv/bin/python eval_pii.py` (needs `python3 fetch_model.py pii`).

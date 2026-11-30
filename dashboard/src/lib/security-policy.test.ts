@@ -103,6 +103,8 @@ describe("the guardrails this page knows", () => {
   it("the guardrails that run say what they can miss", () => {
     for (const id of ENFORCED) expect(GUARDRAIL_TEXT[id].note?.length).toBeGreaterThan(80);
     expect(GUARDRAIL_TEXT.secrets.note).toMatch(/patterns and checksums/);
+    expect(GUARDRAIL_TEXT.pii.note).toMatch(/\[NAME_1\]/);
+    expect(GUARDRAIL_TEXT.pii.what).toMatch(/street addresses/);
     expect(GUARDRAIL_TEXT.injection.note).toMatch(/wait for the check/);
     expect(GUARDRAIL_TEXT.injection.note).toMatch(/cannot run/);
   });

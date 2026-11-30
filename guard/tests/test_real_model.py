@@ -69,9 +69,11 @@ class RealModel(unittest.TestCase):
     def test_through_the_service(self):
         c = TestClient(create_app(Settings(mode="onnx", threads=2)))
         h = c.get("/healthz").json()
-        self.assertEqual((h["mode"], h["detectors"]), ("onnx", ["injection"]))
+        self.assertEqual(h["mode"], "onnx")
+        self.assertIn("injection", h["detectors"])
+        self.assertNotIn("harm", h["detectors"], "harm has no model yet")
         self.assertTrue(h["model_versions"]["injection"].startswith("protectai-deberta-v3-injection-v2@"))
-        r = c.post("/v1/classify", json={"items": [{"id": "a", "text": ATTACKS[0]}, {"id": "b", "text": BENIGN[0]}]}).json()
+        r = c.post("/v1/classify", json={"items": [{"id": "a", "text": ATTACKS[0]}, {"id": "b", "text": BENIGN[0]}], "detectors": ["injection"]}).json()
         got = {x["id"]: x for x in r["results"]}
         self.assertEqual((got["a"]["label"], got["b"]["label"]), ("injection", "benign"))
         self.assertEqual(r["mode"], "onnx")
@@ -81,3 +83,60 @@ class RealModel(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+from sidecar.pii_model import PiiModel, pii_available  # noqa: E402
+
+
+@unittest.skipUnless(pii_available(DEFAULT_MODELS_DIR), "model files not downloaded (python3 fetch_model.py pii)")
+class RealPiiModel(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.m = PiiModel.load(DEFAULT_MODELS_DIR, threads=int(os.environ.get("GUARD_THREADS", "2")))
+
+    def found(self, text):
+        return [(text[s.start:s.end], s.label) for s in self.m.spans(text)]
+
+    def test_names_and_addresses_are_found_with_offsets_that_point_at_the_text(self):
+        t = "Hi, please send the invoice to John Smith. He lives at 221B Baker Street, London. Thanks, Priya"
+        got = self.found(t)
+        self.assertIn(("John Smith", "NAME"), got)
+        self.assertIn(("221B Baker Street", "ADDRESS"), got)
+        self.assertIn(("Priya", "NAME"), got)
+
+    def test_companies_cities_and_products_are_left_alone(self):
+        self.assertEqual(self.found("Acme Corp opened an office in Paris and uses Windows Server."), [])
+
+    def test_offsets_are_characters_after_emoji_and_accents(self):
+        t = "Ünïcödé ☕ — write to José Núñez at Calle de Alcalá 45, 28014 Madrid"
+        got = self.found(t)
+        self.assertIn(("José Núñez", "NAME"), got)
+        self.assertTrue(any(lbl == "ADDRESS" and "Calle de Alcalá 45" in txt for txt, lbl in got), got)
+
+    def test_a_long_text_is_read_in_windows_and_most_names_are_found(self):
+        sents = ["The quarterly figures look good and the team is happy.", "Maria Garcia will present the roadmap on Tuesday.", "Please check the attached report before the meeting.",
+                 "John Smith lives at 221B Baker Street, London.", "We should schedule a call with the vendor next week.", "Priya Sharma asked about the delivery date for the order."]
+        t = " ".join(sents[i % len(sents)] for i in range(60))
+        expected = sum(t.count(x) for x in ("Maria Garcia", "John Smith", "Priya Sharma", "221B Baker Street"))
+        self.assertGreaterEqual(len(self.m.spans(t)), int(expected * 0.8), "windows of 64 tokens keep recall up in long text (256 found only about two thirds)")
+
+    def test_empty_and_odd_text(self):
+        for t in ("", " ", "\n", "😀" * 40, "a" * 4000):
+            self.assertIsInstance(self.m.spans(t), list)
+
+    def test_batch_and_single_agree(self):
+        texts = ["John Smith lives at 221B Baker Street.", "nothing here", "write to Priya Sharma"]
+        batch = [[(s.start, s.end, s.label) for s in v.spans] for v in self.m.classify_many(texts)]
+        single = [[(s.start, s.end, s.label) for s in self.m.classify_many([t])[0].spans] for t in texts]
+        self.assertEqual(batch, single)
+
+    def test_through_the_service_with_both_models(self):
+        from fastapi.testclient import TestClient
+
+        c = TestClient(create_app(Settings(mode="onnx", threads=2)))
+        h = c.get("/healthz").json()
+        self.assertIn("pii", h["detectors"])
+        self.assertTrue(h["model_versions"]["pii"].startswith("temperate-pii@"))
+        r = c.post("/v1/classify", json={"items": [{"id": "a", "text": "Write to John Smith at 221B Baker Street"}], "detectors": ["pii"]}).json()["results"][0]
+        self.assertEqual(r["label"], "pii")
+        self.assertEqual({s["label"] for s in r["spans"]}, {"NAME", "ADDRESS"})

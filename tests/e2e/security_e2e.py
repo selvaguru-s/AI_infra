@@ -125,6 +125,11 @@ if INJ:  # the model guardrail needs the sidecar; the gateway under test must ha
     set_policy(jwtC, "set_project_security_policy", ("p_project", p_injb), {"guardrails": {"injection": g("block", "in")}})
     for name, p in (("inj", p_inj), ("injblock", p_injb)):
         sec[name], kid[name] = retry(supa.new_key, jwtC, orgC, p, name)
+    # names and addresses by the model (G9): the mock sidecar knows "John Smith", "Priya Sharma", "Maria Garcia", "Wei Zhang" and [[mock:name=...]]
+    for pname, pol in (("pii-mask-in", g("mask", "in")), ("pii-mask-both", g("mask", "both")), ("pii-block-in", g("block", "in")), ("pii-flag", g("flag", "both"))):
+        _, _, pid = retry(supa.owner_setup, "sec-e2e-c@gateway.local", "sec-" + pname)
+        set_policy(jwtC, "set_project_security_policy", ("p_project", pid), {"guardrails": {"pii": pol}})
+        sec[pname], kid[pname] = retry(supa.new_key, jwtC, orgC, pid, pname)
 
 workers = [subprocess.Popen([b], env={**os.environ, "WORKER_ID": "sec-e2e", "CLICKHOUSE_URL": CH}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for b in (LOGW, SECW)]
 try:
@@ -227,6 +232,26 @@ try:
         check(ev and ev[0][:4] == ("injection", "injection.user", "block", "in"), f"...and records it as a refusal: {ev}")
         st, h, b = chat(sec["injblock"], "What is the capital of France?")
         check(st == 200, f"...while an ordinary question goes through ({st})")
+
+        # ---- names and addresses by the model (G9)
+        said = "Please write to John Smith about the invoice"
+        st, h, b = chat(sec["pii-mask-in"], said)
+        check(st == 200 and "John Smith" in b, f"mask on input + the round trip: the caller gets their own name back in the answer ({st})")
+        ev = events(kid["pii-mask-in"], 1)
+        check(ev == [("pii", "name", "mask", "in", "1")], f"...and the finding is stored (kind and count only): {ev}")
+        st, h, b = chat(sec["pii-mask-both"], said)
+        check(st == 200 and "John Smith" not in b and "[NAME_1]" in b, f"mask on both sides: the provider only saw [NAME_1] and the answer is not put back ({st}): {b[b.find('Mock reply'):][:70]!r}")
+        st, h, b = chat(sec["pii-mask-in"], "[[mock:name=Alice Wong]] Alice Wong and Priya Sharma met; Priya Sharma left")
+        check(st == 200 and "[NAME_1]" not in b and "Alice Wong" in b and "Priya Sharma" in b, f"several names in one text all come back ({st})")
+        st, h, b = chat(sec["pii-block-in"], said)
+        e = json.loads(b).get("error", {})
+        check(st == 400 and e.get("code") == "blocked_by_security_policy" and "personal data (name)" in e.get("message", "") and "John Smith" not in b, f"block mode refuses a name and does not repeat it ({st}): {e.get('message')}")
+        st, h, b = chat(sec["pii-block-in"], "What is the capital of France?")
+        check(st == 200, f"...and an ordinary question goes through ({st})")
+        st, h, b = chat(sec["pii-flag"], said)
+        check(st == 200 and "John Smith" in b, f"watching changes nothing ({st})")
+        ev = events(kid["pii-flag"], 2)
+        check(("pii", "name", "flag", "in", "1") in ev and ("pii", "name", "flag", "out", "1") in ev, f"...and both the prompt and the answer were watched: {ev}")
     else:
         print("skip: no mock sidecar on " + GUARD_URL + " (make guard-setup; scripts/e2e.sh starts it): injection checks not run")
 finally:

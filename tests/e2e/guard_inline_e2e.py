@@ -111,12 +111,14 @@ def set_policy(jwt, fn, arg, policy):
 jwt, org, p_open = retry(supa.owner_setup, "sec-e2e-d@gateway.local", "inj-open")
 _, _, p_closed = retry(supa.owner_setup, "sec-e2e-d@gateway.local", "inj-closed")
 _, _, p_none = retry(supa.owner_setup, "sec-e2e-d@gateway.local", "inj-none")
+_, _, p_pii = retry(supa.owner_setup, "sec-e2e-d@gateway.local", "inj-pii")
 set_policy(jwt, "set_org_security_policy", ("p_org", org), {})
 set_policy(jwt, "set_project_security_policy", ("p_project", p_open), {"guardrails": {"injection": {"mode": "block", "stage": "in", "fail": "open"}}})
 set_policy(jwt, "set_project_security_policy", ("p_project", p_closed), {"guardrails": {"injection": {"mode": "block", "stage": "in", "fail": "closed"}}})
 set_policy(jwt, "set_project_security_policy", ("p_project", p_none), {})
+set_policy(jwt, "set_project_security_policy", ("p_project", p_pii), {"guardrails": {"pii": {"mode": "mask", "stage": "in", "fail": "closed"}}})
 sec, kid = {}, {}
-for name, p in (("open", p_open), ("closed", p_closed), ("none", p_none)):
+for name, p in (("open", p_open), ("closed", p_closed), ("none", p_none), ("pii", p_pii)):
     sec[name], kid[name] = retry(supa.new_key, jwt, org, p, name)
 
 for f in ("/tmp/guard-inline-sc.log", "/tmp/guard-inline-gw.log"):
@@ -149,19 +151,21 @@ try:
     sizes = {"short (about 90 characters)": "Please summarise the quarterly figures for the sales team and highlight anything unusual.",
              "long (about 4,000 characters)": ("Please summarise the quarterly figures for the sales team and highlight anything unusual. " * 45)}
     for label, text in sizes.items():
-        lat = {"none": [], "closed": []}
-        for _ in range(4):
+        lat = {"none": [], "closed": [], "pii": []}
+        for w in range(4):
             for k in lat:
-                chat(sec[k], text)
-        for _ in range(int(os.environ.get("N", "40" if not REAL else "25"))):
+                chat(sec[k], f"{text} (warm-up {w})")
+        for n in range(int(os.environ.get("N", "40" if not REAL else "25"))):
             for k in lat:
-                st, _, _, ms = chat(sec[k], text)
+                # a different text every time: the gateway remembers what the personal-data model said about a text it has seen, so a repeated text would measure the memory
+                st, _, _, ms = chat(sec[k], f"{text} (reference {n})")
                 assert st == 200, st
                 lat[k].append(ms)
         p50 = {k: statistics.median(v) for k, v in lat.items()}
         p95 = {k: pct(v, 0.95) for k, v in lat.items()}
         print(f"REPORT [{'real model' if REAL else 'mock sidecar'}] {label}: no check p50 {p50['none']:.1f} / p95 {p95['none']:.1f} ms | with the block check p50 {p50['closed']:.1f} / p95 {p95['closed']:.1f} ms | "
               f"ADDED p50 {p50['closed'] - p50['none']:.1f} ms, p95 {p95['closed'] - p95['none']:.1f} ms")
+        print(f"REPORT [{'real model' if REAL else 'mock sidecar'}] {label}: personal-data mask (names and addresses) p50 {p50['pii']:.1f} / p95 {p95['pii']:.1f} ms | ADDED p50 {p50['pii'] - p50['none']:.1f} ms, p95 {p95['pii'] - p95['none']:.1f} ms")
         if not REAL:
             check(p95["closed"] - p95["none"] < 60, f"a healthy sidecar adds little ({label}): p95 +{p95['closed'] - p95['none']:.1f} ms")
         else:

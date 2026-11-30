@@ -64,6 +64,8 @@ type Deps struct {
 	Sidecar *sidecar.Client
 	// Inline limits the security checks that make a request wait (a guardrail in block mode): time budget and how many at once. nil = the defaults.
 	Inline *InlineGuard
+	// PII asks the sidecar for names and addresses and remembers its answers (Phase 4, G9). nil = built from Sidecar when there is one.
+	PII *guard.PIIFinder
 	// TrainingStore deletes collected samples for POST /admin/v1/training/delete (F4); nil = 503.
 	TrainingStore TrainingStore
 	Feedback      *feedback.Store
@@ -112,6 +114,9 @@ func New(d Deps) http.Handler {
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
+	}
+	if d.PII == nil && d.Sidecar != nil {
+		d.PII = guard.NewPIIFinder(d.Sidecar, 0)
 	}
 	if d.Inline == nil {
 		d.Inline = NewInlineGuard(0, 0) // the defaults: a 400 ms budget, 8 checks at once
@@ -178,7 +183,7 @@ func New(d Deps) http.Handler {
 		if d.Sidecar != nil {
 			model = d.Sidecar
 		}
-		sinks = []reqlog.Sink{newSecuritySink(d.Security, model, sinks, 2, 512, d.Log)}
+		sinks = []reqlog.Sink{newSecuritySink(d.Security, model, d.PII, sinks, 2, 512, d.Log)}
 	}
 	if d.Training != nil && len(sinks) > 0 { // innermost, so the use-case label is already on the record when the sample is built
 		sinks = []reqlog.Sink{newTrainingSink(d.Training, d.TrainMasker, sinks, 2, 256, d.Log)}

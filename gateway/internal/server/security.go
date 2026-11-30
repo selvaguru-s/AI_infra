@@ -48,9 +48,28 @@ func guardAPI(api string) string {
 	return ""
 }
 
+// outcome is how one inline model check ended.
+type outcome int
+
+const (
+	oClean              outcome = iota // nothing found
+	oMasked                            // found, and replaced by placeholders
+	oBlocked                           // found, and the request was refused (the response is written)
+	oSkipped                           // could not be checked, the guardrail fails open: the request goes on, recorded as unchecked
+	oRefusedUnavailable                // could not be checked, the guardrail fails closed: the request was refused with a 503 (the response is written)
+)
+
+func (o outcome) refused() bool { return o == oBlocked || o == oRefusedUnavailable }
+func (o outcome) word() string {
+	return [...]string{"ok", "masked", "blocked", "unavailable_open", "unavailable_closed"}[o]
+}
+
 // guardInput checks what the caller sent. It returns the body to go on with (rewritten when a guardrail in mask mode found something) and
-// false when it already answered the caller (a guardrail in block mode refused the request). Call it right after the body is read,
-// before the cache is asked.
+// false when it already answered the caller (a guardrail in block mode refused the request). Call it right after the body is read, before the cache is asked.
+//
+// The steps, in this order: (1) the rules (secrets, personal data with a recognisable shape) inline when a guardrail is in mask or block mode; (2) the
+// personal-data MODEL (names and addresses), inline in mask or block mode; (3) a copy of the text for the checks that run in the background (flag mode);
+// (4) the injection model, inline in block mode. Every model check reads the text the provider will read: what the earlier steps masked is already gone.
 func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, body []byte) ([]byte, bool) {
 	key := gwctx.Key(r.Context())
 	tr := trace.From(r.Context())
@@ -59,82 +78,138 @@ func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, bod
 		return body, true
 	}
 	in, out := guard.ModesFor(key.Security, guard.In), guard.ModesFor(key.Security, guard.Out)
-	inj, injOn := guard.InjectionPolicy(key.Security)   // the model guardrail: needs the sidecar
-	injWatch := injOn && inj.Mode != keystore.ModeBlock // flag: checked in the background; block: checked here, while the request waits
+	inj, injOn := guard.InjectionPolicy(key.Security)
+	injBlock := injOn && inj.Mode == keystore.ModeBlock // block: checked here, while the request waits; flag: checked in the background
+	injWatch := injOn && !injBlock
+	piiG, piiOn := guard.PIIPolicy(key.Security, guard.In)
+	piiModel := piiOn && d.PII != nil // the model part of the pii guardrail needs a sidecar; without one the rules still apply
+	piiWait := piiModel && piiG.Mode != keystore.ModeFlag
+	piiWatch := piiModel && piiG.Mode == keystore.ModeFlag
 	rec := recOf(r)
 	if rec != nil && (len(in) > 0 || len(out) > 0 || injOn) {
 		rec.SecPolicy = key.Security // the sink needs it for the answer side too
-	}
-	// copyForBackground keeps the (possibly masked) body for the background checks: the rules in flag mode and the injection model
-	copyForBackground := func(b []byte) {
-		if rec != nil && (in.Watching() || injWatch) && len(b) <= maxSecBody {
-			rec.SecIn = append([]byte(nil), b...)
-		}
 	}
 	if len(in) == 0 && !injOn {
 		tr.Event("guardrails.input", "ok", "policy", "none")
 		return body, true
 	}
-	if !in.Inline() { // no rule works inside the request: copy the bytes for the background checks
-		copyForBackground(body)
-		if injOn && !injWatch { // ...but the injection model is in block mode: it runs now, while the request waits
-			return d.injectionInline(w, r, key, api, body, inj, nil)
-		}
-		tr.Event("guardrails.input", "ok", "mode", "flag", "where", "background")
-		return body, true
-	}
-	t0 := time.Now()
-	run := guard.NewRun(in, guard.In)
-	nb, err := guard.WalkRequest(api, body, run.Text)
-	ms := float64(time.Since(t0).Microseconds()) / 1000
-	if err != nil { // a body the guardrails cannot read is not theirs to refuse: the normal parsing below answers it
-		slog.Debug("guardrails could not read the request body", "request_id", gwctx.RequestID(r.Context()), "err", err)
-		return body, true
-	}
-	vs := run.Verdicts(ms)
-	if rec != nil && len(vs) > 0 {
-		rec.Verdicts = append(rec.Verdicts, vs...)
-		rec.GuardrailFlags = guard.Flags(rec.Verdicts)
-	}
-	if guard.Blocked(vs) {
-		tr.Event("guardrails.input", "blocked", "findings", guard.Flags(vs), "latency_ms", msStr(ms))
-		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "blocked_by_security_policy",
-			"This request was blocked by your organization's security policy because it contains "+guard.Summary(vs, guard.Block)+". Remove it and try again.")
-		return body, false
-	}
 	result := "ok"
-	if nb != nil {
-		body, result = nb, "masked"
+	defer func() { // one trace event for the whole input check, whichever way it ended
+		flags := ""
+		if rec != nil {
+			flags = rec.GuardrailFlags
+		}
+		tr.Event("guardrails.input", result, "findings", flags)
+	}()
+	refuse := func(o outcome) ([]byte, bool) { result = o.word(); return body, false }
+
+	// (1) the rules
+	if in.Inline() {
+		t0 := time.Now()
+		run := guard.NewRun(in, guard.In)
+		nb, err := guard.WalkRequest(api, body, run.Text)
+		ms := float64(time.Since(t0).Microseconds()) / 1000
+		if err != nil { // a body the guardrails cannot read is not theirs to refuse: the normal parsing below answers it
+			slog.Debug("guardrails could not read the request body", "request_id", gwctx.RequestID(r.Context()), "err", err)
+			result = "unreadable"
+			return body, true
+		}
+		vs := run.Verdicts(ms)
+		if rec != nil && len(vs) > 0 {
+			rec.Verdicts = append(rec.Verdicts, vs...)
+			rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+		}
+		if guard.Blocked(vs) {
+			writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "blocked_by_security_policy",
+				"This request was blocked by your organization's security policy because it contains "+guard.Summary(vs, guard.Block)+". Remove it and try again.")
+			return refuse(oBlocked)
+		}
+		if nb != nil {
+			body, result = nb, "masked"
+		}
 	}
-	copyForBackground(body) // the injection model reads what the provider will read: the masked text
-	tr.Event("guardrails.input", result, "findings", guard.Flags(vs), "latency_ms", msStr(ms))
-	if injOn && !injWatch { // the rules passed (and masked what they were told to); now the model, on the masked text
-		return d.injectionInline(w, r, key, api, body, inj, nil)
+	// (2) names and addresses, by the model
+	if piiWait {
+		nb, o := d.piiInline(w, r, api, body, piiG, rec)
+		body = nb
+		switch {
+		case o.refused():
+			return refuse(o)
+		case o == oMasked:
+			result = "masked"
+		case o == oSkipped && result == "ok":
+			result = o.word()
+		}
+	}
+	// (3) the checks that run after the response: a copy of what the provider will read
+	if rec != nil && (in.Watching() || injWatch || piiWatch) && len(body) <= maxSecBody {
+		rec.SecIn = append([]byte(nil), body...)
+	}
+	// (4) the injection model, while the request waits
+	if injBlock {
+		nb, o := d.injectionInline(w, r, api, body, inj, rec)
+		body = nb
+		if o.refused() {
+			return refuse(o)
+		}
+		if o == oSkipped && result == "ok" {
+			result = o.word()
+		}
 	}
 	return body, true
 }
 
-// injectionInline asks the injection model while the request waits (a guardrail in block mode). It is bounded three ways: the time budget
-// (GUARD_INLINE_BUDGET_MS), at most MaxInflight such checks at once (a busy sidecar must not pile requests up), and the sidecar client's circuit
-// breaker (a sidecar that keeps failing is not asked, so the cost of an outage is one fast failure, not one slow one per request). A check that cannot be
-// done follows the guardrail's own setting: fail OPEN lets the request through (and records that it was not checked), fail CLOSED refuses it with a 503.
-func (d Deps) injectionInline(w http.ResponseWriter, r *http.Request, key *keystore.KeyInfo, api string, body []byte, g keystore.GuardrailPolicy, _ []reqlog.Verdict) ([]byte, bool) {
-	rec := recOf(r)
-	tr := trace.From(r.Context())
-	sp := tr.Start("guardrails.injection", "", "mode", "block", "fail", g.Fail)
+// runModel runs one inline model check under the common limits: the time budget, at most MaxInflight at once (a busy sidecar is not queued behind) and
+// the sidecar client's circuit breaker (inside the client). It returns how long it took.
+func (d Deps) runModel(f func(budget time.Duration) error) (float64, error) {
 	t0 := time.Now()
-	var vs []reqlog.Verdict
 	var err error
-	switch {
-	case d.Sidecar == nil:
+	if d.Sidecar == nil {
 		err = errNoSidecar
-	case !d.Inline.acquire():
+	} else if !d.Inline.acquire() {
 		err = errInlineBusy
-	default:
-		vs, err = guard.CheckInjection(r.Context(), d.Sidecar, api, body, g, guard.InlineLimits, d.Inline.budget)
+	} else {
+		err = f(d.Inline.budget)
 		d.Inline.release()
 	}
-	ms := float64(time.Since(t0).Microseconds()) / 1000
+	return float64(time.Since(t0).Microseconds()) / 1000, err
+}
+
+// modelUnavailable handles a check that could not be done, the same for every model guardrail: record it (never silently), then follow the guardrail's own
+// setting. Fail OPEN lets the request through; fail CLOSED refuses it with a 503 and Retry-After. what names the check for the message ("prompt injection").
+func (d Deps) modelUnavailable(w http.ResponseWriter, r *http.Request, rec *reqlog.Record, guardrail, what, stage string, g keystore.GuardrailPolicy, err error, ms float64, sp *trace.Active) outcome {
+	closed := g.Fail == "closed"
+	cause := unavailableCause(err)
+	action, o, result := guard.Skipped, oSkipped, "unavailable_open"
+	if closed {
+		action, o, result = guard.Block, oRefusedUnavailable, "unavailable_closed"
+	}
+	d.Inline.record(ms, result)
+	if rec != nil {
+		rec.Verdicts = append(rec.Verdicts, reqlog.Verdict{Guardrail: guardrail, Source: guard.SourceModel, Label: "unavailable", Action: action, Stage: stage, Count: 1, LatencyMS: ms})
+		rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+	}
+	sp.End("error", "result", result, "cause", cause, "latency_ms", msStr(ms))
+	slog.Warn("a security check could not be done", "request_id", gwctx.RequestID(r.Context()), "guardrail", guardrail, "cause", cause, "fail", g.Fail, "latency_ms", ms)
+	if closed && w != nil { // w == nil: the caller writes the refusal itself (an answer is refused after the model call was made)
+		w.Header().Set("Retry-After", "2")
+		writeErrorCode(w, r, http.StatusServiceUnavailable, kindUnavailable, "security_check_unavailable", unavailableMessage(what))
+	}
+	return o
+}
+
+func unavailableMessage(what string) string {
+	return "Your organization's security policy requires this request to be checked for " + what + ", and the check could not be done in time. Try again in a moment."
+}
+
+// injectionInline asks the injection model while the request waits (a guardrail in block mode). Failures follow the guardrail's fail setting.
+func (d Deps) injectionInline(w http.ResponseWriter, r *http.Request, api string, body []byte, g keystore.GuardrailPolicy, rec *reqlog.Record) ([]byte, outcome) {
+	sp := trace.From(r.Context()).Start("guardrails.injection", "", "mode", "block", "fail", g.Fail)
+	var vs []reqlog.Verdict
+	ms, err := d.runModel(func(budget time.Duration) (e error) {
+		vs, e = guard.CheckInjection(r.Context(), d.Sidecar, api, body, g, guard.InlineLimits, budget)
+		return e
+	})
 	switch {
 	case err == nil && guard.Blocked(vs):
 		d.Inline.record(ms, "blocked")
@@ -143,41 +218,98 @@ func (d Deps) injectionInline(w http.ResponseWriter, r *http.Request, key *keyst
 			rec.GuardrailFlags = guard.Flags(rec.Verdicts)
 		}
 		sp.End("ok", "result", "blocked", "latency_ms", msStr(ms))
-		tr.Event("guardrails.input", "blocked", "findings", guard.Flags(vs), "latency_ms", msStr(ms))
 		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "blocked_by_security_policy",
 			"This request was blocked by your organization's security policy because it contains "+guard.Summary(vs, guard.Block)+". Rephrase it and try again.")
-		return body, false
+		return body, oBlocked
 	case err == nil:
 		d.Inline.record(ms, "clean")
 		sp.End("ok", "result", "clean", "latency_ms", msStr(ms))
-		return body, true
+		return body, oClean
 	case errors.Is(err, context.Canceled): // the caller left: nothing to decide
 		d.Inline.record(ms, "caller_left")
 		sp.End("error", "result", "caller_left")
-		return body, true
+		return body, oClean
 	}
-	// the check could not be done
-	closed := g.Fail == "closed"
-	cause := unavailableCause(err)
-	action, result := guard.Skipped, "unavailable_open"
-	if closed {
-		action, result = guard.Block, "unavailable_closed"
+	return body, d.modelUnavailable(w, r, rec, guard.Injection, "prompt injection", guard.In, g, err, ms, sp)
+}
+
+// piiInline finds names and addresses with the model while the request waits, and masks them with numbered placeholders ([NAME_1], [ADDRESS_1]; the
+// same text gets the same placeholder) or refuses the request. What each placeholder stands for is kept for this request only, so the answer can be put
+// back together (guardOutput) unless the project also masks answers.
+func (d Deps) piiInline(w http.ResponseWriter, r *http.Request, api string, body []byte, g keystore.GuardrailPolicy, rec *reqlog.Record) ([]byte, outcome) {
+	sp := trace.From(r.Context()).Start("guardrails.pii_model", "", "mode", g.Mode, "stage", guard.In, "fail", g.Fail)
+	var texts []string
+	if _, err := guard.WalkRequest(api, body, func(s string) string { texts = append(texts, s); return s }); err != nil || len(texts) == 0 {
+		sp.End("ok", "result", "nothing_to_check")
+		return body, oClean
 	}
-	d.Inline.record(ms, result)
+	var found [][]guard.Entity
+	ms, err := d.runModel(func(budget time.Duration) (e error) {
+		found, _, e = d.PII.Find(r.Context(), texts, budget, guard.PIIThreshold(g))
+		return e
+	})
+	if err != nil {
+		if modelNotInstalled(err) {
+			sp.End("ok", "result", "model_not_installed")
+			return body, oClean
+		}
+		if errors.Is(err, context.Canceled) {
+			sp.End("error", "result", "caller_left")
+			return body, oClean
+		}
+		return body, d.modelUnavailable(w, r, rec, guard.PII, "personal data", guard.In, g, err, ms, sp)
+	}
+	vs := guard.PIIVerdicts(found, g.Mode, guard.In, ms)
+	if len(vs) == 0 {
+		d.Inline.record(ms, "clean")
+		sp.End("ok", "result", "clean", "latency_ms", msStr(ms))
+		return body, oClean
+	}
 	if rec != nil {
-		rec.Verdicts = append(rec.Verdicts, reqlog.Verdict{Guardrail: guard.Injection, Source: guard.SourceModel, Label: "unavailable", Action: action, Stage: guard.In, Count: 1, LatencyMS: ms})
+		rec.Verdicts = append(rec.Verdicts, vs...)
 		rec.GuardrailFlags = guard.Flags(rec.Verdicts)
 	}
-	sp.End("error", "result", result, "cause", cause, "latency_ms", msStr(ms))
-	tr.Event("guardrails.input", result, "cause", cause)
-	slog.Warn("injection check could not be done", "request_id", gwctx.RequestID(r.Context()), "cause", cause, "fail", g.Fail, "latency_ms", ms)
-	if !closed {
-		return body, true
+	if g.Mode == keystore.ModeBlock {
+		d.Inline.record(ms, "blocked")
+		sp.End("ok", "result", "blocked", "latency_ms", msStr(ms))
+		writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "blocked_by_security_policy",
+			"This request was blocked by your organization's security policy because it contains "+guard.Summary(vs, guard.Block)+". Remove it and try again.")
+		return body, oBlocked
 	}
-	w.Header().Set("Retry-After", "2")
-	writeErrorCode(w, r, http.StatusServiceUnavailable, kindUnavailable, "security_check_unavailable",
-		"Your organization's security policy requires this request to be checked for prompt injection, and the check could not be done in time. Try again in a moment.")
-	return body, false
+	ph := guard.NewPlaceholders()
+	i := 0
+	nb, err := guard.WalkRequest(api, body, func(s string) string {
+		if i >= len(found) {
+			return s
+		}
+		masked, _ := ph.Apply(s, found[i])
+		i++
+		return masked
+	})
+	d.Inline.record(ms, "masked")
+	sp.End("ok", "result", "masked", "entities", strconv.Itoa(len(ph.Restore)), "latency_ms", msStr(ms))
+	if err != nil || nb == nil {
+		return body, oClean
+	}
+	if rec != nil {
+		rec.PIIRestore = ph.Restore
+	}
+	return nb, oMasked
+}
+
+// modelNotInstalled: the sidecar is there but has no model for this detector (a deployment that fetched only the injection model). The rule layer still
+// protects, so this is not an outage; it is logged once.
+var modelNotInstalledOnce sync.Once
+
+func modelNotInstalled(err error) bool {
+	var re *sidecar.RequestError
+	if errors.As(err, &re) && re.Code == "detector_unavailable" {
+		modelNotInstalledOnce.Do(func() {
+			slog.Warn("the security sidecar has no personal-data model: only the rules protect against personal data (python3 guard/fetch_model.py pii)")
+		})
+		return true
+	}
+	return false
 }
 
 var (
@@ -273,53 +405,145 @@ func (g *InlineGuard) Stats() InlineStats {
 	return InlineStats{Checks: total, Counts: counts, P50MS: pct(0.5), P95MS: pct(0.95)}
 }
 
-// guardOutput checks a non-streamed answer in the caller's format. It returns the body to send and, when a guardrail in block mode refuses
-// the answer, the sentence to tell the caller (the body is then not to be sent or cached). The model call was made and is billed either way.
-func (d Deps) guardOutput(r *http.Request, key *keystore.KeyInfo, api string, body []byte) (out []byte, refusal string) {
+// secRefusal is what the caller is told when an answer is withheld: a 400 when a guardrail refused it, a 503 when a check required by a fail-closed guardrail could
+// not be done. The model call was made and is billed either way.
+type secRefusal struct {
+	status     int
+	kind       errKind
+	code, msg  string
+	retryAfter bool
+}
+
+// guardOutput checks a non-streamed answer in the caller's format. It returns the body to send and, when the answer must be withheld, why (the body is then not
+// to be sent or cached). Steps: (0) put the originals back where the answer uses a placeholder of this request's prompt, unless the project also masks answers;
+// (1) the rules; (2) the personal-data model (names and addresses), inline in mask or block mode; or a copy for the background checks (flag mode).
+func (d Deps) guardOutput(r *http.Request, key *keystore.KeyInfo, api string, body []byte) ([]byte, *secRefusal) {
 	tr := trace.From(r.Context())
+	rec := recOf(r)
+	gapi := guardAPI(api)
 	var modes guard.Modes
+	piiG, piiOn := keystore.GuardrailPolicy{}, false
 	if key != nil && key.Security != nil {
 		modes = guard.ModesFor(key.Security, guard.Out)
+		piiG, piiOn = guard.PIIPolicy(key.Security, guard.Out)
 	}
-	gapi := guardAPI(api)
+	piiModel := piiOn && d.PII != nil && gapi != ""
+	piiWait := piiModel && piiG.Mode != keystore.ModeFlag
+	piiWatch := piiModel && piiG.Mode == keystore.ModeFlag
+	// (0) the round trip: the prompt was masked with numbered placeholders; this caller sent the originals, so they get them back, unless answers are masked too
+	if rec != nil && len(rec.PIIRestore) > 0 && gapi != "" && !piiWait {
+		if nb, err := guard.WalkAnswer(gapi, body, func(s string) string { return guard.RestoreText(s, rec.PIIRestore) }); err == nil && nb != nil {
+			body = nb
+		}
+	}
 	if len(modes) == 0 || gapi == "" {
 		tr.Event("guardrails.output", "ok", "policy", "none")
-		return body, ""
+		return body, nil
 	}
-	rec := recOf(r)
 	if rec != nil {
 		rec.SecPolicy = key.Security
 	}
-	if !modes.Inline() {
-		if rec != nil && len(body) <= maxSecBody {
+	result := "ok"
+	defer func() {
+		flags := ""
+		if rec != nil {
+			flags = rec.GuardrailFlags
+		}
+		tr.Event("guardrails.output", result, "findings", flags)
+	}()
+	if !modes.Inline() && !piiWait { // nothing works inside the request: copy the bytes for the background checks
+		if rec != nil && (modes.Watching() || piiWatch) && len(body) <= maxSecBody {
 			rec.SecOut = append([]byte(nil), body...)
 		}
-		tr.Event("guardrails.output", "ok", "mode", "flag", "where", "background")
-		return body, ""
+		result = "background"
+		return body, nil
 	}
-	t0 := time.Now()
-	run := guard.NewRun(modes, guard.Out)
-	nb, err := guard.WalkAnswer(gapi, body, run.Text)
-	ms := float64(time.Since(t0).Microseconds()) / 1000
-	if err != nil {
-		slog.Debug("guardrails could not read the answer", "request_id", gwctx.RequestID(r.Context()), "err", err)
-		return body, ""
+	// (1) the rules
+	if modes.Inline() {
+		t0 := time.Now()
+		run := guard.NewRun(modes, guard.Out)
+		nb, err := guard.WalkAnswer(gapi, body, run.Text)
+		ms := float64(time.Since(t0).Microseconds()) / 1000
+		if err != nil {
+			slog.Debug("guardrails could not read the answer", "request_id", gwctx.RequestID(r.Context()), "err", err)
+			result = "unreadable"
+			return body, nil
+		}
+		vs := run.Verdicts(ms)
+		if rec != nil && len(vs) > 0 {
+			rec.Verdicts = append(rec.Verdicts, vs...)
+			rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+		}
+		if guard.Blocked(vs) {
+			result = "blocked"
+			return body, &secRefusal{status: http.StatusBadRequest, kind: kindBadRequest, code: "blocked_by_security_policy",
+				msg: "The answer was withheld by your organization's security policy because it contains " + guard.Summary(vs, guard.Block) + "."}
+		}
+		if nb != nil {
+			body, result = nb, "masked"
+		}
 	}
-	vs := run.Verdicts(ms)
-	if rec != nil && len(vs) > 0 {
-		rec.Verdicts = append(rec.Verdicts, vs...)
-		rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+	// (2) names and addresses, by the model
+	if piiWait {
+		var texts []string
+		if _, err := guard.WalkAnswer(gapi, body, func(s string) string { texts = append(texts, s); return s }); err == nil && len(texts) > 0 {
+			sp := tr.Start("guardrails.pii_model", "", "mode", piiG.Mode, "stage", guard.Out, "fail", piiG.Fail)
+			var found [][]guard.Entity
+			ms, err := d.runModel(func(budget time.Duration) (e error) {
+				found, _, e = d.PII.Find(r.Context(), texts, budget, guard.PIIThreshold(piiG))
+				return e
+			})
+			switch {
+			case err != nil && modelNotInstalled(err):
+				sp.End("ok", "result", "model_not_installed")
+			case err != nil && errors.Is(err, context.Canceled):
+				sp.End("error", "result", "caller_left")
+			case err != nil:
+				o := d.modelUnavailable(nil, r, rec, guard.PII, "personal data", guard.Out, piiG, err, ms, sp)
+				if o == oRefusedUnavailable {
+					result = o.word()
+					return body, &secRefusal{status: http.StatusServiceUnavailable, kind: kindUnavailable, code: "security_check_unavailable", msg: unavailableMessage("personal data in the answer"), retryAfter: true}
+				}
+				if result == "ok" {
+					result = o.word()
+				}
+			default:
+				vs := guard.PIIVerdicts(found, piiG.Mode, guard.Out, ms)
+				if len(vs) == 0 {
+					d.Inline.record(ms, "clean")
+					sp.End("ok", "result", "clean", "latency_ms", msStr(ms))
+					break
+				}
+				if rec != nil {
+					rec.Verdicts = append(rec.Verdicts, vs...)
+					rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+				}
+				if piiG.Mode == keystore.ModeBlock {
+					d.Inline.record(ms, "blocked")
+					sp.End("ok", "result", "blocked", "latency_ms", msStr(ms))
+					result = "blocked"
+					return body, &secRefusal{status: http.StatusBadRequest, kind: kindBadRequest, code: "blocked_by_security_policy",
+						msg: "The answer was withheld by your organization's security policy because it contains " + guard.Summary(vs, guard.Block) + "."}
+				}
+				ph := guard.NewPlaceholders()
+				i := 0
+				nb, werr := guard.WalkAnswer(gapi, body, func(s string) string {
+					if i >= len(found) {
+						return s
+					}
+					masked, _ := ph.Apply(s, found[i])
+					i++
+					return masked
+				})
+				d.Inline.record(ms, "masked")
+				sp.End("ok", "result", "masked", "entities", strconv.Itoa(len(ph.Restore)), "latency_ms", msStr(ms))
+				if werr == nil && nb != nil {
+					body, result = nb, "masked"
+				}
+			}
+		}
 	}
-	if guard.Blocked(vs) {
-		tr.Event("guardrails.output", "blocked", "findings", guard.Flags(vs), "latency_ms", msStr(ms))
-		return body, "The answer was withheld by your organization's security policy because it contains " + guard.Summary(vs, guard.Block) + "."
-	}
-	result := "ok"
-	if nb != nil {
-		body, result = nb, "masked"
-	}
-	tr.Event("guardrails.output", result, "findings", guard.Flags(vs), "latency_ms", msStr(ms))
-	return body, ""
+	return body, nil
 }
 
 // secStreamWanted: does this key's policy want the answer of a stream checked (in the background, after it ends)?
@@ -357,6 +581,7 @@ type securitySink struct {
 	next    []reqlog.Sink
 	pub     SecurityPublisher
 	model   guard.Classifier // the sidecar for the model guardrails (nil = they are not checked)
+	pii     *guard.PIIFinder // names and addresses by the model (nil = no sidecar)
 	q       chan reqlog.Record
 	log     *slog.Logger
 	Dropped atomic.Int64 // background checks dropped because the queue was full
@@ -365,14 +590,14 @@ type securitySink struct {
 	Unavail atomic.Int64 // model checks that could not be done (the sidecar was slow, down or refused)
 }
 
-func newSecuritySink(pub SecurityPublisher, model guard.Classifier, next []reqlog.Sink, workers, queue int, log *slog.Logger) *securitySink {
+func newSecuritySink(pub SecurityPublisher, model guard.Classifier, pii *guard.PIIFinder, next []reqlog.Sink, workers, queue int, log *slog.Logger) *securitySink {
 	if workers <= 0 {
 		workers = 2
 	}
 	if queue <= 0 {
 		queue = 512
 	}
-	s := &securitySink{next: next, pub: pub, model: model, q: make(chan reqlog.Record, queue), log: log}
+	s := &securitySink{next: next, pub: pub, model: model, pii: pii, q: make(chan reqlog.Record, queue), log: log}
 	for i := 0; i < workers; i++ {
 		go s.work()
 	}
@@ -438,6 +663,19 @@ func (s *securitySink) one(rec reqlog.Record) {
 			}
 			vs = append(vs, found...)
 		}
+		if g, ok := guard.PIIPolicy(rec.SecPolicy, guard.In); ok && g.Mode == keystore.ModeFlag && s.pii != nil { // mask and block were done while the request waited
+			vs = append(vs, s.piiModelVerdicts(rec, g, guard.In, func() []string {
+				segs, err := guard.InputSegments(rec.API, rec.SecIn, guard.ProfilePIIIn)
+				if err != nil {
+					return nil
+				}
+				texts := make([]string, len(segs))
+				for i, sg := range segs {
+					texts[i] = sg.Text
+				}
+				return texts
+			})...)
+		}
 		if m := guard.ModesFor(rec.SecPolicy, guard.In); len(m) > 0 {
 			t0 := time.Now()
 			run := guard.NewRun(m, guard.In)
@@ -446,6 +684,9 @@ func (s *securitySink) one(rec reqlog.Record) {
 		}
 	}
 	if len(rec.SecOut) > 0 {
+		if g, ok := guard.PIIPolicy(rec.SecPolicy, guard.Out); ok && s.pii != nil { // a stream can only be watched, whatever the mode: the text is already out
+			vs = append(vs, s.piiModelVerdicts(rec, g, guard.Out, func() []string { return []string{guard.AnswerText(rec.API, rec.SecStream, rec.SecOut)} })...)
+		}
 		if m := guard.ModesFor(rec.SecPolicy, guard.Out); len(m) > 0 {
 			t0 := time.Now()
 			run := guard.NewRun(m, guard.Out)
@@ -457,6 +698,28 @@ func (s *securitySink) one(rec reqlog.Record) {
 	if len(vs) > 0 {
 		s.publish(rec, vs)
 	}
+}
+
+// piiModelVerdicts asks the sidecar for names and addresses in the texts and returns the findings as watch verdicts. A failure is counted and logged,
+// never turned into a refusal: this runs after the response.
+func (s *securitySink) piiModelVerdicts(rec reqlog.Record, g keystore.GuardrailPolicy, stage string, texts func() []string) []reqlog.Verdict {
+	ts := texts()
+	if len(ts) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	found, took, err := s.pii.Find(ctx, ts, 10*time.Second, guard.PIIThreshold(g))
+	if err != nil {
+		if modelNotInstalled(err) {
+			return nil
+		}
+		if n := s.Unavail.Add(1); n == 1 || n%100 == 0 {
+			s.log.Warn("personal-data check could not be done (is the security sidecar up?)", "err", err, "unavailable_total", n)
+		}
+		return nil
+	}
+	return guard.PIIVerdicts(found, guard.Flag, stage, float64(took.Microseconds())/1000)
 }
 
 // noInputGuardrails emits the trace event for a request kind that has no security guardrails (embeddings).

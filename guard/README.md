@@ -3,8 +3,8 @@
 Small classifiers that the gateway asks, one HTTP call at a time, whether a piece of text looks like a prompt injection, harmful, or
 personal data. It runs on the same machine as the gateway (CPU only) and listens on `127.0.0.1:8095` by default.
 
-**Status (Phase 4, modules G6 and G7):** the service, its contract, a deterministic **mock** backend (default) and, with `GUARD_MODE=onnx`, the real
-prompt-injection model. Other detectors (`pii`, `harm`) have no model yet and answer `detector_unavailable` in onnx mode. Weights are downloaded only after
+**Status (Phase 4, modules G6 to G9):** the service, its contract, a deterministic **mock** backend (default) and, with `GUARD_MODE=onnx`, the real models: prompt injection (G7) and
+person names and street addresses (G9). Detectors without a model (`harm`, until G10) answer `detector_unavailable` in onnx mode. Weights are downloaded only after
 the owner says yes (CLAUDE.md rule 4) and are never committed (`guard/models/` is git-ignored).
 
 ## Run it
@@ -15,12 +15,14 @@ make guard-run       # mock mode on 127.0.0.1:8095
 make guard-test      # the Python tests (no network)
 ```
 
-### The real injection model
+### The real models
 
 ```bash
 python3 guard/fetch_model.py injection     # about 750 MB: ProtectAI deberta-v3-base-prompt-injection-v2 (Apache 2.0, not gated), checksum-verified
+python3 guard/fetch_model.py pii           # about 125 MB: temperate-works/pii (Apache 2.0, not gated): person names and street addresses, int8
 GUARD_MODE=onnx make guard-run             # or: GUARD_MODE=onnx scripts/dev-up.sh
 cd guard && .venv/bin/python eval_injection.py --write-doc   # measure it on tests/security/injection_en.jsonl, rewrite docs/security/injection-benchmark.md
+cd guard && .venv/bin/python eval_pii.py --write-doc         # the same for names and addresses: tests/security/pii_en.jsonl, docs/security/pii-benchmark.md
 ```
 
 The score is a rescaled confidence (`sigmoid(margin / 4)`); the gateway's default thresholds are 0.89 (flag) and 0.95 (block). About 14 ms for a short text and

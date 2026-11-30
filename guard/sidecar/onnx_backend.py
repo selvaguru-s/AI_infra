@@ -127,3 +127,44 @@ class OnnxBackend:
             for score in self._scores(texts[i:i + MICRO_BATCH]):
                 out.append(Verdict("injection" if score >= 0.5 else "benign", score))
         return out
+
+
+class Composite:
+    """The real backend of the service: every model whose files are present, each behind its own detector name."""
+
+    mode = "onnx"
+
+    def __init__(self, models: dict[str, Any]):
+        if not models:
+            raise ModelMissing("no model is available")
+        self.models = models
+        self.detectors = tuple(d for d in ("injection", "pii", "harm") if d in models)
+        self.versions = {d: (m.versions["injection"] if d == "injection" else m.version) for d, m in models.items()}
+
+    @classmethod
+    def load(cls, models_dir: str, threads: int = 2) -> "Composite":
+        from .pii_model import PiiModel, pii_available
+
+        models: dict[str, Any] = {}
+        if injection_available(models_dir):
+            models["injection"] = OnnxBackend.load(models_dir, threads)
+        if pii_available(models_dir):
+            models["pii"] = PiiModel.load(models_dir, threads)
+        if not models:
+            raise ModelMissing(f"No model files in {models_dir}. Fetch one with: python3 fetch_model.py injection  or  python3 fetch_model.py pii")
+        return cls(models)
+
+    def classify(self, detector: str, text: str) -> Verdict:
+        return self.classify_many(detector, [text])[0]
+
+    def classify_many(self, detector: str, texts: list[str]) -> list[Verdict]:
+        m = self.models.get(detector)
+        if m is None:
+            raise ValueError(f"detector {detector!r} has no model in this mode")
+        return m.classify_many(texts) if detector == "pii" else m.classify_many("injection", texts)
+
+
+def any_model_available(models_dir: str) -> bool:
+    from .pii_model import pii_available
+
+    return injection_available(models_dir) or pii_available(models_dir)

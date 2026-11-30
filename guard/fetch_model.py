@@ -2,6 +2,7 @@
 """Downloads a security model from Hugging Face into guard/models/<name>/ and checks it. Standard library only.
 
     python3 fetch_model.py injection          # ProtectAI deberta-v3-base-prompt-injection-v2 (Apache 2.0, not gated), about 750 MB
+    python3 fetch_model.py pii                # temperate-works/pii (Apache 2.0, not gated): person names and street addresses, int8, about 125 MB
 
 What it does: asks the Hugging Face API for the file sizes and checksums, downloads each file into a NEW folder (never over an existing one),
 checks the size and the sha256 of the big file against what Hugging Face publishes, and writes manifest.json (repo, licence, sizes, sha256,
@@ -21,7 +22,15 @@ MODELS = {
         # remote path -> local file name
         "files": {"onnx/model.onnx": "model.onnx", "onnx/tokenizer.json": "tokenizer.json", "onnx/config.json": "config.json",
                   "onnx/tokenizer_config.json": "tokenizer_config.json", "onnx/special_tokens_map.json": "special_tokens_map.json", "LICENSE": "LICENSE"},
-    }
+    },
+    "pii": {
+        "dir": "temperate-pii",
+        "repo": "temperate-works/pii",
+        "license": "apache-2.0",
+        # the repository's own manifest.json is saved as model-manifest.json so it does not clash with ours
+        "files": {"model.onnx": "model.onnx", "tokenizer.json": "tokenizer.json", "labels.json": "labels.json", "calibration.json": "calibration.json",
+                  "manifest.json": "model-manifest.json", "README.md": "MODEL_CARD.md"},
+    },
 }
 
 

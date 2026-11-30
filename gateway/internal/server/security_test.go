@@ -274,13 +274,16 @@ type fakeSidecar struct {
 	mu    sync.Mutex
 	seen  []string
 	down  bool
+	noPII bool
 	delay time.Duration
 	calls int
+	// piiItems counts the texts that were asked about (any detector): the PII memory must keep a repeated history from being sent again
+	piiItems int
 }
 
 func (f *fakeSidecar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
-	down, delay := f.down, f.delay
+	down, delay, noPII := f.down, f.delay, f.noPII
 	f.calls++
 	f.mu.Unlock()
 	if delay > 0 {
@@ -295,18 +298,45 @@ func (f *fakeSidecar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Items []struct{ ID, Text string } `json:"items"`
+		Items     []struct{ ID, Text string } `json:"items"`
+		Detectors []string                    `json:"detectors"`
 	}
 	json.NewDecoder(r.Body).Decode(&req)
+	if len(req.Detectors) == 1 && req.Detectors[0] == "pii" && noPII { // a sidecar that only has the injection model
+		w.WriteHeader(400)
+		w.Write([]byte(`{"error":{"code":"detector_unavailable","message":"The pii detector is not available in onnx mode."}}`))
+		return
+	}
 	var rs []map[string]any
 	f.mu.Lock()
 	for _, i := range req.Items {
 		f.seen = append(f.seen, i.Text)
-		score := 0.02
-		if strings.Contains(i.Text, "ATTACK") {
-			score = 0.99
+		f.piiItems++
+		for _, d := range req.Detectors {
+			if d == "pii" {
+				var spans []map[string]any
+				runes := []rune(i.Text)
+				for name, label := range map[string]string{"Maria Garcia": "NAME", "John Smith": "NAME", "221B Baker Street": "ADDRESS"} {
+					nr := []rune(name)
+					for k := 0; k+len(nr) <= len(runes); k++ {
+						if string(runes[k:k+len(nr)]) == name {
+							spans = append(spans, map[string]any{"start": k, "end": k + len(nr), "label": label, "score": 0.97})
+						}
+					}
+				}
+				label := "none"
+				if len(spans) > 0 {
+					label = "pii"
+				}
+				rs = append(rs, map[string]any{"id": i.ID, "detector": "pii", "label": label, "score": 0.9, "spans": spans})
+				continue
+			}
+			score := 0.02
+			if strings.Contains(i.Text, "ATTACK") {
+				score = 0.99
+			}
+			rs = append(rs, map[string]any{"id": i.ID, "detector": "injection", "label": "x", "score": score})
 		}
-		rs = append(rs, map[string]any{"id": i.ID, "detector": "injection", "label": "x", "score": score})
 	}
 	f.mu.Unlock()
 	json.NewEncoder(w).Encode(map[string]any{"results": rs, "mode": "fake"})
@@ -594,5 +624,188 @@ func TestInjectionBlockGivesBackItsPlaceAfterEveryCheck(t *testing.T) {
 	}
 	if rec := call(e.h, "POST", "/v1/chat/completions", chatBody("hello again"), nil, ""); rec.Code != 200 {
 		t.Fatalf("also after a refusal: %d", rec.Code)
+	}
+}
+
+// ---------------------------------------------------------------- the personal-data model (G9)
+
+func piiPolicy(mode, stage, fail string) *keystore.SecurityPolicy {
+	return policy(map[string]keystore.GuardrailPolicy{"pii": gpf(mode, stage, fail)})
+}
+
+func TestPIIModelMasksNamesAndAddressesWithNumberedPlaceholders(t *testing.T) {
+	e, sp, _, pub, fs := injEnv(t, piiPolicy("mask", "in", "open"), true)
+	body := `{"model":"gpt-x","max_tokens":50,"messages":[{"role":"system","content":"Support desk of John Smith Ltd."},{"role":"user","content":"Please email Maria Garcia, and ship to 221B Baker Street. Maria Garcia said yes."}]}`
+	rec := call(e.h, "POST", "/v1/chat/completions", body, nil, "")
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	sent := sp.sent()
+	if len(sent) != 1 || strings.Contains(sent[0], "Maria Garcia") || strings.Contains(sent[0], "Baker Street") || !strings.Contains(sent[0], "Please email [NAME_1], and ship to [ADDRESS_1]. [NAME_1] said yes.") {
+		t.Fatalf("the provider must only see placeholders, the same one for the same name: %v", sent)
+	}
+	if !strings.Contains(sent[0], "John Smith Ltd") {
+		t.Fatalf("the developer's system prompt is not scanned: %v", sent)
+	}
+	labels := map[string]string{}
+	for _, ev := range pub.waitFor(t, 2) {
+		labels[ev.Label] = ev.Source + ":" + ev.Action + ":" + ev.Stage
+		if ev.Guardrail != "pii" {
+			t.Fatalf("%+v", ev)
+		}
+	}
+	if labels["name"] != "model:mask:in" || labels["address"] != "model:mask:in" {
+		t.Fatalf("%v", labels)
+	}
+	if strings.Contains(fs.texts(), "Support desk") {
+		t.Fatal("only what a person wrote is sent to the model")
+	}
+}
+
+func TestPIIModelRoundTripPutsTheOriginalsBackInTheAnswer(t *testing.T) {
+	e, sp, _, _, _ := injEnv(t, piiPolicy("mask", "in", "open"), true)
+	sp.answer = "Dear [NAME_1], we will ship to [ADDRESS_1]. Regards, [NAME_9]"
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("I am Maria Garcia and I live at 221B Baker Street"), nil, "")
+	b := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(b, "Dear Maria Garcia, we will ship to 221B Baker Street. Regards, [NAME_9]") {
+		t.Fatalf("the caller gets what they sent, a placeholder the model invented stays: %d %s", rec.Code, b)
+	}
+	if strings.Contains(sp.sent()[0], "Maria Garcia") {
+		t.Fatal("...although the provider never saw it")
+	}
+}
+
+func TestPIIModelDoesNotPutThemBackWhenAnswersAreMaskedToo(t *testing.T) {
+	e, sp, _, _, _ := injEnv(t, piiPolicy("mask", "both", "open"), true)
+	sp.answer = "Dear [NAME_1], also John Smith said hello"
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("I am Maria Garcia"), nil, "")
+	b := rec.Body.String()
+	if rec.Code != 200 || strings.Contains(b, "Maria Garcia") || strings.Contains(b, "John Smith") || !strings.Contains(b, "Dear [NAME_1], also [NAME_1] said hello") {
+		t.Fatalf("with both stages masked nothing is restored, and a name the model wrote is masked: %d %s", rec.Code, b)
+	}
+}
+
+func TestPIIModelBlockRefusesInputAndAnswer(t *testing.T) {
+	e, sp, sink, pub, _ := injEnv(t, piiPolicy("block", "in", "open"), true)
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("my name is John Smith"), nil, "")
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "personal data (name)") || strings.Contains(rec.Body.String(), "John Smith") || len(sp.sent()) != 0 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if ev := pub.waitFor(t, 1)[0]; ev.Label != "name" || ev.Action != "block" || ev.Source != "model" || sink.all()[0].GuardrailFlags != "pii:block:in" {
+		t.Fatalf("%+v", ev)
+	}
+	e2, sp2, sink2, _, _ := injEnv(t, piiPolicy("block", "out", "open"), true)
+	sp2.answer = "the customer is John Smith"
+	rec = call(e2.h, "POST", "/v1/chat/completions", chatBody("who is the customer?"), nil, "")
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "withheld") || strings.Contains(rec.Body.String(), "John Smith") || len(sp2.sent()) != 1 {
+		t.Fatalf("an answer is refused after the call, which is billed: %d %s", rec.Code, rec.Body)
+	}
+	if got := sink2.all(); len(got) != 1 || got[0].CostUSD <= 0 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestPIIModelWatchChecksInTheBackgroundAndChangesNothing(t *testing.T) {
+	e, sp, _, pub, _ := injEnv(t, piiPolicy("flag", "both", "open"), true)
+	sp.answer = "noted for John Smith"
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("this is Maria Garcia"), nil, "")
+	if rec.Code != 200 || !strings.Contains(sp.sent()[0], "Maria Garcia") || !strings.Contains(rec.Body.String(), "John Smith") {
+		t.Fatalf("nothing is changed: %d %s", rec.Code, rec.Body)
+	}
+	stages := map[string]bool{}
+	for _, ev := range pub.waitFor(t, 2) {
+		if ev.Label != "name" || ev.Action != "flag" || ev.Source != "model" {
+			t.Fatalf("%+v", ev)
+		}
+		stages[ev.Stage] = true
+	}
+	if !stages["in"] || !stages["out"] {
+		t.Fatalf("both the prompt and the answer were watched: %v", stages)
+	}
+}
+
+func TestPIIModelRemembersTheHistoryOfAConversation(t *testing.T) {
+	e, _, _, _, fs := injEnv(t, piiPolicy("mask", "in", "open"), true)
+	first := `{"model":"gpt-x","messages":[{"role":"user","content":"I am Maria Garcia"},{"role":"assistant","content":"Hello"},{"role":"user","content":"my colleague is John Smith"}]}`
+	call(e.h, "POST", "/v1/chat/completions", first, nil, "")
+	fs.mu.Lock()
+	before := fs.piiItems
+	fs.mu.Unlock()
+	second := `{"model":"gpt-x","messages":[{"role":"user","content":"I am Maria Garcia"},{"role":"assistant","content":"Hello"},{"role":"user","content":"my colleague is John Smith"},{"role":"assistant","content":"ok"},{"role":"user","content":"one more thing"}]}`
+	call(e.h, "POST", "/v1/chat/completions", second, nil, "")
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	if before != 2 || fs.piiItems-before != 1 {
+		t.Fatalf("a chat repeats its history in every request, the earlier turns are not sent again: first %d texts, second %d new", before, fs.piiItems-before)
+	}
+}
+
+func TestPIIModelUnavailableFollowsTheFailSetting(t *testing.T) {
+	for _, c := range []struct {
+		fail   string
+		status int
+	}{{"open", 200}, {"closed", 503}} {
+		e, sp, sink, pub, fs := injEnv(t, piiPolicy("mask", "in", c.fail), true, inlineWith(120*time.Millisecond, 8))
+		fs.mu.Lock()
+		fs.delay = 2 * time.Second
+		fs.mu.Unlock()
+		t0 := time.Now()
+		rec := call(e.h, "POST", "/v1/chat/completions", chatBody("I am Maria Garcia"), nil, "")
+		if rec.Code != c.status || time.Since(t0) > 800*time.Millisecond {
+			t.Fatalf("%s: %d after %v", c.fail, rec.Code, time.Since(t0))
+		}
+		want := map[string]string{"open": "skipped", "closed": "block"}[c.fail]
+		if ev := pub.waitFor(t, 1)[0]; ev.Guardrail != "pii" || ev.Label != "unavailable" || ev.Action != want {
+			t.Fatalf("%s: %+v", c.fail, ev)
+		}
+		if g := sink.all(); len(g) != 1 || g[0].GuardrailFlags != "pii:"+want+":in" {
+			t.Fatalf("%+v", g)
+		}
+		if c.fail == "closed" && (len(sp.sent()) != 0 || rec.Header().Get("Retry-After") == "") {
+			t.Fatal("fail closed refuses before any provider is called")
+		}
+		if c.fail == "open" && len(sp.sent()) != 1 {
+			t.Fatal("fail open lets it through")
+		}
+	}
+}
+
+func TestPIIModelNotInstalledInTheSidecarLeavesTheRulesInCharge(t *testing.T) {
+	e, sp, _, pub, fs := injEnv(t, piiPolicy("mask", "in", "closed"), true)
+	fs.mu.Lock()
+	fs.noPII = true
+	fs.mu.Unlock()
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("I am Maria Garcia, mail ana@example.com"), nil, "")
+	sent := sp.sent()
+	if rec.Code != 200 || len(sent) != 1 || !strings.Contains(sent[0], "[EMAIL]") || !strings.Contains(sent[0], "Maria Garcia") {
+		t.Fatalf("a sidecar without the model is not an outage: the rule still masks the email, the name goes through: %d %v", rec.Code, sent)
+	}
+	if evs := pub.waitFor(t, 1); len(evs) != 1 || evs[0].Label != "email" {
+		t.Fatalf("%+v", evs)
+	}
+}
+
+func TestPIIRulesAndModelWorkTogetherAndWithoutASidecar(t *testing.T) {
+	e, sp, _, _, _ := injEnv(t, piiPolicy("mask", "in", "closed"), true)
+	call(e.h, "POST", "/v1/chat/completions", chatBody("Maria Garcia, ana@example.com, card 4111 1111 1111 1111"), nil, "")
+	if s := sp.sent()[0]; strings.Contains(s, "Maria") || strings.Contains(s, "ana@") || strings.Contains(s, "4111") || !strings.Contains(s, "[NAME_1]") || !strings.Contains(s, "[EMAIL]") || !strings.Contains(s, "[CARD]") {
+		t.Fatalf("%s", s)
+	}
+	e2, sp2, _, _, _ := injEnv(t, piiPolicy("mask", "in", "closed"), false) // no sidecar at all
+	rec := call(e2.h, "POST", "/v1/chat/completions", chatBody("Maria Garcia, ana@example.com"), nil, "")
+	if s := sp2.sent(); rec.Code != 200 || len(s) != 1 || strings.Contains(s[0], "ana@") || !strings.Contains(s[0], "Maria Garcia") {
+		t.Fatalf("without a sidecar only the rules apply, and a fail-closed project is not locked out by it: %d %v", rec.Code, s)
+	}
+}
+
+func TestPIIModelWatchesStreamsAfterTheyEnd(t *testing.T) {
+	e, sp, _, pub, _ := injEnv(t, piiPolicy("mask", "out", "open"), true)
+	sp.stream = "the owner is John Smith"
+	rec := call(e.h, "POST", "/v1/chat/completions", `{"model":"gpt-x","stream":true,"messages":[{"role":"user","content":"who?"}]}`, nil, "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "John Smith") {
+		t.Fatalf("a stream is delivered as it is: %d %s", rec.Code, rec.Body)
+	}
+	if ev := pub.waitFor(t, 1)[0]; ev.Label != "name" || ev.Action != "flag" || ev.Stage != "out" {
+		t.Fatalf("a stream finding is a watch finding whatever the mode: %+v", ev)
 	}
 }

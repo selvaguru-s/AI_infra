@@ -94,11 +94,14 @@ type Record struct {
 	// Verdicts are the findings the request path already has (inline mask/block checks). SecIn and SecOut are copies of the request body and
 	// the answer for the BACKGROUND checks of guardrails in flag mode, and SecPolicy the policy to check them against. None of these is
 	// serialized: the security sink consumes them and forwards the record without them, exactly like TrainReq and TrainResp.
-	Verdicts  []Verdict                `json:"-"`
-	SecIn     []byte                   `json:"-"`
-	SecOut    []byte                   `json:"-"`
-	SecStream bool                     `json:"-"` // SecOut is the raw SSE bytes of a stream, not one JSON body
-	SecPolicy *keystore.SecurityPolicy `json:"-"`
+	Verdicts  []Verdict `json:"-"`
+	SecIn     []byte    `json:"-"`
+	SecOut    []byte    `json:"-"`
+	SecStream bool      `json:"-"` // SecOut is the raw SSE bytes of a stream, not one JSON body
+	// PIIRestore says what each numbered placeholder ([NAME_1]) put into this request's prompt stands for, so the answer can be put back together. It lives
+	// for this request only and is never serialized.
+	PIIRestore map[string]string        `json:"-"`
+	SecPolicy  *keystore.SecurityPolicy `json:"-"`
 	// ClassifyBody is the request body kept until the use-case classifier has run (module 3.11b); it never leaves the gateway.
 	ClassifyBody []byte `json:"-"`
 	// TrainReq and TrainResp are the caller-format request and answer bytes copied for training-data collection (Phase 5, F3), ONLY
