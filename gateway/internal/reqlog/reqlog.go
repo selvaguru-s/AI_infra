@@ -94,10 +94,14 @@ type Record struct {
 	// Verdicts are the findings the request path already has (inline mask/block checks). SecIn and SecOut are copies of the request body and
 	// the answer for the BACKGROUND checks of guardrails in flag mode, and SecPolicy the policy to check them against. None of these is
 	// serialized: the security sink consumes them and forwards the record without them, exactly like TrainReq and TrainResp.
-	Verdicts  []Verdict `json:"-"`
-	SecIn     []byte    `json:"-"`
-	SecOut    []byte    `json:"-"`
-	SecStream bool      `json:"-"` // SecOut is the raw SSE bytes of a stream, not one JSON body
+	Verdicts []Verdict `json:"-"`
+	SecIn    []byte    `json:"-"`
+	SecOut   []byte    `json:"-"`
+	// AgentSystem and AgentHosts (G11): the system prompt and the sites named in the request, kept until the answer is checked for a prompt leak or data
+	// leaving through links. Not serialized.
+	AgentSystem string   `json:"-"`
+	AgentHosts  []string `json:"-"`
+	SecStream   bool     `json:"-"` // SecOut is the raw SSE bytes of a stream, not one JSON body
 	// PIIRestore says what each numbered placeholder ([NAME_1]) put into this request's prompt stands for, so the answer can be put back together. It lives
 	// for this request only and is never serialized.
 	PIIRestore map[string]string        `json:"-"`

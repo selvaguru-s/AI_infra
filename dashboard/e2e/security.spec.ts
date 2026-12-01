@@ -43,9 +43,8 @@ test.describe.serial("security page", () => {
     await expect(org).toContainText("Organization baseline");
     await expect(proj).toContainText("This project: Sec project");
     await expect(page.getByTestId("summary-org")).toHaveText("No guardrail is on.");
-    // honest about what is not built yet
-    await expect(org.getByTestId("guardrail-tool_abuse")).toContainText("Not active yet");
-    await expect(org.getByTestId("guardrail-injection")).not.toContainText("Not active yet");
+    // every guardrail of the catalog has a working check now (G11): none says "Not active yet"
+    for (const id of ["secrets", "pii", "injection", "harm", "tool_abuse", "prompt_leak", "exfiltration"]) await expect(org.getByTestId("guardrail-" + id)).not.toContainText("Not active yet");
     await expect(org.getByRole("button", { name: "Save" })).toBeDisabled();
 
     // baseline: injection on, then "Refuse the request"; personal data on (stays "Watch only")
@@ -60,7 +59,10 @@ test.describe.serial("security page", () => {
     // personal data has a working check (G4): no "Not active yet", and the card says honestly what it can miss
     await expect(org.getByTestId("guardrail-pii")).not.toContainText("Not active yet");
     await expect(org.getByTestId("note-pii")).toContainText("patterns and checksums");
-    await expect(org.getByTestId("guardrail-tool_abuse")).toContainText("Not active yet"); // no check for dangerous tool calls yet
+    // the agent guardrails say honestly what they cannot do
+    await org.getByRole("switch", { name: "Dangerous tool calls: on or off" }).click();
+    await expect(org.getByTestId("note-tool_abuse")).toContainText("cannot tell an attack from a tool");
+    await org.getByRole("switch", { name: "Dangerous tool calls: on or off" }).click();
     await expect(org.getByRole("button", { name: "Save" })).toBeEnabled();
     await org.getByRole("button", { name: "Save" }).click();
     await expect(org.getByRole("button", { name: "Save" })).toBeDisabled(); // only a successful save makes the stored policy equal the draft

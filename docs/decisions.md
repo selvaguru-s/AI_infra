@@ -1098,3 +1098,13 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Known limits, shown on the Security page: hate speech without insulting words, subtle self-harm, quoted fiction. A model for self-harm, sexual content and violence is left for a later module.
 - The labelled set and the rules were written by the same person; the rules' numbers are optimistic and say so in tests/security/README.md and the benchmark.
 
+
+## 2026-12-01: G11 agent and tool abuse
+
+- Rules only, on the answer, no sidecar and no migration: all three guardrails (`tool_abuse`, `prompt_leak`, `exfiltration`) were already in the catalog as output-stage. They cost microseconds, so they run inside the request for every non-stream answer whatever the mode (a flag is then simply a verdict on the record); only a block waits for nothing extra either. Streams are only watched afterwards (G12 is the place to cut them).
+- A site is "known" only if the system prompt or a USER turn wrote it. Tool results and attached documents do not count: that is where an attacker's page puts the address its hidden instructions tell the model to load. A first version counted every text in the request and would have let exactly that attack through; the mock e2e showed it.
+- Images to an unknown site are always findings (an image loads without a click and can carry data in the address). A link is a finding only when it also carries a query string or a long fragment, because a plain link to a new site is what most answers contain and would drown the real cases.
+- The prompt-leak check compares 8-word windows and needs 5 matches (about 12 words in a row) against a system prompt of at least 20 words. A short quote of the role line is not a leak; a paraphrase or translation is not found. Said so on the Security page.
+- Dangerous-tool rules cannot tell an attack from a tool built to do the thing (a migration helper that drops tables). Default is to watch; the project decides whether to refuse.
+- NOT built: the plan's per-project tool NAME deny/allow list. It needs stored configuration (a column or table, the Security page editor and a hosted migration), so it waits for the owner's OK.
+- Mock LLM: `[[mock:toolcmd=...]]` sets a tool call's arguments for tests; the directive alphabet gained `+` and `/`.

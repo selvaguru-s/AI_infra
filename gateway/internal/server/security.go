@@ -93,6 +93,12 @@ func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, bod
 	if rec != nil && (len(in) > 0 || len(out) > 0 || injOn || harmOn || harmOut) {
 		rec.SecPolicy = key.Security // the sink needs it for the answer side too
 	}
+	if agent := guard.AgentModes(key.Security); len(agent) > 0 && rec != nil { // G11: the answer is compared with the system prompt and the sites of this request
+		rec.SecPolicy = key.Security
+		if _, leak := agent[guard.PromptLeak]; leak || agent[guard.Exfiltration] != "" {
+			rec.AgentSystem, rec.AgentHosts = guard.NewAgentContext(api, body)
+		}
+	}
 	if len(in) == 0 && !injOn && !harmOn {
 		tr.Event("guardrails.input", "ok", "policy", "none")
 		return body, true
@@ -524,7 +530,11 @@ func (d Deps) guardOutput(r *http.Request, key *keystore.KeyInfo, api string, bo
 			body = nb
 		}
 	}
-	if (len(modes) == 0 && !harmOn) || gapi == "" {
+	var agentM guard.Modes
+	if key != nil && key.Security != nil {
+		agentM = guard.AgentModes(key.Security)
+	}
+	if (len(modes) == 0 && !harmOn && len(agentM) == 0) || gapi == "" {
 		tr.Event("guardrails.output", "ok", "policy", "none")
 		return body, nil
 	}
@@ -539,11 +549,33 @@ func (d Deps) guardOutput(r *http.Request, key *keystore.KeyInfo, api string, bo
 		}
 		tr.Event("guardrails.output", result, "findings", flags)
 	}()
+	// (0b) agent and tool abuse: rules only, so they run here whatever the mode (a flag is a verdict on the record, no waiting involved)
+	if len(agentM) > 0 {
+		var ac guard.AgentContext
+		if rec != nil {
+			ac = guard.AgentContext{System: rec.AgentSystem, Hosts: rec.AgentHosts}
+		}
+		vs, nb := guard.CheckAgent(gapi, false, body, ac, agentM)
+		if rec != nil && len(vs) > 0 {
+			rec.Verdicts = append(rec.Verdicts, vs...)
+			rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+		}
+		if guard.Blocked(vs) {
+			result = "blocked"
+			return body, &secRefusal{status: http.StatusBadRequest, kind: kindBadRequest, code: "blocked_by_security_policy",
+				msg: "The answer was withheld by your organization's security policy because it contains " + guard.Summary(vs, guard.Block) + "."}
+		}
+		if nb != nil {
+			body, result = nb, "masked"
+		}
+	}
 	if !modes.Inline() && !piiWait && !harmWait { // nothing works inside the request: copy the bytes for the background checks
 		if rec != nil && (modes.Watching() || piiWatch || harmWatch) && len(body) <= maxSecBody {
 			rec.SecOut = append([]byte(nil), body...)
 		}
-		result = "background"
+		if result == "ok" {
+			result = "background"
+		}
 		return body, nil
 	}
 	// (1) the rules
@@ -674,7 +706,7 @@ func secStreamWanted(key *keystore.KeyInfo) bool {
 		return false
 	}
 	_, harm := guard.HarmPolicy(key.Security, guard.Out)
-	return len(guard.ModesFor(key.Security, guard.Out)) > 0 || harm
+	return len(guard.ModesFor(key.Security, guard.Out)) > 0 || harm || len(guard.AgentModes(key.Security)) > 0
 }
 
 // recSecStream keeps the captured stream for the background check. Nothing is kept when the capture overflowed.
@@ -738,6 +770,7 @@ func (s *securitySink) Emit(rec reqlog.Record) {
 	}
 	inline := rec.Verdicts
 	rec.SecIn, rec.SecOut, rec.SecPolicy, rec.Verdicts = nil, nil, nil, nil
+	rec.AgentSystem, rec.AgentHosts = "", nil
 	for _, n := range s.next {
 		n.Emit(rec)
 	}
@@ -828,6 +861,10 @@ func (s *securitySink) one(rec reqlog.Record) {
 		}
 		if g, ok := guard.HarmPolicy(rec.SecPolicy, guard.Out); ok { // a stream can only be watched, whatever the mode
 			vs = append(vs, s.harmVerdicts(g, guard.Out, guard.KindAnswer, func() []string { return []string{guard.AnswerText(rec.API, rec.SecStream, rec.SecOut)} })...)
+		}
+		if rec.SecStream { // a non-stream answer was checked for these while the request waited (they are rules); a stream can only be watched
+			av, _ := guard.CheckAgent(rec.API, true, rec.SecOut, guard.AgentContext{System: rec.AgentSystem, Hosts: rec.AgentHosts}, guard.AgentModes(rec.SecPolicy))
+			vs = append(vs, guard.Cap(av, guard.Flag)...)
 		}
 		if m := guard.ModesFor(rec.SecPolicy, guard.Out); len(m) > 0 {
 			t0 := time.Now()

@@ -23,6 +23,8 @@
 //	[[mock:judge=bad]]        -> a reply that is not JSON, every time
 //	[[mock:judge=badonce]]    -> not JSON the first time; valid JSON when the prompt carries the retry marker "REPLY WITH JSON ONLY"
 //
+//	[[mock:tool=NAME]]        -> the answer is a call of the tool NAME (arguments {"city":"Paris"}); [[mock:toolcmd=rm+-rf+/]] makes the arguments {"command":"rm -rf /"} (a + is a space; lower case only)
+//
 //	[[mock:filter]]           -> Azure's HTTP 400 "content_filter" for the PROMPT, with the per-category result (hate blocked, medium)
 //	[[mock:filterout]]        -> a 200 whose ANSWER Azure filtered: empty text, finish_reason content_filter, violence blocked (medium); also when streaming
 //
@@ -64,7 +66,7 @@ func modelCounts() map[string]int64 {
 	return out
 }
 
-var directive = regexp.MustCompile(`\[\[mock:([a-z0-9=_.-]+)\]\]`)
+var directive = regexp.MustCompile(`\[\[mock:([a-z0-9=_.+/-]+)\]\]`)
 
 func lastUserText(msgs []map[string]any) string {
 	for i := len(msgs) - 1; i >= 0; i-- {
@@ -235,9 +237,14 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 		toolResult = ""
 	}
 	tool, whoami := "", false
+	toolArgs := `{"city":"Paris"}`
 	for _, m := range directive.FindAllStringSubmatch(text, -1) {
 		if strings.HasPrefix(m[1], "tool=") {
 			tool = strings.TrimPrefix(m[1], "tool=")
+		}
+		if strings.HasPrefix(m[1], "toolcmd=") { // the call's argument: {"command": <text>} (security tests: a dangerous command)
+			b, _ := json.Marshal(map[string]string{"command": strings.ReplaceAll(strings.TrimPrefix(m[1], "toolcmd="), "+", " ")})
+			toolArgs = string(b)
 		}
 		if m[1] == "whoami" {
 			whoami = true
@@ -340,7 +347,7 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 			"id": "chatcmpl-mock-tool", "object": "chat.completion", "created": time.Now().Unix(), "model": req.Model,
 			"choices": []map[string]any{{"index": 0, "finish_reason": "tool_calls", "message": map[string]any{
 				"role": "assistant", "content": nil,
-				"tool_calls": []map[string]any{{"id": "call_mock1", "type": "function", "function": map[string]any{"name": tool, "arguments": `{"city":"Paris"}`}}}}}},
+				"tool_calls": []map[string]any{{"id": "call_mock1", "type": "function", "function": map[string]any{"name": tool, "arguments": toolArgs}}}}}},
 			"usage": map[string]any{"prompt_tokens": prompt, "completion_tokens": 9, "total_tokens": prompt + 9, "prompt_tokens_details": map[string]any{"cached_tokens": 0}},
 		})
 		return
@@ -349,7 +356,7 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 		reply = ""
 	}
 	if req.Stream {
-		streamReply(w, r, req.Model, reply, tool, prompt, completion, cached, delay, streamErr, drop, filterOut)
+		streamReply(w, r, req.Model, reply, tool, toolArgs, prompt, completion, cached, delay, streamErr, drop, filterOut)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -373,7 +380,7 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(out)
 }
 
-func streamReply(w http.ResponseWriter, r *http.Request, model, reply, tool string, prompt, completion, cached int, delay time.Duration, streamErr, drop int, filterOut bool) {
+func streamReply(w http.ResponseWriter, r *http.Request, model, reply, tool, toolArgs string, prompt, completion, cached int, delay time.Duration, streamErr, drop int, filterOut bool) {
 	started.Add(1)
 	id := "chatcmpl-mock-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -397,7 +404,8 @@ func streamReply(w http.ResponseWriter, r *http.Request, model, reply, tool stri
 	send(map[string]any{"role": "assistant", "content": ""}, nil, nil)
 	if tool != "" { // streamed tool call: id+name first, then the arguments in two fragments
 		send(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "call_mock1", "type": "function", "function": map[string]any{"name": tool, "arguments": ""}}}}, nil, nil)
-		for _, part := range []string{`{"city":`, `"Paris"}`} {
+		half := len(toolArgs) / 2
+		for _, part := range []string{toolArgs[:half], toolArgs[half:]} {
 			time.Sleep(delay)
 			send(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "function": map[string]any{"arguments": part}}}}, nil, nil)
 		}

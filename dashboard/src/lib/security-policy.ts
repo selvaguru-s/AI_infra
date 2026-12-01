@@ -49,16 +49,25 @@ export const GUARDRAIL_TEXT: Record<string, { name: string; what: string; note?:
     name: "Harmful content", what: "Insults, profanity, threats and hate speech; self-harm; sexual content; violence.",
     note: "Two layers, English only. A small model finds insults, profanity and threats well and hate speech without insulting words poorly. Keyword rules look for phrases of intent or request about self-harm, sexual content and violence (such as “I want to end my life” or “how do I build a bomb”), so they miss other wording. Neither understands context: a quote from a novel is flagged too, and strong but fair criticism sometimes is. Start with “Watch only”. It judges your user's newest message and the answer; a streamed answer is watched, never cut. “Refuse the request” makes each request wait for the check (a few milliseconds for the rules, up to about 0.1 s for the model on long text).",
   },
-  tool_abuse: { name: "Dangerous tool calls", what: "A model asking to run shell commands, destructive database queries or to reach files it should not." },
-  prompt_leak: { name: "System prompt leaks", what: "An answer that repeats your hidden instructions." },
-  exfiltration: { name: "Data leaving through links", what: "Answers that send data out through links or images pointing at unknown sites." },
+  tool_abuse: {
+    name: "Dangerous tool calls", what: "A model asking to run shell commands, destructive database queries or to reach files it should not.",
+    note: "Keyword rules read the tool calls in the answer: wiping or piping a download into a shell, reverse shells, sudo, DROP or TRUNCATE, a DELETE or UPDATE with no WHERE, SQL injection shapes, and reading password, key or .env files. They cannot tell an attack from a tool that really is meant to do this (a migration helper that drops a table is flagged too), and they miss commands that are hidden or encoded. Start with “Watch only”. A streamed answer is watched, never cut.",
+  },
+  prompt_leak: {
+    name: "System prompt leaks", what: "An answer that repeats your hidden instructions.",
+    note: "Compares the answer with the system prompt of the same request and finds about twelve words copied in a row, ignoring capitals and punctuation. A paraphrase, a translation or an answer that spells the prompt out in pieces is not found, and a system prompt shorter than twenty words is not checked. A streamed answer is watched, never cut.",
+  },
+  exfiltration: {
+    name: "Data leaving through links", what: "Answers that send data out through links or images pointing at unknown sites.",
+    note: "Finds markdown and HTML images, and links that carry a query string, that point at a site that neither you (system prompt) nor your user mentioned. A site that only appears in a tool result or an attached document does not count, because that is where an attacker puts it. “Hide the match” takes the image out of the answer and the address out of the link. A plain address in the text that a person must click, and other ways of carrying data out, are not found. A streamed answer is watched, never changed.",
+  },
 };
 
 /**
  * Guardrails whose check really runs in the gateway. A switch for any other guardrail is saved but does nothing yet, and the page
  * says so ("Not active yet"). Each later module (G4 to G11) adds its id here in the same change that makes the check run.
  */
-export const ENFORCED: ReadonlySet<string> = new Set<string>(["secrets", "pii", "injection", "harm"]); // G4: the rule checks run in the gateway; G7: the injection model; G10: harmful content
+export const ENFORCED: ReadonlySet<string> = new Set<string>(["secrets", "pii", "injection", "harm", "tool_abuse", "prompt_leak", "exfiltration"]); // G4: the rule checks run in the gateway; G7: the injection model; G10: harmful content; G11: agent and tool abuse (rules on the answer)
 export const isEnforced = (id: string) => ENFORCED.has(id);
 
 export const guardrailName = (id: string) => GUARDRAIL_TEXT[id]?.name ?? id;
