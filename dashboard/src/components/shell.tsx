@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTransition } from "react";
-import { Sparkles, BarChart3, Bell, PiggyBank, FileText, Database, ClipboardCheck, Activity, Lightbulb, Shuffle, Bot, Boxes, Split, CreditCard, FlaskConical, FolderKanban, Home, KeyRound, LogOut, Menu, PanelLeft, Plug, ScrollText, Settings, ShieldCheck, Users, X, type LucideIcon } from "lucide-react";
+import { Sparkles, BarChart3, Bell, PiggyBank, FileText, Database, ClipboardCheck, Activity, Lightbulb, Shuffle, Bot, Boxes, Split, CreditCard, FlaskConical, FolderKanban, Home, KeyRound, LogOut, Menu, PanelLeft, Plug, ScrollText, Settings, ShieldAlert, ShieldCheck, Users, X, type LucideIcon } from "lucide-react";
 import { navSections, ROLE_LABEL, type Role } from "@/lib/roles";
 import { PAGE_HELP } from "@/lib/help";
 import { signOut, switchOrg, switchProject } from "@/app/(app)/actions";
@@ -32,7 +32,7 @@ type Props = {
 
 const ICON: Record<string, LucideIcon> = {
   "/": Home, "/projects": FolderKanban, "/keys": KeyRound, "/playground": FlaskConical, "/credentials": Plug, "/models": Boxes, "/agents": Bot, "/rules": Split, "/savings": PiggyBank, "/advisor": Lightbulb, "/routing": Shuffle, "/prompts": FileText, "/training": Database, "/own-models": Sparkles, "/datasets": Database, "/evals": ClipboardCheck, "/quality": Activity,
-  "/usage": BarChart3, "/logs": ScrollText, "/alerts": Bell, "/billing": CreditCard, "/members": Users, "/settings": Settings, "/audit": ScrollText, "/security": ShieldCheck,
+  "/usage": BarChart3, "/logs": ScrollText, "/alerts": Bell, "/billing": CreditCard, "/members": Users, "/settings": Settings, "/audit": ScrollText, "/security": ShieldCheck, "/security/events": ShieldAlert,
 };
 
 export function Brand() {
@@ -75,7 +75,7 @@ function AppSidebar({ role, orgs, orgId, projects, projectId, firingAlerts, path
               <SidebarGroupContent className={sec.title ? "pl-3 group-data-[collapsible=icon]:pl-0" : ""}>
                 <SidebarMenu>
                   {sec.items.map((n) => {
-                    const active = n.href === "/" ? pathname === "/" : pathname.startsWith(n.href);
+                    const active = n.href === "/" ? pathname === "/" : pathname.startsWith(n.href) && !sec.items.some((o) => o.href.length > n.href.length && pathname.startsWith(o.href)); // the longest matching entry wins (Security vs Security events)
                     const Icon = ICON[n.href] ?? Home;
                     return (
                       <SidebarMenuItem key={n.href}>

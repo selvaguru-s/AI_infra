@@ -1145,3 +1145,12 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Self-hosted own models (provider `selfhost-*`) are exempt from the REGION check only. The catalog row of an own model says "global" because nobody can know where the customer's or operator's machine is; holding it to a region list would make every own model unusable for any organization that sets one. no_training still applies.
 - Honest limit on the page: routing follows our catalog's region and training flags. Azure's GlobalStandard deployments are catalogued as "global" (the provider may process anywhere), so choosing only a named region leaves most models with no route today. A real data-zone deployment (and its catalog row) is what makes a region list useful.
 - No per-key override and no model pickers filtered by the policy yet: the filter is enforced where it matters (the call); pickers can learn it later.
+
+## 2026-12-01: G15 security dashboard
+
+- Everything is counted in REQUESTS, not findings: "3 requests had a secret refused" is what an owner acts on, and one request with five emails is still one request. Findings are shown beside it only when they differ.
+- Colour says only what happened (red refused, amber changed, grey watched) and the words are always there too; the chart is decoration for the eye and every number is also in a table (rule 7: never colour alone).
+- "End users": the gateway has no end-user concept (no column in requests or events). Rather than invent one, the page uses the `user` tag the caller can already send in `x-gateway-tags`, joined from `requests` by request id, and says so when no request carries it. A first-class end-user id would be its own module (header, column, privacy note).
+- Our checks versus Azure's filter are read from `requests` alone (`guardrail_flags`, `filtered`) so both sides cover the same requests, and the page says the two look for different things: a difference is not a mistake by either.
+- Azure's filter runs whatever the owner sets; ours is the owner's choice. Both are shown together because that is the question an owner asks ("is Azure already covering this?").
+- No new table and no gateway change: the security worker already writes every finding to `gateway.security_events`. Day buckets are UTC.
