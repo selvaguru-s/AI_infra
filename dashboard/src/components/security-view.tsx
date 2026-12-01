@@ -14,7 +14,9 @@ import { Label } from "@gateway/ui/components/ui/label";
 import { Checkbox } from "@gateway/ui/components/ui/checkbox";
 import { Switch } from "@gateway/ui/components/ui/switch";
 import { SecurityRulesCard } from "@/components/security-rules-card";
+import { SecurityJudgeCard } from "@/components/security-judge-card";
 import { SecuritySchemaCard } from "@/components/security-schema-card";
+import type { JudgeSettings } from "@/lib/security-judge";
 import type { RuleRow, SchemaState } from "@/lib/security-rules";
 import {
   buildPolicy, entryMode, regionChoices, routingSummary, setNoTraining, toggleRegion, whyRoutingDiffers, FAIL_LABEL, GUARDRAIL_TEXT, guardrailName, isEnforced, MODE_HINT, MODE_LABEL, onModes, samePolicy, setField, setMode, STAGE_LABEL, summary, whyDifferent,
@@ -22,8 +24,8 @@ import {
 } from "@/lib/security-policy";
 
 /** Phase 4 G3: the Security page. Two cards with the same editor: the organization's baseline, and the current project's own settings. */
-export function SecurityView({ knownRegions, catalog, orgName, project, orgPolicy, projectPolicy, effective, orgRules, projectRules, schema, canEditOrg, canEditProject, error }: {
-  knownRegions: string[]; catalog: CatalogItem[]; orgName: string; project: { name: string } | null; orgPolicy: Policy; projectPolicy: Policy; effective: Policy; orgRules: RuleRow[]; projectRules: RuleRow[]; schema: SchemaState;
+export function SecurityView({ judge, knownRegions, catalog, orgName, project, orgPolicy, projectPolicy, effective, orgRules, projectRules, schema, canEditOrg, canEditProject, error }: {
+  judge: JudgeSettings; knownRegions: string[]; catalog: CatalogItem[]; orgName: string; project: { name: string } | null; orgPolicy: Policy; projectPolicy: Policy; effective: Policy; orgRules: RuleRow[]; projectRules: RuleRow[]; schema: SchemaState;
   canEditOrg: boolean; canEditProject: boolean; error: string | null;
 }) {
   return (
@@ -41,6 +43,7 @@ export function SecurityView({ knownRegions, catalog, orgName, project, orgPolic
       <PolicyCard
         scope="org" title={`Organization baseline: ${orgName}`} description="Applies to every project. Projects can add to it, but cannot switch off or lower anything set here."
         catalog={catalog} knownRegions={knownRegions} saved={orgPolicy} effective={null} canEdit={canEditOrg} />
+      <SecurityJudgeCard initial={judge} canEdit={canEditOrg} />
       <SecurityRulesCard scope="org" rows={orgRules} canEdit={canEditOrg} />
       {project ? (
         <>

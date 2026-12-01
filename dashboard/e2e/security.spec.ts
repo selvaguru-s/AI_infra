@@ -286,6 +286,37 @@ test.describe.serial("security page", () => {
     expect(await eff()).toBeUndefined();
   });
 
+  test("second opinion on borderline findings: off by default, validated, saved, switched off", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/security");
+    const card = page.getByTestId("judge-card");
+    const db = async () => (await rows(`security_judge_settings?org_id=eq.${orgId}&select=enabled,daily_budget_usd,model`))[0] as { enabled: boolean; daily_budget_usd: string; model: string } | undefined;
+    const sw = card.getByRole("switch", { name: "Second opinion on borderline findings: on or off" });
+    await expect(sw).toHaveAttribute("aria-checked", "false"); // off by default
+    await expect(card.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(await db()).toBeUndefined();
+    await sw.click();
+    await card.getByLabel("Daily budget (US dollars)").fill("0");
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(card.getByText(/between 0.01 and 1,000/)).toBeVisible();
+    await card.getByLabel("Daily budget (US dollars)").fill("2.5");
+    await card.getByLabel("Model (optional)").fill("Not A Model");
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(card.getByText(/model id/)).toBeVisible();
+    await card.getByLabel("Model (optional)").fill("gpt-5-mini");
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(card.getByRole("button", { name: "Save" })).toBeDisabled(); // only a successful save makes the stored settings equal the draft
+    expect(await db()).toMatchObject({ enabled: true, model: "gpt-5-mini" });
+    expect(Number((await db())!.daily_budget_usd)).toBe(2.5);
+    // the gateway learns it from the policy, and only when there is a policy at all
+    expect(((await effective()) as unknown as { judge?: boolean }).judge).toBe(true);
+    await sw.click();
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(card.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect((await db())!.enabled).toBe(false);
+    expect(((await effective()) as unknown as { judge?: boolean }).judge).toBeUndefined();
+  });
+
   for (const theme of ["light", "dark"] as const) {
     test(`fits a 390 px screen and passes axe in ${theme} mode`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });

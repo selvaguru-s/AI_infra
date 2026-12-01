@@ -13,7 +13,7 @@ import {
  * Counts are of REQUESTS ("3 requests had a secret refused"); one request can have several findings.
  */
 const EVENT_WHERE = (scope: EventFilters["scope"]) =>
-  `org_id = {org:UUID} ${scope === "project" ? "AND project_id = {project:UUID}" : ""} AND created_at >= now() - INTERVAL {days:UInt32} DAY AND action IN ('flag','mask','block','skipped')`;
+  `org_id = {org:UUID} ${scope === "project" ? "AND project_id = {project:UUID}" : ""} AND created_at >= now() - INTERVAL {days:UInt32} DAY AND action IN ('flag','mask','block','skipped') AND source != 'llm'`; // a second opinion (G18) is a note on a finding, not another finding
 const REQ_WHERE = (scope: EventFilters["scope"]) =>
   `org_id = {org:UUID} ${scope === "project" ? "AND project_id = {project:UUID}" : ""} AND created_at >= now() - INTERVAL {days:UInt32} DAY AND source IN ('', 'app')`;
 

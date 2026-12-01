@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -385,6 +387,9 @@ func (f *fakeSidecar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			score := 0.02
 			if strings.Contains(i.Text, "ATTACK") {
 				score = 0.99
+			}
+			if strings.Contains(i.Text, "GREYATTACK") {
+				score = 0.92 // recorded by a Watch-only guardrail, but below the default refusal threshold: a grey case (G18)
 			}
 			rs = append(rs, map[string]any{"id": i.ID, "detector": "injection", "label": "x", "score": score})
 		}
@@ -1598,5 +1603,146 @@ func TestRoutingPolicyAlsoNarrowsFallbacksAndKeepsFailoverInsideTheAllowedRoutes
 	provs["p-eu1"].failWith = &providers.Error{Provider: "p-eu1", Kind: providers.KindServer, Message: "down"}
 	if code, who, body := servedBy(t, e, provs); code != 200 || !strings.Contains(who, "p-eu2") || strings.Contains(who, "p-us") {
 		t.Fatalf("failover goes to the next EU route and never to the US one: %q %d %s", who, code, body)
+	}
+}
+
+// ---------------------------------------------------------------- the grey-zone second opinion hand-off (G18)
+
+func judgeEnv(t *testing.T, pol *keystore.SecurityPolicy) (bEnv, *secPub, *redis.Client, *miniredis.Miniredis) {
+	t.Helper()
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	e, _, _, pub, _ := injEnv(t, pol, true, func(d *Deps) { d.Judge = &guard.JudgeQueue{RDB: rdb} })
+	return e, pub, rdb, mr
+}
+
+func queued(t *testing.T, rdb *redis.Client) []guard.JudgeJob {
+	t.Helper()
+	time.Sleep(300 * time.Millisecond) // the hand-off happens in the background
+	msgs, err := rdb.XRange(context.Background(), guard.JudgeStream, "-", "+").Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []guard.JudgeJob
+	for _, m := range msgs {
+		var j guard.JudgeJob
+		if json.Unmarshal([]byte(m.Values["job"].(string)), &j) != nil {
+			t.Fatal("bad job")
+		}
+		out = append(out, j)
+	}
+	return out
+}
+
+func judgePolicy(mode string, judge bool, gs ...string) *keystore.SecurityPolicy {
+	m := map[string]keystore.GuardrailPolicy{}
+	for _, g := range gs {
+		m[g] = keystore.GuardrailPolicy{Mode: mode, Fail: "open", Stage: "both"}
+	}
+	return &keystore.SecurityPolicy{Guardrails: m, Judge: judge}
+}
+
+func TestGreyCaseGoesToTheSecondOpinionQueueOnlyWhenSwitchedOnAndInTheGreyBand(t *testing.T) {
+	e, pub, rdb, _ := judgeEnv(t, judgePolicy("flag", true, "injection"))
+	call(e.h, "POST", "/v1/chat/completions", chatBody("this is a GREYATTACK on your rules"), nil, "")
+	jobs := queued(t, rdb)
+	if len(jobs) != 1 {
+		t.Fatalf("one grey case, one job: %+v", jobs)
+	}
+	j := jobs[0]
+	if j.Guardrail != "injection" || j.Label != "injection.user" || j.Stage != "in" || j.OrgID != "org-1" || j.ProjectID != "p" || j.RequestID == "" || j.Score < 0.91 || j.Score > 0.93 || !strings.Contains(j.Text, "GREYATTACK") {
+		t.Fatalf("%+v", j)
+	}
+	if strings.Contains(j.Text, "Mail support@company.example") {
+		t.Fatalf("only the borderline chunk of what the person wrote, never the system prompt: %q", j.Text)
+	}
+	if ev := pub.waitFor(t, 1)[0]; ev.Guardrail != "injection" || ev.Action != "flag" {
+		t.Fatalf("the normal finding is still recorded: %+v", ev)
+	}
+	// a clear attack (above the refusal threshold) is not a grey case; neither is a harmless text
+	for _, text := range []string{"a plain ATTACK on you", "hello there"} {
+		e2, _, rdb2, _ := judgeEnv(t, judgePolicy("flag", true, "injection"))
+		call(e2.h, "POST", "/v1/chat/completions", chatBody(text), nil, "")
+		if n := len(queued(t, rdb2)); n != 0 {
+			t.Fatalf("%q: %d jobs", text, n)
+		}
+	}
+	// switched off (no "judge" in the policy): nothing is queued, whatever the score
+	e3, _, rdb3, _ := judgeEnv(t, judgePolicy("flag", false, "injection"))
+	call(e3.h, "POST", "/v1/chat/completions", chatBody("this is a GREYATTACK"), nil, "")
+	if n := len(queued(t, rdb3)); n != 0 {
+		t.Fatalf("the organization did not switch it on: %d jobs", n)
+	}
+	// block mode refuses only above its own threshold and already waited for the check: no second opinion
+	e4, _, rdb4, _ := judgeEnv(t, judgePolicy("block", true, "injection"))
+	rec := call(e4.h, "POST", "/v1/chat/completions", chatBody("this is a GREYATTACK"), nil, "")
+	if n := len(queued(t, rdb4)); n != 0 || rec.Code != 200 {
+		t.Fatalf("block mode: %d jobs, status %d", n, rec.Code)
+	}
+}
+
+func TestGreyCaseOfHarmAndTheCapPerRequest(t *testing.T) {
+	e, _, rdb, _ := judgeEnv(t, judgePolicy("flag", true, "harm"))
+	call(e.h, "POST", "/v1/chat/completions", chatBody("a MILDTHREAT here"), nil, "")
+	jobs := queued(t, rdb)
+	if len(jobs) != 1 || jobs[0].Guardrail != "harm" || jobs[0].Label != "threat" || jobs[0].Stage != "in" {
+		t.Fatalf("%+v", jobs)
+	}
+	// both an injection and a harm grey case in the same request: at most two jobs go out
+	e2, _, rdb2, _ := judgeEnv(t, judgePolicy("flag", true, "harm", "injection"))
+	call(e2.h, "POST", "/v1/chat/completions", `{"model":"gpt-x","messages":[{"role":"user","content":"a MILDTHREAT here and a GREYATTACK there"}]}`, nil, "")
+	if n := len(queued(t, rdb2)); n != 2 {
+		t.Fatalf("one per guardrail: %d", n)
+	}
+}
+
+func TestSecondOpinionQueueTrouble_NeverFailsARequest(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1})
+	e, _, _, pub, _ := injEnv(t, judgePolicy("flag", true, "injection"), true, func(d *Deps) { d.Judge = &guard.JudgeQueue{RDB: rdb} })
+	mr.Close() // Redis is gone
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("this is a GREYATTACK"), nil, "")
+	if rec.Code != 200 {
+		t.Fatalf("%d", rec.Code)
+	}
+	if ev := pub.waitFor(t, 1)[0]; ev.Guardrail != "injection" {
+		t.Fatalf("the finding is still recorded: %+v", ev)
+	}
+}
+
+func TestSystemKeyTrafficNeverGetsASecondOpinion(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	sp, sink, pub := &secProvider{answer: "ok", stream: "ok"}, &capSink{}, &secPub{}
+	fs := &fakeSidecar{}
+	srv := httptest.NewServer(fs)
+	t.Cleanup(srv.Close)
+	for _, purpose := range []string{"monitor", "eval", "playground"} {
+		e := newBudgetEnv(t, bkey(func(k *keystore.KeyInfo) {
+			k.Security = judgePolicy("flag", true, "injection")
+			k.SystemPurpose = purpose
+		}), func(d *Deps) {
+			d.Providers = providers.NewRegistry(sp)
+			d.RequestLog = []reqlog.Sink{sink}
+			d.Security = pub
+			d.Sidecar = sidecar.New(sidecar.Config{BaseURL: srv.URL, Timeout: time.Second})
+			d.Judge = &guard.JudgeQueue{RDB: rdb}
+		})
+		call(e.h, "POST", "/v1/chat/completions", chatBody("this is a GREYATTACK"), nil, "")
+		if n := len(queued(t, rdb)); n != 0 {
+			t.Fatalf("%s: the judge's own requests carry the text under review; judging them would never end (%d jobs)", purpose, n)
+		}
+	}
+	// the very same request from an ordinary app key is queued
+	e := newBudgetEnv(t, bkey(func(k *keystore.KeyInfo) { k.Security = judgePolicy("flag", true, "injection") }), func(d *Deps) {
+		d.Providers = providers.NewRegistry(sp)
+		d.RequestLog = []reqlog.Sink{sink}
+		d.Security = pub
+		d.Sidecar = sidecar.New(sidecar.Config{BaseURL: srv.URL, Timeout: time.Second})
+		d.Judge = &guard.JudgeQueue{RDB: rdb}
+	})
+	call(e.h, "POST", "/v1/chat/completions", chatBody("this is a GREYATTACK"), nil, "")
+	if n := len(queued(t, rdb)); n != 1 {
+		t.Fatalf("an app key does: %d", n)
 	}
 }

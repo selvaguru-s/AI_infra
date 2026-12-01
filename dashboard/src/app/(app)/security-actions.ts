@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireCap } from "@/lib/data";
 import { can } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { judgeProblem } from "@/lib/security-judge";
 import { buildConfig, ruleProblem, schemaProblem, type RuleInput } from "@/lib/security-rules";
 import type { ActionResult } from "./actions";
 
@@ -98,4 +99,23 @@ export async function removeOutputSchema(): Promise<ActionResult> {
   if (error) return { ok: false, error: error.code === "42501" ? "Only owners and admins can change this." : "Could not remove the schema. Try again." };
   revalidatePath("/security");
   return { ok: true, message: "The schema was removed." };
+}
+
+/**
+ * Switch the grey-zone second opinion on or off for the organization and set its daily budget (Phase 4, G18). The database checks the caller is an owner or
+ * admin. When on, a short chunk of text that a model guardrail was unsure about is read by a chat model through your own key, billed to your credit.
+ */
+export async function saveSecurityJudge(enabled: boolean, budgetUsd: string, model: string): Promise<ActionResult> {
+  const ctx = await requireCap("org.settings");
+  const problem = judgeProblem(budgetUsd, model);
+  if (problem) return { ok: false, error: problem };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_security_judge", { p_org: ctx.org.id, p_enabled: enabled, p_budget: Number(budgetUsd), p_model: model.trim() });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: "Only owners and admins can change this." };
+    if (error.code === "22023") return { ok: false, error: error.message || "Those settings are not allowed." };
+    return { ok: false, error: "Could not save this. Try again." };
+  }
+  revalidatePath("/security");
+  return { ok: true, message: enabled ? "Saved. Gateways pick it up within a minute." : "Saved, and switched off." };
 }

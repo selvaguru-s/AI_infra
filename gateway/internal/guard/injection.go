@@ -67,12 +67,19 @@ var InlineLimits = Limits{ChunkChars: 1000, Overlap: 100, PerSegment: 2, MaxChun
 // (the sidecar is slow, down, or refused the call); the caller decides what that means (the guardrail's fail-open or fail-closed setting).
 // `within` is the time this call may take.
 func CheckInjection(ctx context.Context, c Classifier, api string, body []byte, g keystore.GuardrailPolicy, limits Limits, within time.Duration) ([]reqlog.Verdict, error) {
+	vs, _, err := CheckInjectionGrey(ctx, c, api, body, g, limits, within)
+	return vs, err
+}
+
+// CheckInjectionGrey is CheckInjection that also returns the GREY cases (G18): chunks the model scored at or above the project's threshold but below the
+// default refusal threshold, with their text, for the optional second opinion. The text goes to the caller in memory only; it is never stored here.
+func CheckInjectionGrey(ctx context.Context, c Classifier, api string, body []byte, g keystore.GuardrailPolicy, limits Limits, within time.Duration) ([]reqlog.Verdict, []GreyCase, error) {
 	slice, err := limits.InputSlice(api, body, ProfileInjection)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(slice.Chunks) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	items := make([]sidecar.Item, len(slice.Chunks))
 	for i, c := range slice.Chunks {
@@ -81,7 +88,7 @@ func CheckInjection(ctx context.Context, c Classifier, api string, body []byte, 
 	t0 := time.Now()
 	resp, err := c.ClassifyWithin(ctx, within, []string{injectionDetector}, items)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ms := float64(time.Since(t0).Microseconds()) / 1000
 	thr := InjectionThreshold(g)
@@ -90,6 +97,7 @@ func CheckInjection(ctx context.Context, c Classifier, api string, body []byte, 
 		max float64
 	}
 	by := map[Kind]*agg{}
+	var grey []GreyCase
 	for _, r := range resp.Results {
 		if r.Detector != injectionDetector || r.Score < thr {
 			continue
@@ -99,6 +107,9 @@ func CheckInjection(ctx context.Context, c Classifier, api string, body []byte, 
 			continue
 		}
 		k := slice.Chunks[i].Kind
+		if r.Score < InjectionBlockThreshold { // sure enough to record, not sure enough to refuse: a second opinion may help
+			grey = append(grey, GreyCase{Guardrail: Injection, Label: Injection + "." + string(k), Stage: In, Score: r.Score, Text: slice.Chunks[i].Text})
+		}
 		if by[k] == nil {
 			by[k] = &agg{}
 		}
@@ -114,5 +125,5 @@ func CheckInjection(ctx context.Context, c Classifier, api string, body []byte, 
 		out = append(out, reqlog.Verdict{Guardrail: Injection, Source: SourceModel, Label: Injection + "." + string(k), Action: act, Stage: In, Count: a.n, Score: a.max, LatencyMS: ms})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
-	return out, nil
+	return out, grey, nil
 }

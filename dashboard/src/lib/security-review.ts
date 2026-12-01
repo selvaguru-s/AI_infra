@@ -51,3 +51,13 @@ export function suggestThreshold(rows: { verdict: string; score: number | null; 
   return { enough: true, confirmed: tp.length, falsePositive: fp.length, threshold: t, stopsFalseAlarms: stops, keepsCorrect: keeps,
     text: `A threshold of ${t.toFixed(2)} would have stopped ${stops} of ${fp.length} false alarms and kept ${keeps} of ${tp.length} correct findings.` };
 }
+
+// ---- G18: the second opinion rows
+/** A second opinion is stored as the finding's own label plus "|llm_yes" or "|llm_no". */
+export function splitFinding(label: string): { base: string; opinion: "yes" | "no" | null } {
+  const i = label.indexOf("|llm_");
+  if (i < 0) return { base: label, opinion: null };
+  const o = label.slice(i + 5);
+  return { base: label.slice(0, i), opinion: o === "yes" ? "yes" : o === "no" ? "no" : null };
+}
+export const OPINION_LABEL = { yes: "Second opinion: looks like a real finding", no: "Second opinion: probably fine" } as const;

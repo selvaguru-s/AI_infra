@@ -210,3 +210,21 @@ func TestParseSecurityPolicyWithARoutingPolicy(t *testing.T) {
 		t.Fatal("no policy forbids nothing")
 	}
 }
+
+func TestParseSecurityPolicyWithTheSecondOpinionFlag(t *testing.T) {
+	p := ParseSecurityPolicy([]byte(`{"v":1,"guardrails":{"injection":{"mode":"flag"}},"judge":true}`))
+	if p == nil || !p.Judge {
+		t.Fatalf("%+v", p)
+	}
+	b, _ := json.Marshal(p)
+	var back SecurityPolicy
+	if json.Unmarshal(b, &back) != nil || !back.Judge {
+		t.Fatalf("the key cache keeps it through JSON: %s", b)
+	}
+	if q := ParseSecurityPolicy([]byte(`{"v":1,"guardrails":{"injection":{"mode":"flag"}}}`)); q == nil || q.Judge {
+		t.Fatal("off unless the policy says so")
+	}
+	if ParseSecurityPolicy([]byte(`{"v":1,"guardrails":{},"judge":true}`)) != nil {
+		t.Fatal("the flag alone is no policy")
+	}
+}

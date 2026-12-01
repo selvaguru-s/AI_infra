@@ -50,6 +50,8 @@ type SecurityPolicy struct {
 	// Schema is the project's output JSON schema (G13b), as the owner wrote it. Kept as raw JSON so the cache round trip cannot change it; the gateway
 	// compiles it once per text (guard.CompileSchema).
 	Schema json.RawMessage `json:"schema,omitempty"`
+	// Judge (G18): the organization switched on the second opinion for grey-zone findings (an LLM reads the borderline chunk, within a daily budget).
+	Judge bool `json:"judge,omitempty"`
 	// Routing (G14) narrows which catalog routes a request may use. Nil = no restriction.
 	Routing *RoutingPolicy `json:"routing,omitempty"`
 }
@@ -163,6 +165,7 @@ func ParseSecurityPolicy(raw []byte) *SecurityPolicy {
 		} `json:"streaming"`
 		Rules   []TopicRule     `json:"rules"`
 		Schema  json.RawMessage `json:"schema"`
+		Judge   bool            `json:"judge"`
 		Routing *struct {
 			NoTraining bool      `json:"no_training"`
 			Regions    *[]string `json:"regions"`
@@ -172,6 +175,7 @@ func ParseSecurityPolicy(raw []byte) *SecurityPolicy {
 		return nil
 	}
 	out := &SecurityPolicy{Guardrails: make(map[string]GuardrailPolicy, len(in.Guardrails)), HoldBack: in.Streaming.HoldBack}
+	out.Judge = in.Judge
 	if hasSchema(in.Schema) {
 		out.Schema = in.Schema
 	}

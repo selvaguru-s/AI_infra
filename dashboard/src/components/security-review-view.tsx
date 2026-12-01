@@ -13,7 +13,7 @@ import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { DAYS_LABEL, EVENT_DAYS, OUTCOME_LABEL, typeLabel, type EventDays, type Outcome } from "@/lib/security-events-shape";
-import { countLabels, findingId, REPORTABLE, VERDICT_LABEL, type LabelRow, type Suggestion, type Verdict } from "@/lib/security-review";
+import { countLabels, findingId, OPINION_LABEL, REPORTABLE, splitFinding, VERDICT_LABEL, type LabelRow, type Suggestion, type Verdict } from "@/lib/security-review";
 import type { FindingRow } from "@/lib/security-review-store";
 
 type Row = { id: string; verdict: Verdict; labelId: string };
@@ -89,7 +89,8 @@ export function SecurityReviewView({ findings, labels, suggestions, days, guardr
                       <TableRow key={keyOf(f)} data-testid="finding">
                         <TableCell className="font-mono text-xs whitespace-nowrap">{f.at.slice(0, 16).replace("T", " ")}</TableCell>
                         <TableCell>{typeLabel(f.guardrail)}</TableCell>
-                        <TableCell className="break-all">{f.finding}<span className="text-xs text-muted-foreground"> · {f.stage === "in" ? "question" : "answer"}</span></TableCell>
+                        <TableCell className="break-all">{splitFinding(f.finding).base}<span className="text-xs text-muted-foreground"> · {f.stage === "in" ? "question" : "answer"}</span>
+                          {splitFinding(f.finding).opinion && <Badge variant="outline" className="ml-2 whitespace-normal" data-testid="opinion">{OPINION_LABEL[splitFinding(f.finding).opinion!]}</Badge>}</TableCell>
                         <TableCell>{OUTCOME_LABEL[f.action as Outcome] ?? f.action}</TableCell>
                         <TableCell className="text-right font-mono">{f.source === "model" ? Number(f.score).toFixed(2) : "—"}</TableCell>
                         <TableCell className="font-mono text-xs break-all">{f.request_id}</TableCell>

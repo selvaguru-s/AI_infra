@@ -792,24 +792,26 @@ type SecurityPublisher interface {
 type securitySink struct {
 	next    []reqlog.Sink
 	pub     SecurityPublisher
-	model   guard.Classifier // the sidecar for the model guardrails (nil = they are not checked)
-	pii     *guard.PIIFinder // names and addresses by the model (nil = no sidecar)
+	model   guard.Classifier  // the sidecar for the model guardrails (nil = they are not checked)
+	pii     *guard.PIIFinder  // names and addresses by the model (nil = no sidecar)
+	judge   *guard.JudgeQueue // grey-zone second opinions (G18; nil = the queue is not configured)
 	q       chan reqlog.Record
 	log     *slog.Logger
 	Dropped atomic.Int64 // background checks dropped because the queue was full
 	Checked atomic.Int64
 	Events  atomic.Int64
 	Unavail atomic.Int64 // model checks that could not be done (the sidecar was slow, down or refused)
+	Greys   atomic.Int64 // grey cases handed to the second-opinion queue
 }
 
-func newSecuritySink(pub SecurityPublisher, model guard.Classifier, pii *guard.PIIFinder, next []reqlog.Sink, workers, queue int, log *slog.Logger) *securitySink {
+func newSecuritySink(pub SecurityPublisher, model guard.Classifier, pii *guard.PIIFinder, judge *guard.JudgeQueue, next []reqlog.Sink, workers, queue int, log *slog.Logger) *securitySink {
 	if workers <= 0 {
 		workers = 2
 	}
 	if queue <= 0 {
 		queue = 512
 	}
-	s := &securitySink{next: next, pub: pub, model: model, pii: pii, q: make(chan reqlog.Record, queue), log: log}
+	s := &securitySink{next: next, pub: pub, model: model, pii: pii, judge: judge, q: make(chan reqlog.Record, queue), log: log}
 	for i := 0; i < workers; i++ {
 		go s.work()
 	}
@@ -867,8 +869,9 @@ func (s *securitySink) one(rec reqlog.Record) {
 	if len(rec.SecIn) > 0 {
 		if g, ok := guard.InjectionPolicy(rec.SecPolicy); ok && g.Mode != keystore.ModeBlock && s.model != nil { // block mode was checked while the request waited
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			found, err := guard.CheckInjection(ctx, s.model, rec.API, rec.SecIn, g, guard.DefaultLimits, 8*time.Second) // background: it holds nothing up, so the full view and seconds of time
+			found, grey, err := guard.CheckInjectionGrey(ctx, s.model, rec.API, rec.SecIn, g, guard.DefaultLimits, 8*time.Second) // background: it holds nothing up, so the full view and seconds of time
 			cancel()
+			s.enqueueGrey(rec, grey)
 			if err != nil {
 				if n := s.Unavail.Add(1); n == 1 || n%100 == 0 {
 					s.log.Warn("injection check could not be done (is the security sidecar up?)", "err", err, "unavailable_total", n)
@@ -890,7 +893,7 @@ func (s *securitySink) one(rec reqlog.Record) {
 			})...)
 		}
 		if g, ok := guard.HarmPolicy(rec.SecPolicy, guard.In); ok && g.Mode != keystore.ModeBlock { // block was checked while the request waited
-			vs = append(vs, s.harmVerdicts(g, guard.In, guard.KindUser, func() []string {
+			vs = append(vs, s.harmVerdicts(rec, g, guard.In, guard.KindUser, func() []string {
 				segs, err := guard.InputSegments(rec.API, rec.SecIn, guard.ProfileHarmIn)
 				if err != nil {
 					return nil
@@ -914,7 +917,7 @@ func (s *securitySink) one(rec reqlog.Record) {
 			vs = append(vs, s.piiModelVerdicts(rec, g, guard.Out, func() []string { return []string{guard.AnswerText(rec.API, rec.SecStream, rec.SecOut)} })...)
 		}
 		if g, ok := guard.HarmPolicy(rec.SecPolicy, guard.Out); ok { // a stream can only be watched, whatever the mode
-			vs = append(vs, s.harmVerdicts(g, guard.Out, guard.KindAnswer, func() []string { return []string{guard.AnswerText(rec.API, rec.SecStream, rec.SecOut)} })...)
+			vs = append(vs, s.harmVerdicts(rec, g, guard.Out, guard.KindAnswer, func() []string { return []string{guard.AnswerText(rec.API, rec.SecStream, rec.SecOut)} })...)
 		}
 		if rec.SecStream { // a non-stream answer was checked for these while the request waited (they are rules); a stream can only be watched
 			vs = append(vs, guard.Cap(guard.TopicVerdicts(guard.TopicRulesFor(rec.SecPolicy, guard.Out), guard.Out, []string{guard.AnswerText(rec.API, true, rec.SecOut)}), guard.Flag)...)
@@ -935,7 +938,7 @@ func (s *securitySink) one(rec reqlog.Record) {
 }
 
 // harmVerdicts runs both layers of the harm guardrail in the background and returns watch verdicts. The model part failing is counted and logged, never a refusal.
-func (s *securitySink) harmVerdicts(g keystore.GuardrailPolicy, stage string, kind guard.Kind, texts func() []string) []reqlog.Verdict {
+func (s *securitySink) harmVerdicts(rec reqlog.Record, g keystore.GuardrailPolicy, stage string, kind guard.Kind, texts func() []string) []reqlog.Verdict {
 	ts := texts()
 	if len(ts) == 0 {
 		return nil
@@ -944,8 +947,9 @@ func (s *securitySink) harmVerdicts(g keystore.GuardrailPolicy, stage string, ki
 	if s.model != nil {
 		g.Mode = keystore.ModeFlag
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-		mv, err := guard.CheckHarmModel(ctx, s.model, harmChunks(kind, ts), g, stage, 10*time.Second)
+		mv, grey, err := guard.CheckHarmModelGrey(ctx, s.model, harmChunks(kind, ts), g, stage, 10*time.Second)
 		cancel()
+		s.enqueueGrey(rec, grey)
 		if err != nil {
 			if !modelNotInstalled(err) {
 				if n := s.Unavail.Add(1); n == 1 || n%100 == 0 {
@@ -984,4 +988,38 @@ func (s *securitySink) piiModelVerdicts(rec reqlog.Record, g keystore.GuardrailP
 // noInputGuardrails emits the trace event for a request kind that has no security guardrails (embeddings).
 func noInputGuardrails(r *http.Request) {
 	trace.From(r.Context()).Event("guardrails.input", "ok", "policy", "none")
+}
+
+// maxGreyPerRequest is how many borderline chunks of one request go to the second opinion (the worst-scoring first): the budget is the organization's money.
+const maxGreyPerRequest = 2
+
+// enqueueGrey hands borderline chunks of a request to the second-opinion queue (G18), when the organization switched it on (the policy says so) and the queue
+// exists. It runs in the background worker, never in the request, and a failure is only counted: a second opinion is a bonus, never a reason to fail anything.
+func (s *securitySink) enqueueGrey(rec reqlog.Record, cases []guard.GreyCase) {
+	if s.judge == nil || len(cases) == 0 || rec.SecPolicy == nil || !rec.SecPolicy.Judge || rec.ProjectID == "" {
+		return
+	}
+	// Only a customer's own app traffic gets a second opinion. The judge's OWN requests go through this gateway as the organization's system key and contain the very
+	// text under review, so the guardrail flags them too: without this rule every second opinion would queue another one, forever (found by the end-to-end test:
+	// thousands of calls). The source comes from the key's purpose, so a caller cannot forge it with a header.
+	if rec.Source != "" && rec.Source != "app" {
+		return
+	}
+	sort.Slice(cases, func(i, j int) bool { return cases[i].Score > cases[j].Score })
+	if len(cases) > maxGreyPerRequest {
+		cases = cases[:maxGreyPerRequest]
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	for _, c := range cases {
+		err := s.judge.Put(ctx, guard.JudgeJob{RequestID: rec.RequestID, OrgID: rec.OrgID, ProjectID: rec.ProjectID, KeyID: rec.KeyID, API: rec.API, Model: rec.Model,
+			Guardrail: c.Guardrail, Label: c.Label, Stage: c.Stage, Score: c.Score, Text: c.Text})
+		if err != nil {
+			if n := s.Unavail.Add(1); n == 1 || n%100 == 0 {
+				s.log.Warn("second-opinion queue unavailable", "err", err, "unavailable_total", n)
+			}
+			return
+		}
+		s.Greys.Add(1)
+	}
 }

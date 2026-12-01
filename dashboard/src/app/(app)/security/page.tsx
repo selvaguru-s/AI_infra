@@ -1,5 +1,6 @@
 import { SecurityView } from "@/components/security-view";
 import { loadCatalog } from "@/lib/catalog";
+import { parseJudge } from "@/lib/security-judge";
 import { requireCap } from "@/lib/data";
 import { can } from "@/lib/roles";
 import { parsePolicy, type CatalogItem } from "@/lib/security-policy";
@@ -12,19 +13,21 @@ import { createClient } from "@/lib/supabase/server";
 export default async function SecurityPage() {
   const ctx = await requireCap("org.settings");
   const supabase = await createClient();
-  const [catalog, org, project, effective, models, rules] = await Promise.all([
+  const [catalog, org, project, effective, models, rules, judgeRow] = await Promise.all([
     supabase.rpc("security_guardrail_catalog"),
     supabase.from("org_security_policies").select("policy").eq("org_id", ctx.org.id).maybeSingle(),
     ctx.project ? supabase.from("project_security_policies").select("policy").eq("project_id", ctx.project.id).maybeSingle() : Promise.resolve({ data: null }),
     ctx.project ? supabase.from("projects").select("effective_security_policy").eq("id", ctx.project.id).maybeSingle() : Promise.resolve({ data: null }),
     loadCatalog({ orgId: ctx.org.id }).then((c) => c.models, () => []), // the regions the catalog knows (for the routing settings); the page works without them
     supabase.from("security_rules").select("id, project_id, name, enabled, config, kind").eq("org_id", ctx.org.id).order("created_at"),
+    supabase.from("security_judge_settings").select("enabled, daily_budget_usd, model").eq("org_id", ctx.org.id).maybeSingle(),
   ]);
   const knownRegions = [...new Set(models.flatMap((m) => m.routes.filter((r) => r.callable).map((r) => r.region)))];
   const allRules = (rules.data ?? []) as RuleRow[];
   const items = ((catalog.data ?? []) as CatalogItem[]);
   return (
     <SecurityView
+      judge={parseJudge(judgeRow.data as { enabled?: unknown; daily_budget_usd?: unknown; model?: unknown } | null)}
       knownRegions={knownRegions}
       catalog={items}
       orgName={ctx.org.name}

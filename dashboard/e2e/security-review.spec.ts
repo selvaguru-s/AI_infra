@@ -18,6 +18,8 @@ const events: Ev[] = [
   { req: "rv-3", mins: 7, guardrail: "pii", label: "email", action: "mask", source: "rules", score: 1 },
   { req: "rv-4", mins: 8, guardrail: "secrets", label: "secret", action: "block", source: "rules", score: 1, stage: "out" },
   { req: "rv-5", mins: 9, guardrail: "harm", label: "toxic", action: "skipped", source: "model", score: 0 }, // could not be checked: not a finding to review
+  { req: "rv-6", mins: 4, guardrail: "injection", label: "injection.user|llm_yes", action: "flag", source: "llm", score: 1 }, // a second opinion (G18)
+  { req: "rv-7", mins: 4, guardrail: "harm", label: "threat|llm_no", action: "flag", source: "llm", score: 0 },
   { req: "rv-other", mins: 5, guardrail: "pii", label: "email", action: "flag", source: "rules", score: 1, org: OTHER_ORG },
 ];
 const mine = events.filter((e) => !e.org && e.action !== "skipped");
@@ -67,6 +69,11 @@ test.describe.serial("review findings page", () => {
     await expect(rowFor(page, "rv-3")).toContainText("—"); // a rule finding has none
     await expect(rowFor(page, "rv-4")).toContainText("answer");
     await expect(page.getByTestId("label-counts")).toContainText("0 correct, 0 false alarms, 0 missed");
+    // a second opinion is shown beside the finding in plain words, with no score of its own
+    await expect(rowFor(page, "rv-6").getByTestId("opinion")).toHaveText("Second opinion: looks like a real finding");
+    await expect(rowFor(page, "rv-6")).toContainText("injection.user");
+    await expect(rowFor(page, "rv-6")).not.toContainText("llm_yes");
+    await expect(rowFor(page, "rv-7").getByTestId("opinion")).toHaveText("Second opinion: probably fine");
     await page.goto("/security/review?guardrail=pii");
     await expect(page.getByTestId("finding")).toHaveCount(1);
   });

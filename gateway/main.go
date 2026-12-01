@@ -114,6 +114,11 @@ func main() {
 	if os.Getenv("SECURITY_GUARDRAILS") != "off" {
 		secPub = guard.NewPublisher(rdb)
 	}
+	// the grey-zone second-opinion queue (Phase 4, G18): borderline findings of organizations that switched it on, read by securityjudgeworker
+	var judgeQueue *guard.JudgeQueue
+	if secPub != nil {
+		judgeQueue = &guard.JudgeQueue{RDB: rdb}
+	}
 	// the security sidecar (Phase 4, G6): small classifiers next to the gateway. GUARD_SIDECAR_URL unset = the model guardrails are not
 	// available (the rule guardrails of G4 do not need it). Nothing in the request path calls it before G7; the client is built and watched now.
 	// checks that make a request wait (a guardrail in block mode): the time one model check may take and how many may run at once
@@ -270,7 +275,7 @@ func main() {
 			Credits: credits, BillingSettings: server.SettingsCache(billStore, 30*time.Second), Billing: billSvc,
 			CreditFailClosed: os.Getenv("CREDIT_FAIL_CLOSED") == "1", DashboardURL: dashURL,
 			Limiter: ratelimit.NewRedis(rdb), TrustedProxies: cfg.TrustedProxies,
-			RequestLog: sinks, TraceRatio: traceRatio, Training: trainingOrNil(trainPub), TrainingStore: trainStore, Security: securityOrNil(secPub), Sidecar: guardSidecar, Inline: inlineGuard,
+			RequestLog: sinks, TraceRatio: traceRatio, Training: trainingOrNil(trainPub), TrainingStore: trainStore, Security: securityOrNil(secPub), Judge: judgeQueue, Sidecar: guardSidecar, Inline: inlineGuard,
 			Cache:  cache.NewRedis(rdb),
 			Budget: budget.NewRedis(rdb), BudgetEvents: budget.NewRedisEvents(rdb), BudgetFailClosed: cfg.BudgetFailClosed,
 			Status:        func(ctx context.Context) ([]byte, error) { return status.ReadSnapshot(ctx, rdb) },

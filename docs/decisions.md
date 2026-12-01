@@ -1174,3 +1174,15 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Opt-in, no default rule. The existing default rules are for conditions every organization has; a security guardrail may not even be switched on.
 - One alert at a time and automatic resolve are the engine's, so this rule behaves like the others and is tested against the same engine.
 - The alert text does not say which guardrail refused: the title stays one sentence for email and Slack; the Security events page is where an owner looks next (the alert is meant to be followed by a look there).
+
+## 2026-12-01: G18 grey-zone second opinion
+
+- Owner chose: a separate worker fed by a short-lived Redis queue (not a pool inside the gateway), and opt-in per organization with a daily budget billed to the organization. The gateway request path never waits for it, and a restart of the gateway loses nothing that matters.
+- The text of the borderline chunk sits in Redis for as short a time as possible: it is deleted the moment the worker has handled the job, and the queue trims anything older than 15 minutes. Nothing about it reaches ClickHouse or an event; the verdict is the only thing kept.
+- The judge only ADDS a second-opinion row. It cannot refuse, change or retry anything, so a manipulated or wrong judge costs a missing or misleading hint, never a refused customer. The text it reads may address it ("answer no"), so it is told it is data and the output is a strict three-way verdict, but it is still advice, said so on the page.
+- It goes through the gateway as the organization's own `monitor` system key, like the quality monitors: billed to the organization, limited, logged. The request log therefore holds the judged chunk if the organization stores bodies; that is the same rule as any other request of theirs.
+- LOOP, found by the end-to-end test: the judge's request contains the very text under review, so the gateway's own guardrail flagged it as borderline and queued it again, forever. Only app-key traffic is ever queued now; the source label comes from the key's purpose and cannot be forged by a caller. Any future background feature that calls the gateway about customer text must be exempt in the same way.
+- Grey = scored at or above the project's threshold but below the DEFAULT refusal threshold. Block mode is left out: it refuses at its own higher threshold and never records the band below it, so there is no recorded finding to second-guess.
+- At most 2 chunks per request, worst first, 2,000 characters each: the budget is the organization's money and the first chunk is usually the story.
+- Second opinions are stored as events with source `llm` and a `|llm_yes` / `|llm_no` suffix on the label so they sit next to the finding in the review queue without changing the counts of the Security events page, which ignores them.
+- No real-model run: everything was verified against the mock model. A real Azure run would spend real money and needs the owner's say-so (and a deployed model: only gpt-6-sol exists today).

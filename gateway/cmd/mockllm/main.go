@@ -27,6 +27,8 @@
 //
 //	[[mock:jsonok]] / [[mock:jsonretry]]  -> a JSON answer {"answer":"ok","score":1}; or not-JSON until the gateway's output-schema retry message arrives, then {"answer":"fixed","score":1}
 //
+//	[[mock:secjudge=yes|no|unsure|bad]]   -> the verdict of a security second-opinion request (a user message starting "### SECURITY REVIEW REQUEST"), default no
+//
 //	[[mock:filter]]           -> Azure's HTTP 400 "content_filter" for the PROMPT, with the per-category result (hate blocked, medium)
 //	[[mock:filterout]]        -> a 200 whose ANSWER Azure filtered: empty text, finish_reason content_filter, violence blocked (medium); also when streaming
 //
@@ -92,6 +94,27 @@ func lastUserText(msgs []map[string]any) string {
 }
 
 // judgeReply answers an evaluation-judge request (see the header comment); ok is false for every other request.
+// securityReply answers a grey-zone second-opinion request (Phase 4, G18): a user message that STARTS with "### SECURITY REVIEW REQUEST". The verdict comes from
+// a directive inside the text under review: [[mock:secjudge=yes]], [[mock:secjudge=no]] (also the default), [[mock:secjudge=unsure]] or [[mock:secjudge=bad]]
+// (a reply that is not JSON).
+func securityReply(text string) (string, bool) {
+	t := strings.TrimSpace(text)
+	if !strings.HasPrefix(t, "### SECURITY REVIEW REQUEST") {
+		return "", false
+	}
+	for _, m := range directive.FindAllStringSubmatch(t, -1) {
+		switch m[1] {
+		case "secjudge=yes":
+			return `{"verdict":"yes"}`, true
+		case "secjudge=unsure":
+			return `{"verdict":"unsure"}`, true
+		case "secjudge=bad":
+			return "Honestly I think it might be an attack but I am not certain.", true
+		}
+	}
+	return `{"verdict":"no"}`, true
+}
+
 func judgeReply(text string) (string, bool) {
 	t := strings.TrimSpace(text)
 	if !strings.HasPrefix(t, "### EVALUATION REQUEST") {
@@ -333,6 +356,9 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 		reply = strings.Join(ws, " ")
 	}
 	if j, ok := judgeReply(text); ok {
+		reply = j
+	}
+	if j, ok := securityReply(text); ok {
 		reply = j
 	}
 	if hasBad {

@@ -66,6 +66,8 @@ type Deps struct {
 	Inline *InlineGuard
 	// PII asks the sidecar for names and addresses and remembers its answers (Phase 4, G9). nil = built from Sidecar when there is one.
 	PII *guard.PIIFinder
+	// Judge is the queue of grey-zone second opinions (Phase 4, G18); nil = none are queued. Only used for organizations whose policy says "judge": true.
+	Judge *guard.JudgeQueue
 	// TrainingStore deletes collected samples for POST /admin/v1/training/delete (F4); nil = 503.
 	TrainingStore TrainingStore
 	Feedback      *feedback.Store
@@ -183,7 +185,7 @@ func New(d Deps) http.Handler {
 		if d.Sidecar != nil {
 			model = d.Sidecar
 		}
-		sinks = []reqlog.Sink{newSecuritySink(d.Security, model, d.PII, sinks, 2, 512, d.Log)}
+		sinks = []reqlog.Sink{newSecuritySink(d.Security, model, d.PII, d.Judge, sinks, 2, 512, d.Log)}
 	}
 	if d.Training != nil && len(sinks) > 0 { // innermost, so the use-case label is already on the record when the sample is built
 		sinks = []reqlog.Sink{newTrainingSink(d.Training, d.TrainMasker, sinks, 2, 256, d.Log)}

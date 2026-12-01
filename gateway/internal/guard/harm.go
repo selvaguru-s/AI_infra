@@ -142,8 +142,15 @@ func HarmRuleVerdicts(texts []string, action, stage string) []reqlog.Verdict {
 // CheckHarmModel asks the sidecar's toxicity model about the chunks and returns one verdict per category (insult, threat, ...) that scored at or above the
 // threshold: Count is how many chunks, Score the highest. The caller builds the chunks from the judge view (input: the user's newest message; output: the answer).
 func CheckHarmModel(ctx context.Context, c Classifier, chunks []string, g keystore.GuardrailPolicy, stage string, within time.Duration) ([]reqlog.Verdict, error) {
+	vs, _, err := CheckHarmModelGrey(ctx, c, chunks, g, stage, within)
+	return vs, err
+}
+
+// CheckHarmModelGrey is CheckHarmModel that also returns the GREY cases (G18): chunks scored at or above the project's threshold but below the default
+// refusal threshold, with their text, for the optional second opinion (in memory only).
+func CheckHarmModelGrey(ctx context.Context, c Classifier, chunks []string, g keystore.GuardrailPolicy, stage string, within time.Duration) ([]reqlog.Verdict, []GreyCase, error) {
 	if len(chunks) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	items := make([]sidecar.Item, len(chunks))
 	for i, t := range chunks {
@@ -152,7 +159,7 @@ func CheckHarmModel(ctx context.Context, c Classifier, chunks []string, g keysto
 	t0 := time.Now()
 	resp, err := c.ClassifyWithin(ctx, within, []string{harmDetector}, items)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ms := float64(time.Since(t0).Microseconds()) / 1000
 	thr := HarmThreshold(g)
@@ -161,9 +168,13 @@ func CheckHarmModel(ctx context.Context, c Classifier, chunks []string, g keysto
 		max float64
 	}
 	by := map[string]*agg{}
+	var grey []GreyCase
 	for _, r := range resp.Results {
 		if r.Detector != harmDetector || r.Score < thr || r.Label == "ok" || r.Label == "" {
 			continue
+		}
+		if i, err := strconv.Atoi(r.ID); err == nil && i >= 0 && i < len(chunks) && r.Score < HarmBlockThreshold {
+			grey = append(grey, GreyCase{Guardrail: Harm, Label: r.Label, Stage: stage, Score: r.Score, Text: chunks[i]})
 		}
 		a := by[r.Label]
 		if a == nil {
@@ -182,7 +193,7 @@ func CheckHarmModel(ctx context.Context, c Classifier, chunks []string, g keysto
 		out = append(out, reqlog.Verdict{Guardrail: Harm, Source: SourceModel, Label: l, Action: action, Stage: stage, Count: a.n, Score: a.max, LatencyMS: ms})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
-	return out, nil
+	return out, grey, nil
 }
 
 // harmWords turns verdict labels into words for a message: "self_harm" -> "self-harm", "identity_hate" -> "hate speech".

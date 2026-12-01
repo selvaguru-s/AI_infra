@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countLabels, findingId, isVerdict, MIN_EACH, REPORTABLE, suggestThreshold, VERDICT_LABEL } from "./security-review";
+import { countLabels, OPINION_LABEL, splitFinding, findingId, isVerdict, MIN_EACH, REPORTABLE, suggestThreshold, VERDICT_LABEL } from "./security-review";
 
 const m = (verdict: string, score: number) => ({ verdict, score, source: "model" });
 
@@ -46,5 +46,15 @@ describe("review queue helpers", () => {
     expect(s).toMatchObject({ enough: true, threshold: null });
     const low = suggestThreshold([...Array(6).fill(0).map((_, i) => m("confirmed", 0.9 + i / 100)), ...Array(6).fill(0).map((_, i) => m("false_positive", 0.5 + i / 100))], 0.95);
     expect(low).toMatchObject({ enough: true, threshold: null }); // the current 0.95 is already above every false alarm: nothing to raise
+  });
+});
+
+describe("second opinions", () => {
+  it("splits the stored label", () => {
+    expect(splitFinding("injection.user")).toEqual({ base: "injection.user", opinion: null });
+    expect(splitFinding("injection.user|llm_yes")).toEqual({ base: "injection.user", opinion: "yes" });
+    expect(splitFinding("threat|llm_no")).toEqual({ base: "threat", opinion: "no" });
+    expect(splitFinding("x|llm_maybe")).toEqual({ base: "x", opinion: null });
+    expect(OPINION_LABEL.yes).toMatch(/real finding/);
   });
 });
