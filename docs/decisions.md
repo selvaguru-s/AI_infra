@@ -1154,3 +1154,14 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Our checks versus Azure's filter are read from `requests` alone (`guardrail_flags`, `filtered`) so both sides cover the same requests, and the page says the two look for different things: a difference is not a mistake by either.
 - Azure's filter runs whatever the owner sets; ours is the owner's choice. Both are shown together because that is the question an owner asks ("is Azure already covering this?").
 - No new table and no gateway change: the security worker already writes every finding to `gateway.security_events`. Day buckets are UTC.
+
+## 2026-12-01: G16 review queue
+
+- A label stores WHAT was judged, never the text: the kind found, the side, the action, the model's score, the request id, who and when. Request text lives in the request log under its own retention and access rules; copying it into Postgres would create a second place with personal data and secrets in it. Retraining (G19) can fetch the text from the log for requests that still have it, and that is a decision for that module.
+- The server re-reads the finding from ClickHouse (with the session's org id) before it labels it: the score, source and project in a label are the gateway's own record. A reviewer cannot attach a made-up score to a real request.
+- A miss is reported by request id and accepted only for a request of this organization from the last 30 days; the database also checks the project belongs to the organization.
+- One label per finding; marking again changes it. Misses and judged findings are told apart by table checks (a miss carries no finding, a judged finding must say what it found).
+- The suggested threshold only ever RAISES a threshold: only findings that scored high enough are recorded, so there are no labelled examples below the current threshold to say a lower one would be right. Rule: the highest threshold that keeps at least 80% of what was marked correct, suggested only if it removes false alarms, and only with at least 5 labels of each kind. It is advice: nothing changes by itself, and the Security page does not edit thresholds yet.
+- Rules findings (score 1) do not feed the threshold suggestion; they are still labelled, which is what a future rule-tuning step needs.
+- A column named `found` collided with PL/pgSQL's FOUND in the upsert; renamed `finding`.
+- Integer arithmetic for "may lose 20%": `1 - 0.8` is not exactly 0.2 in floating point and quietly changed the rule from 80% to 90% in the first version (caught by checking the expected number by hand).

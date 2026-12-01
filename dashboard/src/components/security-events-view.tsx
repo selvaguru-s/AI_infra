@@ -32,7 +32,8 @@ export function SecurityEventsView({ overview, filters, orgName, projectName }: 
         <span className="mx-1 h-5 w-px bg-border" aria-hidden />
         <Button asChild size="sm" variant={filters.scope === "org" ? "default" : "outline"}><Link href={href({ ...filters, scope: "org" })} aria-current={filters.scope === "org" ? "true" : undefined}>{orgName}</Link></Button>
         {projectName && <Button asChild size="sm" variant={filters.scope === "project" ? "default" : "outline"}><Link href={href({ ...filters, scope: "project" })} aria-current={filters.scope === "project" ? "true" : undefined}>This project: {projectName}</Link></Button>}
-        <Button asChild size="sm" variant="ghost" className="ml-auto"><Link href="/security">Change the guardrails</Link></Button>
+        <Button asChild size="sm" variant="ghost" className="ml-auto"><Link href="/security/review">Review findings</Link></Button>
+        <Button asChild size="sm" variant="ghost"><Link href="/security">Change the guardrails</Link></Button>
       </div>
       {!overview ? (
         <Alert variant="destructive"><AlertDescription>The security events could not be loaded right now. Try again in a moment.</AlertDescription></Alert>

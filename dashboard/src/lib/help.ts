@@ -28,6 +28,7 @@ export const PAGE_HELP: Record<string, { title: string; text: string }> = {
   "/account": { title: "Account security", text: "Your own sign-in: turn two-factor login on or off." },
   "/security": { title: "Security", text: "Choose which checks protect your requests and answers. Set a baseline for the whole organization and, if you like, stricter rules for one project. A project can add to the baseline but never lower it. Only owners and admins can change it." },
   "/security/events": { title: "Security events", text: "What your security guardrails found: how many requests were refused, changed or only watched, by day and by kind, which keys and users trigger them most, and how that compares with Azure's own content filter. The gateway records the kind and the number, never what was written." },
+  "/security/review": { title: "Review findings", text: "Go through what the guardrails found and say whether it was right: correct, or a false alarm. You can also report something a guardrail missed, by request id. Your answers are kept as labelled examples (never the text of a request) and used to suggest better thresholds." },
   "/audit": { title: "Audit log", text: "Who changed what in this organization, and when. Only owners and admins can see it." },
   "/settings": { title: "Settings", text: "Organization-wide choices, such as whether prompts and answers are stored in Logs and for how long." },
 };
