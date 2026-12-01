@@ -111,6 +111,42 @@ test.describe.serial("alerts page", () => {
     expect(await rows(`alert_rules?org_id=eq.${orgId}&name=eq.Night%20spend%20spike&select=id`)).toHaveLength(0);
   });
 
+  test("a security spike rule: created with validation, shown in plain words, edited", async ({ page }) => {
+    await signInToOrg(page);
+    await page.goto("/alerts");
+    await page.getByRole("tab", { name: "Rules" }).click();
+    await page.getByRole("button", { name: "New rule" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Name").fill("Refusals surge");
+    await dlg.getByRole("combobox", { name: /Rule type/ }).click();
+    await page.getByRole("option", { name: "Security spike" }).click();
+    await expect(dlg.getByLabel("Only this model (optional)")).toHaveCount(0); // refused requests have no model filter
+    await dlg.getByLabel("Alert when refused requests are more than this many times the usual").fill("1");
+    await page.getByRole("button", { name: "Save rule" }).click();
+    await expect(dlg.getByRole("alert").filter({ hasText: /Multiplier must be a number between 1.5 and 1000/ })).toBeVisible();
+    await dlg.getByLabel("Alert when refused requests are more than this many times the usual").fill("4");
+    await dlg.getByLabel("Over the last (minutes)").fill("2");
+    await page.getByRole("button", { name: "Save rule" }).click();
+    await expect(dlg.getByRole("alert").filter({ hasText: /Window \(minutes\) must be a whole number between 5 and 240/ })).toBeVisible();
+    await dlg.getByLabel("Over the last (minutes)").fill("30");
+    await dlg.getByLabel("Only with at least this many refused requests").fill("8");
+    await page.getByRole("button", { name: "Save rule" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const made = (await rows(`alert_rules?org_id=eq.${orgId}&name=eq.Refusals%20surge&select=type,params`)) as { type: string; params: Record<string, number> }[];
+    expect(made).toHaveLength(1);
+    expect(made[0].type).toBe("security_spike");
+    expect(made[0].params).toEqual({ multiplier: 4, min_blocked: 8, window_minutes: 30 });
+    const row = page.getByRole("row").filter({ hasText: "Refusals surge" });
+    await expect(row).toContainText("refused requests > 4x the usual for this time of day over 30 min (at least 8 refused)");
+    await row.getByRole("button", { name: "Edit" }).click();
+    await expect(page.getByRole("dialog").getByLabel("Over the last (minutes)")).toHaveValue("30"); // the saved values come back
+    await page.getByRole("dialog").getByLabel("Over the last (minutes)").fill("60");
+    await page.getByRole("button", { name: "Save rule" }).click();
+    await expect.poll(async () => ((await rows(`alert_rules?org_id=eq.${orgId}&name=eq.Refusals%20surge&select=params`))[0] as { params: { window_minutes: number } }).params.window_minutes).toBe(60);
+    await row.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByText(/Rule deleted/)).toBeVisible();
+  });
+
   test("channels: add webhook and email, validation, signing secret, attach to a rule, delete", async ({ page }) => {
     await signInToOrg(page);
     await page.goto("/alerts");

@@ -130,6 +130,18 @@ type fakeMetrics struct {
 	qualityCall []time.Time // every `from` asked for
 	// suggestion (3.14b-2): returns (count, top saving) for the threshold asked
 	suggest func(org, project string, min float64) (int64, float64)
+	// security_spike (G17): returns the number of refused requests in [from, to); nil = none
+	blocked     func(from, to time.Time) int64
+	blockedCall []time.Time // every `from` asked for
+}
+
+func (f *fakeMetrics) SecurityBlocked(_ context.Context, org, project string, from, to time.Time) (int64, error) {
+	f.lastProject = project
+	f.blockedCall = append(f.blockedCall, from)
+	if f.err != nil || f.blocked == nil {
+		return 0, f.err
+	}
+	return f.blocked(from, to), nil
 }
 
 func (f *fakeMetrics) SpendInHour(_ context.Context, org, project, model string, hour time.Time) (float64, error) {
@@ -729,5 +741,110 @@ func TestSuggestionRuleFiresOnceAndResolvesWhenTheyAreLookedAt(t *testing.T) {
 	tick(t, e)
 	if st.count("r-s") != 2 {
 		t.Fatalf("a later batch opens a new alert: %d", st.count("r-s"))
+	}
+}
+
+// ---------------------------------------------------------------- security spike (G17)
+
+func TestSecuritySpikeFiresOnceResolvesAndStaysQuietBelowTheMinimum(t *testing.T) {
+	e, st, fm, fs, now := setup(rule("r-sec", "security_spike", `{"multiplier":5,"min_blocked":10,"window_minutes":60}`, "c1", "c2"))
+	cur := int64(2)
+	fm.blocked = func(from, to time.Time) int64 {
+		if to.After(now.Add(-time.Hour)) { // the window that ends now
+			return cur
+		}
+		return 3 // the same window on each of the previous 7 days: 3 refusals, so "usual" is 3 and 5x is 15
+	}
+	tick(t, e)
+	if st.count("r-sec") != 0 {
+		t.Fatal("normal traffic: no alert")
+	}
+	cur = 9 // three times the usual but under min_blocked (10): too little to page anyone
+	tick(t, e)
+	if st.count("r-sec") != 0 {
+		t.Fatal("below min_blocked never alerts")
+	}
+	cur = 15 // exactly 5x: not MORE than 5x
+	tick(t, e)
+	if st.count("r-sec") != 0 {
+		t.Fatal("exactly 5x is not above 5x")
+	}
+	cur = 40
+	tick(t, e)
+	if st.count("r-sec") != 1 || st.open("r-sec") != 1 || len(fs.sent) != 2 || fs.sent[0].event != "fired" {
+		t.Fatalf("the surge fires one alert, both channels hear it once: %d %d %+v", st.count("r-sec"), st.open("r-sec"), fs.sent)
+	}
+	if !strings.Contains(st.alerts[0].Title, "40 requests refused in the last 60 minutes") || !strings.Contains(st.alerts[0].Title, "3.0 usual") || !strings.Contains(st.alerts[0].Title, "13.3x") {
+		t.Fatalf("the title says what happened: %s", st.alerts[0].Title)
+	}
+	if st.alerts[0].Severity != "warning" {
+		t.Fatalf("13x of 3 is a warning: %s", st.alerts[0].Severity)
+	}
+	for i := 0; i < 4; i++ { // the surge goes on: still one alert, no repeated messages
+		*now = now.Add(2 * time.Minute)
+		tick(t, e)
+	}
+	if st.count("r-sec") != 1 || len(fs.sent) != 2 {
+		t.Fatalf("exactly one alert and no repeats: %d %d", st.count("r-sec"), len(fs.sent))
+	}
+	cur = 4
+	tick(t, e)
+	if st.open("r-sec") != 0 || len(fs.sent) != 4 || fs.sent[3].event != "resolved" {
+		t.Fatalf("it resolves when the surge is over, with a message to each channel: %d %+v", st.open("r-sec"), fs.sent)
+	}
+}
+
+func TestSecuritySpikeWithNoHistoryAndSeverityAndScope(t *testing.T) {
+	r := rule("r-sec", "security_spike", `{"multiplier":5,"min_blocked":10,"window_minutes":30}`)
+	r.ProjectID = "p-1"
+	e, st, fm, _, now := setup(r)
+	fm.blocked = func(from, to time.Time) int64 {
+		if to.After(now.Add(-time.Hour)) {
+			return 120
+		}
+		return 0 // a new project: no history at all
+	}
+	tick(t, e)
+	if st.count("r-sec") != 1 || fm.lastProject != "p-1" {
+		t.Fatalf("a brand-new project with 120 refusals alerts, scoped to its project: %d %q", st.count("r-sec"), fm.lastProject)
+	}
+	if st.alerts[0].Severity != "critical" || strings.Contains(st.alerts[0].Title, "x)") {
+		t.Fatalf("a huge surge is critical, and there is no ratio against nothing: %s %s", st.alerts[0].Severity, st.alerts[0].Title)
+	}
+	if len(fm.blockedCall) != 8 { // this window and the same window on each of the previous 7 days
+		t.Fatalf("eight windows are read: %d", len(fm.blockedCall))
+	}
+	// the windows are 30 minutes long, ending at the same time of day each day
+	if got := fm.blockedCall[0]; !got.Equal(now.Add(-30 * time.Minute)) {
+		t.Fatalf("%v", got)
+	}
+	if got := fm.blockedCall[3]; !got.Equal(now.Add(-3*24*time.Hour - 30*time.Minute)) {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestSecuritySpikeMetricsErrorNeverFiresOrResolves(t *testing.T) {
+	e, st, fm, _, now := setup(rule("r-sec", "security_spike", `{"multiplier":5,"min_blocked":10,"window_minutes":60}`))
+	fm.blocked = func(from, to time.Time) int64 {
+		if to.After(now.Add(-time.Hour)) {
+			return 500
+		}
+		return 0
+	}
+	fm.err = errors.New("clickhouse down")
+	tick(t, e)
+	if st.count("r-sec") != 0 {
+		t.Fatal("no data, no alert")
+	}
+	fm.err = nil
+	tick(t, e)
+	if st.count("r-sec") != 1 {
+		t.Fatal("it fires once the data is back")
+	}
+	fm.err = errors.New("clickhouse down")
+	fm.blocked = nil
+	tick(t, e)
+	if st.open("r-sec") != 1 {
+		t.Fatal("an open alert is not resolved by an outage of the metrics")
 	}
 }

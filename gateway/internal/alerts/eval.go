@@ -20,6 +20,8 @@ type Metrics interface {
 	QualityAverage(ctx context.Context, org, project, model string, from, to time.Time) (avg float64, scores int64, err error)
 	// ProviderStatuses is the PUBLIC platform status (module 2.7): provider -> operational|degraded|outage.
 	ProviderStatuses(ctx context.Context) (map[string]ProviderState, error)
+	// SecurityBlocked counts the requests the security guardrails refused in [from, to) (each request once). project "" = the whole organization.
+	SecurityBlocked(ctx context.Context, org, project string, from, to time.Time) (int64, error)
 	// NewSuggestions counts the weekly "cheaper model" suggestions still marked new that would save at least minSavingsUSD a month, and the largest
 	// saving among them. project "" = the whole organization.
 	NewSuggestions(ctx context.Context, org, project string, minSavingsUSD float64) (count int64, topUSD float64, err error)
@@ -51,6 +53,8 @@ func Evaluate(ctx context.Context, m Metrics, r Rule, now time.Time) ([]Breach, 
 		b, err = evalQualityDrop(ctx, m, r, now)
 	case "suggestion":
 		b, err = evalSuggestion(ctx, m, r)
+	case "security_spike":
+		b, err = evalSecuritySpike(ctx, m, r, now)
 	case "provider_outage":
 		return evalProviderOutage(ctx, m, r)
 	default:
@@ -228,5 +232,46 @@ func evalSuggestion(ctx context.Context, m Metrics, r Rule) (Breach, error) {
 	}
 	b := Breach{Active: n > 0, Severity: "info", Details: map[string]any{"suggestions": n, "top_savings_usd": round(top), "min_savings_usd": p.MinSavingsUSD}}
 	b.Title = fmt.Sprintf("%d new model suggestion(s): the best would save about $%.2f per month", n, top)
+	return b, nil
+}
+
+// Security spike (Phase 4, G17): refused requests in the last N minutes against the usual for the same time of day. It stays quiet below min_blocked, fires
+// within one poll of a real surge, and resolves by itself when the surge is over. A metrics error never fires or resolves anything.
+func evalSecuritySpike(ctx context.Context, m Metrics, r Rule, now time.Time) (Breach, error) {
+	p := securityParams{Multiplier: 5, MinBlocked: 10, WindowMinutes: 60}
+	if len(r.Params) > 0 {
+		if err := json.Unmarshal(r.Params, &p); err != nil {
+			return Breach{}, err
+		}
+	}
+	if p.Multiplier <= 0 || p.WindowMinutes <= 0 {
+		return Breach{}, fmt.Errorf("security_spike: bad parameters")
+	}
+	w := time.Duration(p.WindowMinutes) * time.Minute
+	now = now.UTC()
+	cur, err := m.SecurityBlocked(ctx, r.OrgID, r.ProjectID, now.Add(-w), now.Add(time.Second))
+	if err != nil {
+		return Breach{}, err
+	}
+	var total int64
+	for d := 1; d <= 7; d++ {
+		end := now.Add(-time.Duration(d) * 24 * time.Hour)
+		n, err := m.SecurityBlocked(ctx, r.OrgID, r.ProjectID, end.Add(-w), end.Add(time.Second))
+		if err != nil {
+			return Breach{}, err
+		}
+		total += n
+	}
+	avg := float64(total) / 7
+	threshold := p.Multiplier * avg
+	b := Breach{Active: cur >= p.MinBlocked && float64(cur) > threshold, Severity: "warning",
+		Details: map[string]any{"window_minutes": p.WindowMinutes, "blocked_requests": cur, "baseline_avg": round(avg), "multiplier": p.Multiplier, "threshold": round(max(threshold, float64(p.MinBlocked))), "min_blocked": p.MinBlocked}}
+	b.Title = fmt.Sprintf("Security spike: %d requests refused in the last %d minutes, against %.1f usual for this time of day", cur, p.WindowMinutes, avg)
+	if avg > 0 {
+		b.Title += fmt.Sprintf(" (%.1fx)", float64(cur)/avg)
+	}
+	if cur >= 5*p.MinBlocked && float64(cur) >= 2*max(threshold, float64(p.MinBlocked)) {
+		b.Severity = "critical"
+	}
 	return b, nil
 }

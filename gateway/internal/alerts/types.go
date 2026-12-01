@@ -105,6 +105,14 @@ type qualityParams struct {
 	Model      string  `json:"model"`
 }
 
+// securityParams: the security_spike rule (Phase 4, G17). The number of requests the security guardrails REFUSED in the last WindowMinutes is compared with
+// the average of the same window at the same time of day over the previous 7 days (a day with nothing counts as zero).
+type securityParams struct {
+	Multiplier    float64 `json:"multiplier"`     // fire when the count is more than this many times the usual (5 = five times)
+	MinBlocked    int64   `json:"min_blocked"`    // and at least this many, so a quiet project never alerts on two refusals
+	WindowMinutes int     `json:"window_minutes"` // 5-240
+}
+
 // Breach is the outcome of evaluating a polled rule.
 type Breach struct {
 	Key      string // dedupe key: one alert lifecycle per key ("" for single-condition rules, the provider for provider_outage)

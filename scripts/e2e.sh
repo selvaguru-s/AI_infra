@@ -224,6 +224,8 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/monitors_e2e.py
 
 # Quality-drop alert (3.10b): a forced drop fires exactly one alert and resolves on recovery (real alertworker, Supabase, ClickHouse).
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/quality_alerts_e2e.py
+# Security-spike alert (Phase 4 G17): a surge of refused requests fires exactly one alert and resolves; watched requests and other projects do not count.
+$VENV/bin/python $E2E_DIR/security_spike_alert_e2e.py
 # Model scores (3.12a): the blend of tenant monitors/thumbs with the baseline, computed independently.
 $VENV/bin/python $E2E_DIR/scores_e2e.py
 

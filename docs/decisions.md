@@ -1165,3 +1165,12 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Rules findings (score 1) do not feed the threshold suggestion; they are still labelled, which is what a future rule-tuning step needs.
 - A column named `found` collided with PL/pgSQL's FOUND in the upsert; renamed `finding`.
 - Integer arithmetic for "may lose 20%": `1 - 0.8` is not exactly 0.2 in floating point and quietly changed the rule from 80% to 90% in the first version (caught by checking the expected number by hand).
+
+## 2026-12-01: G17 security spike alert
+
+- It counts REQUESTS refused, not findings and not what was only watched: a spike of refusals is the signal that something is attacking or that a setting just broke a working integration; watched findings are routine by design.
+- The baseline is the same window at the same time of day on each of the previous 7 days (a quiet day is zero), like the spend alert: refusals have a daily rhythm (business hours, batch jobs), so a flat average would alert every morning.
+- Two guards against noise: "more than" the multiple (exactly 5x does not fire) and an absolute minimum (default 10): with a usual of zero any single refusal is infinitely more than usual, and nobody wants a page for one.
+- Opt-in, no default rule. The existing default rules are for conditions every organization has; a security guardrail may not even be switched on.
+- One alert at a time and automatic resolve are the engine's, so this rule behaves like the others and is tested against the same engine.
+- The alert text does not say which guardrail refused: the title stays one sentence for email and Slack; the Security events page is where an owner looks next (the alert is meant to be followed by a look there).

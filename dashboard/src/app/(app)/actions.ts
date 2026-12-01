@@ -436,7 +436,7 @@ export async function deleteTagBudget(id: string): Promise<ActionResult> {
 
 export type RuleInput = {
   name: string;
-  type: "budget" | "spend_anomaly" | "error_rate" | "latency" | "provider_outage" | "quality_drop";
+  type: "budget" | "spend_anomaly" | "error_rate" | "latency" | "provider_outage" | "quality_drop" | "security_spike";
   projectId: string; // "" = whole org
   channelIds: string[];
   enabled: boolean;
@@ -453,6 +453,9 @@ export type RuleInput = {
   qDrop: string; // quality_drop: alert when the average score falls by more than this (0.01-1)
   qDays: string; // quality_drop: compare the last N days with the N before (1-30)
   qMin: string; // quality_drop: scores needed in each period
+  sMult: string; // security_spike: fire above this many times the usual number of refused requests (1.5-1000)
+  sMin: string; // security_spike: and at least this many (1-1000000)
+  sWindow: string; // security_spike: window in minutes (5-240)
 };
 
 function ruleParams(i: RuleInput): { params: Record<string, unknown> } | { error: string } {
@@ -466,6 +469,11 @@ function ruleParams(i: RuleInput): { params: Record<string, unknown> } | { error
     if (!["outage", "degraded"].includes(i.minStatus)) return { error: "Choose outage or degraded." };
     if (provider && !/^[a-z0-9_-]{1,40}$/.test(provider)) return { error: "The provider must be an id such as openai or azure-openai." };
     return { params: { min_status: i.minStatus, ...(provider ? { provider } : {}) } };
+  }
+  if (i.type === "security_spike") {
+    const mult = n(i.sMult, "Multiplier", 1.5, 1000), min = n(i.sMin, "Minimum refused requests", 1, 1_000_000, true), win = n(i.sWindow, "Window (minutes)", 5, 240, true);
+    for (const v of [mult, min, win]) if (typeof v === "string") return { error: v };
+    return { params: { multiplier: mult, min_blocked: min, window_minutes: win } };
   }
   const model = i.model.trim();
   if (model && !/^[a-z0-9][a-z0-9._/-]{0,99}$/.test(model)) return { error: "The model must be a model id such as gpt-5-mini." };
