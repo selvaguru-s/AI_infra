@@ -3,6 +3,7 @@ package keystore
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 )
 
 // The security policy (Phase 4, G2) a key's requests are checked against. The database merges the organization's baseline with the
@@ -49,6 +50,54 @@ type SecurityPolicy struct {
 	// Schema is the project's output JSON schema (G13b), as the owner wrote it. Kept as raw JSON so the cache round trip cannot change it; the gateway
 	// compiles it once per text (guard.CompileSchema).
 	Schema json.RawMessage `json:"schema,omitempty"`
+	// Routing (G14) narrows which catalog routes a request may use. Nil = no restriction.
+	Routing *RoutingPolicy `json:"routing,omitempty"`
+}
+
+// RoutingPolicy: never use a route whose provider may train on the data, and only use routes in the listed regions.
+type RoutingPolicy struct {
+	NoTraining      bool     `json:"no_training,omitempty"`
+	RestrictRegions bool     `json:"restrict_regions,omitempty"` // regions were set; an EMPTY list then means no region is allowed (the merge of two lists with nothing in common)
+	Regions         []string `json:"regions,omitempty"`
+}
+
+// RouteForbidden says, in words, why the policy does not allow a route ("" = allowed). Own models on the platform's self-host provider are not held to a
+// region: the catalog cannot know where the customer's or operator's machine is (their route says "global").
+func (p *SecurityPolicy) RouteForbidden(provider, region string, trainsOnData bool) string {
+	if p == nil || p.Routing == nil {
+		return ""
+	}
+	if p.Routing.NoTraining && trainsOnData {
+		return "the provider may train on your data"
+	}
+	if p.Routing.RestrictRegions && !strings.HasPrefix(provider, "selfhost") {
+		for _, r := range p.Routing.Regions {
+			if strings.EqualFold(r, region) {
+				return ""
+			}
+		}
+		return "the route is in region " + region
+	}
+	return ""
+}
+
+// Words describes the policy for an error message: "no training on your data, regions: eu".
+func (r *RoutingPolicy) Words() string {
+	if r == nil {
+		return ""
+	}
+	var parts []string
+	if r.NoTraining {
+		parts = append(parts, "no provider that may train on your data")
+	}
+	if r.RestrictRegions {
+		if len(r.Regions) == 0 {
+			parts = append(parts, "no region is allowed")
+		} else {
+			parts = append(parts, "regions: "+strings.Join(r.Regions, ", "))
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 // TopicRule is one keyword or topic rule an owner wrote (G13a): "never discuss bitcoin".
@@ -78,7 +127,7 @@ func (p *SecurityPolicy) Guardrail(id string) (GuardrailPolicy, bool) {
 
 // Active reports whether any guardrail is on. Safe on a nil policy.
 func (p *SecurityPolicy) Active() bool {
-	return p != nil && (len(p.Guardrails) > 0 || len(p.Rules) > 0 || len(p.Schema) > 0)
+	return p != nil && (len(p.Guardrails) > 0 || len(p.Rules) > 0 || len(p.Schema) > 0 || p.Routing != nil)
 }
 
 // AnyInline reports whether any guardrail can change or refuse a request, i.e. whether the request path has work to do at all.
@@ -112,15 +161,29 @@ func ParseSecurityPolicy(raw []byte) *SecurityPolicy {
 		Streaming struct {
 			HoldBack bool `json:"hold_back"`
 		} `json:"streaming"`
-		Rules  []TopicRule     `json:"rules"`
-		Schema json.RawMessage `json:"schema"`
+		Rules   []TopicRule     `json:"rules"`
+		Schema  json.RawMessage `json:"schema"`
+		Routing *struct {
+			NoTraining bool      `json:"no_training"`
+			Regions    *[]string `json:"regions"`
+		} `json:"routing"`
 	}
-	if json.Unmarshal(raw, &in) != nil || (len(in.Guardrails) == 0 && len(in.Rules) == 0 && !hasSchema(in.Schema)) {
+	if json.Unmarshal(raw, &in) != nil || (len(in.Guardrails) == 0 && len(in.Rules) == 0 && !hasSchema(in.Schema) && in.Routing == nil) {
 		return nil
 	}
 	out := &SecurityPolicy{Guardrails: make(map[string]GuardrailPolicy, len(in.Guardrails)), HoldBack: in.Streaming.HoldBack}
 	if hasSchema(in.Schema) {
 		out.Schema = in.Schema
+	}
+	if in.Routing != nil && (in.Routing.NoTraining || in.Routing.Regions != nil) {
+		rp := &RoutingPolicy{NoTraining: in.Routing.NoTraining}
+		if in.Routing.Regions != nil {
+			rp.RestrictRegions = true
+			for _, r := range *in.Routing.Regions {
+				rp.Regions = append(rp.Regions, strings.ToLower(strings.TrimSpace(r)))
+			}
+		}
+		out.Routing = rp
 	}
 	for _, r := range in.Rules { // a rule with no words does nothing; an unknown action is only watched, an unknown stage looks at both sides
 		if len(r.Words) == 0 {
@@ -153,7 +216,7 @@ func ParseSecurityPolicy(raw []byte) *SecurityPolicy {
 		}
 		out.Guardrails[id] = GuardrailPolicy{Mode: g.Mode, Threshold: g.Threshold, Fail: g.Fail, Stage: g.Stage}
 	}
-	if len(out.Guardrails) == 0 && len(out.Rules) == 0 && len(out.Schema) == 0 {
+	if len(out.Guardrails) == 0 && len(out.Rules) == 0 && len(out.Schema) == 0 && out.Routing == nil {
 		return nil
 	}
 	return out

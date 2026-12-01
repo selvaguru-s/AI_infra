@@ -1136,3 +1136,12 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - The schema check runs first among the output steps: a later step may change the text (a mask, a topic rule's replacement sentence) and the schema is about what the MODEL produced.
 - One schema per project and never for the whole organization: an organization-wide shape would break projects that want different shapes, and "never weaker" does not apply (a schema is a format, not a protection).
 - A fenced ```json block is accepted (models add it habitually); any other text around the JSON is not.
+
+## 2026-12-01: G14 routing policy
+
+- The filter lives in `attemptsOf`, the one place every request kind builds its route list, so a new endpoint cannot forget it. A skipped route is a trace event, not an error: failover simply stays inside the allowed routes (tested: a failing EU route falls to the next EU route and never to a US one).
+- When the policy removes every route the caller gets a 403 that names the policy, not "no provider available". A 503 would tell client libraries to retry and would hide that the cause is the organization's own setting.
+- Merge: no_training is an OR, regions an intersection. An empty intersection is kept as an empty list and means "nothing allowed", never "any": the safe reading when an organization and a project disagree.
+- Self-hosted own models (provider `selfhost-*`) are exempt from the REGION check only. The catalog row of an own model says "global" because nobody can know where the customer's or operator's machine is; holding it to a region list would make every own model unusable for any organization that sets one. no_training still applies.
+- Honest limit on the page: routing follows our catalog's region and training flags. Azure's GlobalStandard deployments are catalogued as "global" (the provider may process anywhere), so choosing only a named region leaves most models with no route today. A real data-zone deployment (and its catalog row) is what makes a region list useful.
+- No per-key override and no model pickers filtered by the policy yet: the filter is enforced where it matters (the call); pickers can learn it later.

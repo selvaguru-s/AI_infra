@@ -9,7 +9,9 @@ export type Fail = "open" | "closed";
 export type Stage = "in" | "out" | "both";
 
 export type Entry = { mode: Mode; fail?: Fail; stage?: Stage; threshold?: number };
-export type Policy = { guardrails: Record<string, Entry>; holdBack: boolean };
+/** G14: where requests may be sent. regions null = any region; an EMPTY list only appears in the effective policy (the baseline and the project share no region: nothing is allowed). */
+export type Routing = { noTraining: boolean; regions: string[] | null };
+export type Policy = { guardrails: Record<string, Entry>; holdBack: boolean; routing?: Routing };
 /** One row of public.security_guardrail_catalog(): what the database allows for a guardrail. */
 export type CatalogItem = { id: string; modes: string[]; stages: string[]; default_stage: string };
 
@@ -76,7 +78,7 @@ export const guardrailName = (id: string) => GUARDRAIL_TEXT[id]?.name ?? id;
 export function parsePolicy(raw: unknown): Policy {
   const out: Policy = { guardrails: {}, holdBack: false };
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
-  const r = raw as { guardrails?: unknown; streaming?: unknown };
+  const r = raw as { guardrails?: unknown; streaming?: unknown; routing?: unknown };
   if (r.guardrails && typeof r.guardrails === "object" && !Array.isArray(r.guardrails)) {
     for (const [id, v] of Object.entries(r.guardrails as Record<string, unknown>)) {
       if (!v || typeof v !== "object" || Array.isArray(v)) continue;
@@ -91,6 +93,11 @@ export function parsePolicy(raw: unknown): Policy {
   }
   const s = r.streaming as { hold_back?: unknown } | undefined;
   out.holdBack = !!s && typeof s === "object" && s.hold_back === true;
+  const rt = r.routing as { no_training?: unknown; regions?: unknown } | undefined;
+  if (rt && typeof rt === "object" && !Array.isArray(rt)) {
+    const regions = Array.isArray(rt.regions) ? rt.regions.filter((x): x is string => typeof x === "string") : null;
+    if (rt.no_training === true || regions !== null) out.routing = { noTraining: rt.no_training === true, regions };
+  }
   return out;
 }
 
@@ -108,6 +115,10 @@ export function buildPolicy(p: Policy): Record<string, unknown> {
   const out: Record<string, unknown> = { v: 1 };
   if (Object.keys(guardrails).length) out.guardrails = guardrails;
   if (p.holdBack) out.streaming = { hold_back: true };
+  const routing: Record<string, unknown> = {};
+  if (p.routing?.noTraining) routing.no_training = true;
+  if (p.routing?.regions && p.routing.regions.length > 0) routing.regions = p.routing.regions;
+  if (Object.keys(routing).length) out.routing = routing;
   return out;
 }
 
@@ -158,4 +169,47 @@ export function summary(p: Policy): string {
   const count = (m: Mode) => on.filter((e) => e.mode === m).length;
   const parts = (["flag", "mask", "block"] as const).filter((m) => count(m) > 0).map((m) => `${MODE_LABEL[m].toLowerCase()} ${count(m)}`);
   return `${on.length} ${on.length === 1 ? "guardrail" : "guardrails"} on (${parts.join(", ")}).`;
+}
+
+
+// ---- G14: the routing policy
+
+/** The region names the catalog knows, plus any already chosen, sorted; "global" first because it is the usual one. */
+export function regionChoices(known: string[], chosen: string[] | null | undefined): string[] {
+  const all = new Set([...known, ...(chosen ?? [])].map((r) => r.toLowerCase()).filter(Boolean));
+  return [...all].sort((a, b) => (a === "global" ? -1 : b === "global" ? 1 : a.localeCompare(b)));
+}
+
+export function setNoTraining(p: Policy, on: boolean): Policy {
+  return { ...p, routing: { noTraining: on, regions: p.routing?.regions ?? null } };
+}
+/** Add or remove one region from the list; an empty list goes back to "any region". */
+export function toggleRegion(p: Policy, region: string, on: boolean): Policy {
+  const cur = p.routing?.regions ?? [];
+  const next = on ? [...new Set([...cur, region])] : cur.filter((r) => r !== region);
+  return { ...p, routing: { noTraining: p.routing?.noTraining ?? false, regions: next.length ? next : null } };
+}
+
+/** The sentence under the routing settings of a project when the organization's rules change what applies, or null. */
+export function whyRoutingDiffers(own: Policy, effective: Policy): string | null {
+  const o = own.routing, e = effective.routing;
+  if (!e) return null;
+  const parts: string[] = [];
+  if (e.noTraining && !o?.noTraining) parts.push("providers that may train on your data are never used, because your organization requires it");
+  if (e.regions !== null) {
+    const mine = o?.regions ?? null;
+    const same = mine !== null && mine.length === e.regions.length && mine.every((r) => e.regions!.includes(r));
+    if (!same) parts.push(e.regions.length === 0 ? "no region is allowed: this project's regions and your organization's have none in common" : `only these regions are used: ${e.regions.join(", ")} (your organization's list narrows this project's)`);
+  }
+  return parts.length ? parts.join("; ") + "." : null;
+}
+
+/** "no training on your data; regions eu, us" for a card header, or "" when nothing is restricted. */
+export function routingSummary(p: Policy): string {
+  const r = p.routing;
+  if (!r) return "";
+  const parts: string[] = [];
+  if (r.noTraining) parts.push("never a provider that may train on your data");
+  if (r.regions && r.regions.length) parts.push(`only regions ${r.regions.join(", ")}`);
+  return parts.join("; ");
 }

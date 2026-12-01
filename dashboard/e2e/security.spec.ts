@@ -250,6 +250,42 @@ test.describe.serial("security page", () => {
     await expect(page.getByText("Saved. Gateways pick it up within a minute.").first()).toBeVisible();
   });
 
+  test("where requests may be sent: no training and regions, merged into the project", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/security");
+    const org = page.getByTestId("routing-org");
+    const proj = page.getByTestId("routing-project");
+    const orgCard = page.getByTestId("policy-org");
+    const stored = async () => ((await rows(`org_security_policies?org_id=eq.${orgId}&select=policy`))[0] as { policy: { routing?: { no_training?: boolean; regions?: string[] } } }).policy.routing;
+    const eff = async () => ((await effective()) as unknown as { routing?: { no_training?: boolean; regions?: string[] } }).routing;
+
+    // the catalog's regions are offered; nothing ticked means any region
+    await expect(org.getByRole("checkbox", { name: "Region global" })).toBeVisible();
+    await expect(org.getByRole("checkbox", { name: "Region global" })).not.toBeChecked();
+    expect(await stored()).toBeUndefined();
+
+    await org.getByRole("switch", { name: "Never use a provider that may train on your data" }).click();
+    await org.getByRole("checkbox", { name: "Region global" }).click();
+    await orgCard.getByRole("button", { name: "Save" }).click();
+    await expect(orgCard.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(await stored()).toEqual({ no_training: true, regions: ["global"] });
+    await expect(page.getByTestId("summary-org")).toContainText("Requests go to: never a provider that may train on your data; only regions global.");
+
+    // the project inherits it, and says so
+    await page.goto("/security");
+    await expect(proj.getByTestId("why-routing-project")).toContainText("providers that may train on your data are never used");
+    await expect(proj.getByTestId("why-routing-project")).toContainText("only these regions are used: global");
+    expect(await eff()).toEqual({ no_training: true, regions: ["global"] });
+
+    // un-ticking everything goes back to "any region"; switching no_training off removes the setting
+    await org.getByRole("checkbox", { name: "Region global" }).click();
+    await org.getByRole("switch", { name: "Never use a provider that may train on your data" }).click();
+    await orgCard.getByRole("button", { name: "Save" }).click();
+    await expect(orgCard.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(await stored()).toBeUndefined();
+    expect(await eff()).toBeUndefined();
+  });
+
   for (const theme of ["light", "dark"] as const) {
     test(`fits a 390 px screen and passes axe in ${theme} mode`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });

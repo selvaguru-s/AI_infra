@@ -96,11 +96,23 @@ func (d Deps) attemptsOf(ctx context.Context, key *keystore.KeyInfo, mm *catalog
 		if p == nil || (ok != nil && !ok(p)) {
 			continue
 		}
+		if why := routeForbidden(key, rt); why != "" { // G14: the project's routing policy (no training, regions)
+			trace.From(ctx).Event("routing.policy_skipped", "ok", "provider", rt.Provider, "region", rt.Region, "reason", why)
+			continue
+		}
 		for _, c := range d.Creds.Resolve(ctx, tenantOf(key), rt.Provider) {
 			out = append(out, routeAttempt{route: rt, prov: p, cred: c.Cred, source: c.Source, credID: c.ID, model: mm})
 		}
 	}
 	return out
+}
+
+// routeForbidden is the routing policy's verdict on one catalog route ("" = allowed).
+func routeForbidden(key *keystore.KeyInfo, rt catalog.Route) string {
+	if key == nil {
+		return ""
+	}
+	return key.Security.RouteForbidden(rt.Provider, rt.Region, rt.TrainsOnData)
 }
 
 // sameKind: a fallback model must serve the same endpoint as the selected one (chat for chat, embeddings for embeddings).

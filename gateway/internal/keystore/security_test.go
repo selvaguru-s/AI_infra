@@ -179,3 +179,34 @@ func TestParseSecurityPolicyWithAnOutputSchema(t *testing.T) {
 		}
 	}
 }
+
+func TestParseSecurityPolicyWithARoutingPolicy(t *testing.T) {
+	p := ParseSecurityPolicy([]byte(`{"v":1,"guardrails":{},"routing":{"no_training":true,"regions":["EU"," us "]}}`))
+	if p == nil || !p.Active() || p.Routing == nil || !p.Routing.NoTraining || !p.Routing.RestrictRegions || len(p.Routing.Regions) != 2 || p.Routing.Regions[1] != "us" {
+		t.Fatalf("routing alone is a policy; regions are lower-cased and trimmed: %+v", p)
+	}
+	b, _ := json.Marshal(p)
+	var back SecurityPolicy
+	if json.Unmarshal(b, &back) != nil || back.Routing == nil || !back.Routing.NoTraining || len(back.Routing.Regions) != 2 {
+		t.Fatalf("the key cache keeps it through JSON: %s", b)
+	}
+	empty := ParseSecurityPolicy([]byte(`{"v":1,"guardrails":{},"routing":{"regions":[]}}`))
+	b, _ = json.Marshal(empty)
+	var again SecurityPolicy
+	_ = json.Unmarshal(b, &again)
+	if empty == nil || !empty.Routing.RestrictRegions || again.Routing == nil || !again.Routing.RestrictRegions || len(again.Routing.Regions) != 0 {
+		t.Fatalf("an EMPTY list means no region is allowed, and survives the cache: %s", b)
+	}
+	if again.RouteForbidden("azure-openai", "eu", false) == "" {
+		t.Fatal("nothing is allowed")
+	}
+	for _, none := range []string{`{"v":1,"guardrails":{},"routing":{}}`, `{"v":1,"guardrails":{},"routing":{"no_training":false}}`, `{"v":1,"guardrails":{},"routing":null}`} {
+		if ParseSecurityPolicy([]byte(none)) != nil {
+			t.Errorf("%s is no policy", none)
+		}
+	}
+	var nilp *SecurityPolicy
+	if nilp.RouteForbidden("x", "eu", true) != "" || (&SecurityPolicy{}).RouteForbidden("x", "eu", true) != "" {
+		t.Fatal("no policy forbids nothing")
+	}
+}

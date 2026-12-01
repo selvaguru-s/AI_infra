@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/selva/ai-gateway/gateway/internal/catalog"
 	"github.com/selva/ai-gateway/gateway/internal/chat"
 	"github.com/selva/ai-gateway/gateway/internal/guard"
 	"github.com/selva/ai-gateway/gateway/internal/keystore"
@@ -22,17 +23,24 @@ import (
 // Phase 4 G4: the security guardrails in the request path, with a fake provider that records what it was sent and answers what the test says.
 
 type secProvider struct {
-	mu     sync.Mutex
-	bodies []string
-	answer string   // the text of a non-stream answer
-	stream string   // the text of a stream answer
-	parts  []string // when set, the stream answer is these text pieces, one chunk each
-	seq    []string // when set, the next non-stream answers in order (the text of each; the last one repeats)
-	raw    string   // when set, the whole JSON body of a non-stream answer (tool calls)
+	mu       sync.Mutex
+	bodies   []string
+	answer   string   // the text of a non-stream answer
+	stream   string   // the text of a stream answer
+	parts    []string // when set, the stream answer is these text pieces, one chunk each
+	seq      []string // when set, the next non-stream answers in order (the text of each; the last one repeats)
+	failWith error    // when set, every non-stream call fails with this error (failover tests)
+	raw      string   // when set, the whole JSON body of a non-stream answer (tool calls)
 }
 
 func (p *secProvider) Name() string { return "openai" }
 func (p *secProvider) Chat(ctx context.Context, c providers.ChatCall) (*providers.ChatResult, error) {
+	if p.failWith != nil {
+		p.mu.Lock()
+		p.bodies = append(p.bodies, "failed")
+		p.mu.Unlock()
+		return nil, p.failWith
+	}
 	p.mu.Lock()
 	p.bodies = append(p.bodies, string(c.Req.Body(c.Route.ProviderModelID)))
 	p.mu.Unlock()
@@ -1478,5 +1486,117 @@ func TestSchemaRetryIsChargedToTheCreditBalanceForBothCalls(t *testing.T) {
 	e5, _ := newEnv(1100, false)
 	if rec := call(e5.h, "POST", "/v1/chat/completions", body, nil, ""); rec.Code != 200 {
 		t.Fatalf("without a schema one call fits: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// ---------------------------------------------------------------- routing policy (G14)
+
+// namedProv is a recording provider under another name, so a model can have routes at several "providers".
+type namedProv struct {
+	*secProvider
+	name string
+}
+
+func (p namedProv) Name() string { return p.name }
+
+func routingEnv(t *testing.T, routing *keystore.RoutingPolicy, routes []catalog.Route) (bEnv, map[string]*secProvider) {
+	t.Helper()
+	provs := map[string]*secProvider{}
+	var list []providers.Provider
+	for _, r := range routes {
+		if _, ok := provs[r.Provider]; !ok {
+			provs[r.Provider] = &secProvider{answer: "from " + r.Provider}
+			list = append(list, namedProv{provs[r.Provider], r.Provider})
+		}
+	}
+	creds := fakeEnvCreds{}
+	for name := range provs {
+		creds[name] = "k"
+	}
+	e := newBudgetEnv(t, bkey(func(k *keystore.KeyInfo) {
+		if routing != nil {
+			k.Security = &keystore.SecurityPolicy{Guardrails: map[string]keystore.GuardrailPolicy{}, Routing: routing}
+		}
+	}), func(d *Deps) {
+		d.Providers = providers.NewRegistry(list...)
+		d.Creds = &providers.Resolver{Platform: creds}
+		d.Models = fakeModels{"multi": {PublicName: "multi", Capabilities: catalog.Capabilities{Chat: true}, Routes: routes}}
+	})
+	return e, provs
+}
+
+func rte(provider, region string, trains bool, prio int) catalog.Route {
+	return catalog.Route{Provider: provider, ProviderModelID: "m", Priority: prio, Enabled: true, InputPrice: 2, OutputPrice: 10, Region: region, TrainsOnData: trains}
+}
+
+func servedBy(t *testing.T, e bEnv, provs map[string]*secProvider) (int, string, string) {
+	t.Helper()
+	rec := call(e.h, "POST", "/v1/chat/completions", `{"model":"multi","messages":[{"role":"user","content":"hi"}]}`, nil, "")
+	who := ""
+	for name, p := range provs {
+		if len(p.sent()) > 0 {
+			who += name + ","
+		}
+	}
+	return rec.Code, strings.TrimSuffix(who, ","), rec.Body.String()
+}
+
+func TestRoutingPolicySkipsRoutesThatTrainOrAreInTheWrongRegion(t *testing.T) {
+	routes := []catalog.Route{rte("p-train", "eu", true, 1), rte("p-eu", "eu", false, 2), rte("p-us", "us", false, 3)}
+	cases := []struct {
+		name    string
+		routing *keystore.RoutingPolicy
+		want    string
+	}{
+		{"no policy: the first route", nil, "p-train"},
+		{"no training", &keystore.RoutingPolicy{NoTraining: true}, "p-eu"},
+		{"region us", &keystore.RoutingPolicy{RestrictRegions: true, Regions: []string{"us"}}, "p-us"},
+		{"eu, which includes the training route", &keystore.RoutingPolicy{RestrictRegions: true, Regions: []string{"eu"}}, "p-train"},
+		{"no training and eu", &keystore.RoutingPolicy{NoTraining: true, RestrictRegions: true, Regions: []string{"eu"}}, "p-eu"},
+		{"no training and us", &keystore.RoutingPolicy{NoTraining: true, RestrictRegions: true, Regions: []string{"US"}}, "p-us"},
+	}
+	for _, c := range cases {
+		e, provs := routingEnv(t, c.routing, routes)
+		if code, who, body := servedBy(t, e, provs); code != 200 || who != c.want {
+			t.Errorf("%s: served by %q (%d %s), want %q", c.name, who, code, body, c.want)
+		}
+	}
+}
+
+func TestRoutingPolicyWithNoAllowedRouteIsAClearErrorAndNothingIsCalled(t *testing.T) {
+	routes := []catalog.Route{rte("p-train", "eu", true, 1), rte("p-eu", "eu", false, 2)}
+	for name, routing := range map[string]*keystore.RoutingPolicy{
+		"a region nobody is in": {RestrictRegions: true, Regions: []string{"ap"}},
+		"an empty region list":  {RestrictRegions: true},
+	} {
+		e, provs := routingEnv(t, routing, routes)
+		code, who, body := servedBy(t, e, provs)
+		if code != 403 || who != "" || !strings.Contains(body, "routing_policy_no_route") || !strings.Contains(body, "does not allow any provider for 'multi'") {
+			t.Errorf("%s: %d %q %s", name, code, who, body)
+		}
+	}
+	e, provs := routingEnv(t, &keystore.RoutingPolicy{NoTraining: true}, []catalog.Route{rte("p-train", "eu", true, 1)})
+	if code, _, body := servedBy(t, e, provs); code != 403 || !strings.Contains(body, "no provider that may train on your data") {
+		t.Fatalf("the message says what the policy asks: %d %s", code, body)
+	}
+}
+
+func TestRoutingPolicyDoesNotHoldSelfHostedOwnModelsToARegion(t *testing.T) {
+	e, provs := routingEnv(t, &keystore.RoutingPolicy{RestrictRegions: true, Regions: []string{"eu"}}, []catalog.Route{rte("selfhost-acme", "global", false, 1), rte("p-us", "us", false, 2)})
+	if code, who, body := servedBy(t, e, provs); code != 200 || who != "selfhost-acme" {
+		t.Fatalf("the customer's own model runs on their own machine: %q %d %s", who, code, body)
+	}
+	e, provs = routingEnv(t, &keystore.RoutingPolicy{NoTraining: true}, []catalog.Route{rte("selfhost-acme", "global", true, 1), rte("p-eu", "eu", false, 2)})
+	if _, who, _ := servedBy(t, e, provs); who != "p-eu" {
+		t.Fatalf("but no_training still applies to a route flagged as training: %q", who)
+	}
+}
+
+func TestRoutingPolicyAlsoNarrowsFallbacksAndKeepsFailoverInsideTheAllowedRoutes(t *testing.T) {
+	routes := []catalog.Route{rte("p-eu1", "eu", false, 1), rte("p-us", "us", false, 2), rte("p-eu2", "eu", false, 3)}
+	e, provs := routingEnv(t, &keystore.RoutingPolicy{RestrictRegions: true, Regions: []string{"eu"}}, routes)
+	provs["p-eu1"].failWith = &providers.Error{Provider: "p-eu1", Kind: providers.KindServer, Message: "down"}
+	if code, who, body := servedBy(t, e, provs); code != 200 || !strings.Contains(who, "p-eu2") || strings.Contains(who, "p-us") {
+		t.Fatalf("failover goes to the next EU route and never to the US one: %q %d %s", who, code, body)
 	}
 }

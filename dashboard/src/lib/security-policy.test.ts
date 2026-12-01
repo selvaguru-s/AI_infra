@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPolicy, EMPTY_POLICY, ENFORCED, GUARDRAIL_TEXT, onModes, parsePolicy, samePolicy, setField, setMode, summary, whyDifferent, type Policy } from "./security-policy";
+import { buildPolicy, regionChoices, routingSummary, setNoTraining, toggleRegion, whyRoutingDiffers, EMPTY_POLICY, ENFORCED, GUARDRAIL_TEXT, onModes, parsePolicy, samePolicy, setField, setMode, summary, whyDifferent, type Policy } from "./security-policy";
 
 const p = (raw: unknown) => parsePolicy(raw);
 
@@ -109,5 +109,44 @@ describe("the guardrails this page knows", () => {
     expect(GUARDRAIL_TEXT.harm.note).toMatch(/context/);
     expect(GUARDRAIL_TEXT.injection.note).toMatch(/wait for the check/);
     expect(GUARDRAIL_TEXT.injection.note).toMatch(/cannot run/);
+  });
+});
+
+describe("routing policy (G14)", () => {
+  it("reads and writes routing, leaving out anything not set", () => {
+    const x = parsePolicy({ routing: { no_training: true, regions: ["eu", 5, "us"] } });
+    expect(x.routing).toEqual({ noTraining: true, regions: ["eu", "us"] });
+    expect(buildPolicy(x)).toEqual({ v: 1, routing: { no_training: true, regions: ["eu", "us"] } });
+    expect(parsePolicy({ routing: {} }).routing).toBeUndefined();
+    expect(parsePolicy({ routing: "eu" }).routing).toBeUndefined();
+    expect(parsePolicy({ routing: { no_training: false } }).routing).toBeUndefined();
+    expect(buildPolicy({ guardrails: {}, holdBack: false, routing: { noTraining: false, regions: null } })).toEqual({ v: 1 });
+    expect(buildPolicy({ guardrails: {}, holdBack: false, routing: { noTraining: false, regions: [] } })).toEqual({ v: 1 });
+    expect(parsePolicy({ routing: { regions: [] } }).routing).toEqual({ noTraining: false, regions: [] }); // the effective "nothing allowed"
+  });
+  it("toggles regions and falls back to any region when the last one is unchecked", () => {
+    let p = toggleRegion(EMPTY_POLICY, "eu", true);
+    p = toggleRegion(p, "us", true);
+    expect(p.routing).toEqual({ noTraining: false, regions: ["eu", "us"] });
+    p = toggleRegion(toggleRegion(p, "eu", false), "us", false);
+    expect(p.routing).toEqual({ noTraining: false, regions: null });
+    expect(setNoTraining(p, true).routing).toEqual({ noTraining: true, regions: null });
+    expect(samePolicy(EMPTY_POLICY, setNoTraining(EMPTY_POLICY, false))).toBe(true);
+    expect(samePolicy(EMPTY_POLICY, setNoTraining(EMPTY_POLICY, true))).toBe(false);
+  });
+  it("lists the known regions with global first, plus any already chosen", () => {
+    expect(regionChoices(["us", "global", "eu"], ["ap"])).toEqual(["global", "ap", "eu", "us"]);
+    expect(regionChoices([], null)).toEqual([]);
+  });
+  it("says why a project's effective routing differs", () => {
+    const own = parsePolicy({ routing: { regions: ["eu", "us"] } });
+    expect(whyRoutingDiffers(own, parsePolicy({ routing: { regions: ["eu", "us"] } }))).toBeNull();
+    expect(whyRoutingDiffers(own, parsePolicy({ routing: { no_training: true, regions: ["eu"] } }))).toMatch(/never used.*only these regions are used: eu/);
+    expect(whyRoutingDiffers(own, parsePolicy({ routing: { regions: [] } }))).toMatch(/no region is allowed/);
+    expect(whyRoutingDiffers(EMPTY_POLICY, parsePolicy({}))).toBeNull();
+  });
+  it("summarises", () => {
+    expect(routingSummary(EMPTY_POLICY)).toBe("");
+    expect(routingSummary(parsePolicy({ routing: { no_training: true, regions: ["eu"] } }))).toBe("never a provider that may train on your data; only regions eu");
   });
 });

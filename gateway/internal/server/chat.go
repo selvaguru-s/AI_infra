@@ -272,6 +272,16 @@ func (d Deps) noRoute(w http.ResponseWriter, r *http.Request, model *catalog.Mod
 			return
 		}
 	}
+	if key != nil && key.Security != nil && key.Security.Routing != nil { // G14: is it the routing policy that left nothing? (a route that works but is not allowed)
+		for _, rt := range model.Routes {
+			if d.Providers.Get(rt.Provider) != nil && routeForbidden(key, rt) != "" {
+				writeErrorCode(w, r, http.StatusForbidden, kindForbidden, "routing_policy_no_route", fmt.Sprintf(
+					"Your organization's routing policy (%s) does not allow any provider for '%s'. Ask an admin to change the policy, or choose another model.",
+					key.Security.Routing.Words(), model.PublicName))
+				return
+			}
+		}
+	}
 	slog.Error("no usable route", "request_id", gwctx.RequestID(r.Context()), "model", model.PublicName)
 	w.Header().Set("Retry-After", "5")
 	writeErrorCode(w, r, http.StatusServiceUnavailable, kindUnavailable, "no_provider_available",

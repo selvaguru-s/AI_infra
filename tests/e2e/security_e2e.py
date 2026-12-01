@@ -104,6 +104,8 @@ _, _, p_agf = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-agent-flag
 _, _, p_hold = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-hold")
 _, _, p_topic = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-topic")
 _, _, p_schema = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-schema")
+_, _, p_eu = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-route-eu")
+_, _, p_glob = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-route-global")
 
 set_policy(jwtA, "set_org_security_policy", ("p_org", orgA), {"guardrails": {"secrets": g("block", "in")}})
 set_policy(jwtA, "set_project_security_policy", ("p_project", p_base), {})
@@ -131,13 +133,15 @@ save_rule(jwtB, orgB, p_topic, "Brand voice", {"words": ["cheap"], "stage": "out
 save_rule(jwtB, orgB, p_topic, "Watch refunds", {"words": ["refund"], "stage": "both", "action": "flag"})
 save_rule(jwtB, orgB, p_topic, "Sauce", {"words": ["secret sauce"], "stage": "out", "action": "block"})
 set_policy(jwtB, "set_project_security_policy", ("p_project", p_topic), {"streaming": {"hold_back": True}})
+set_policy(jwtB, "set_project_security_policy", ("p_project", p_eu), {"routing": {"regions": ["eu"]}})
+set_policy(jwtB, "set_project_security_policy", ("p_project", p_glob), {"routing": {"no_training": True, "regions": ["global"]}})
 SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}, "score": {"type": "integer"}}, "required": ["answer", "score"], "additionalProperties": False}
 st_, r_ = retry(supa.as_user, jwtB, "POST", "/rest/v1/rpc/save_output_schema", {"p_project": p_schema, "p_enabled": True, "p_schema": SCHEMA})
 assert st_ == 200, ("save_output_schema", st_, r_)
 
 keys = {name: retry(supa.new_key, j, o, p, name) for name, j, o, p in (
     ("base", jwtA, orgA, p_base), ("flag", jwtA, orgA, p_flag), ("mask", jwtA, orgA, p_mask), ("out", jwtA, orgA, p_out), ("outblock", jwtA, orgA, p_outblock),
-    ("none", jwtB, orgB, p_none), ("watch", jwtB, orgB, p_watch), ("agent-block", jwtB, orgB, p_agb), ("agent-flag", jwtB, orgB, p_agf), ("hold", jwtB, orgB, p_hold), ("topic", jwtB, orgB, p_topic), ("schema", jwtB, orgB, p_schema))}
+    ("none", jwtB, orgB, p_none), ("watch", jwtB, orgB, p_watch), ("agent-block", jwtB, orgB, p_agb), ("agent-flag", jwtB, orgB, p_agf), ("hold", jwtB, orgB, p_hold), ("topic", jwtB, orgB, p_topic), ("schema", jwtB, orgB, p_schema), ("route-eu", jwtB, orgB, p_eu), ("route-global", jwtB, orgB, p_glob))}
 sec = {k: v[0] for k, v in keys.items()}
 kid = {k: v[1] for k, v in keys.items()}
 
@@ -323,6 +327,19 @@ try:
     check(st == 200 and "[DONE]" in b and "invalid_output_schema" not in b, f"a stream is delivered as it is, not judged ({st})")
     st, h, b = chat(sec["none"], "[[mock:jsonretry]] hello")
     check(st == 200 and "not json" in b, f"a project without a schema is not touched ({st})")
+
+    # ---- routing policy (G14): every route of the dev catalog is "global" and does not train on data
+    st, h, b = chat(sec["route-global"], "hello")
+    check(st == 200 and "Mock reply" in b, f"no training + region global: the routes of the catalog qualify ({st})")
+    st, h, b = chat(sec["route-eu"], "hello")
+    e = json.loads(b).get("error", {})
+    check(st == 403 and e.get("code") == "routing_policy_no_route" and "regions: eu" in e.get("message", "") and "does not allow any provider for" in e.get("message", ""), f"a region nothing is in: a clear error, nothing is called ({st}): {e.get('message')}")
+    st, h, b = post("/v1/messages", {"model": "gpt-5-mini", "max_tokens": 20, "messages": [{"role": "user", "content": "hi"}]}, sec["route-eu"])
+    check(st == 403 and json.loads(b).get("type") == "error", f"the same on /v1/messages, in Anthropic's error shape ({st})")
+    st, h, b = post("/v1/responses", {"model": "gpt-5-mini", "input": "hi"}, sec["route-eu"])
+    check(st == 403 and "routing_policy_no_route" in b, f"...and on /v1/responses ({st})")
+    st, h, b = chat(sec["none"], "hello")
+    check(st == 200, f"a project without a routing policy is not touched ({st})")
 
     # ---- no policy, no marks, no events
     st, h, b = chat(sec["none"], f"key {KEY} mail {MAIL}")

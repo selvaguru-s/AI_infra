@@ -11,18 +11,19 @@ import { Badge } from "@gateway/ui/components/ui/badge";
 import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { Label } from "@gateway/ui/components/ui/label";
+import { Checkbox } from "@gateway/ui/components/ui/checkbox";
 import { Switch } from "@gateway/ui/components/ui/switch";
 import { SecurityRulesCard } from "@/components/security-rules-card";
 import { SecuritySchemaCard } from "@/components/security-schema-card";
 import type { RuleRow, SchemaState } from "@/lib/security-rules";
 import {
-  buildPolicy, entryMode, FAIL_LABEL, GUARDRAIL_TEXT, guardrailName, isEnforced, MODE_HINT, MODE_LABEL, onModes, samePolicy, setField, setMode, STAGE_LABEL, summary, whyDifferent,
+  buildPolicy, entryMode, regionChoices, routingSummary, setNoTraining, toggleRegion, whyRoutingDiffers, FAIL_LABEL, GUARDRAIL_TEXT, guardrailName, isEnforced, MODE_HINT, MODE_LABEL, onModes, samePolicy, setField, setMode, STAGE_LABEL, summary, whyDifferent,
   type CatalogItem, type Fail, type Mode, type Policy, type Stage,
 } from "@/lib/security-policy";
 
 /** Phase 4 G3: the Security page. Two cards with the same editor: the organization's baseline, and the current project's own settings. */
-export function SecurityView({ catalog, orgName, project, orgPolicy, projectPolicy, effective, orgRules, projectRules, schema, canEditOrg, canEditProject, error }: {
-  catalog: CatalogItem[]; orgName: string; project: { name: string } | null; orgPolicy: Policy; projectPolicy: Policy; effective: Policy; orgRules: RuleRow[]; projectRules: RuleRow[]; schema: SchemaState;
+export function SecurityView({ knownRegions, catalog, orgName, project, orgPolicy, projectPolicy, effective, orgRules, projectRules, schema, canEditOrg, canEditProject, error }: {
+  knownRegions: string[]; catalog: CatalogItem[]; orgName: string; project: { name: string } | null; orgPolicy: Policy; projectPolicy: Policy; effective: Policy; orgRules: RuleRow[]; projectRules: RuleRow[]; schema: SchemaState;
   canEditOrg: boolean; canEditProject: boolean; error: string | null;
 }) {
   return (
@@ -39,13 +40,13 @@ export function SecurityView({ catalog, orgName, project, orgPolicy, projectPoli
       </Alert>
       <PolicyCard
         scope="org" title={`Organization baseline: ${orgName}`} description="Applies to every project. Projects can add to it, but cannot switch off or lower anything set here."
-        catalog={catalog} saved={orgPolicy} effective={null} canEdit={canEditOrg} />
+        catalog={catalog} knownRegions={knownRegions} saved={orgPolicy} effective={null} canEdit={canEditOrg} />
       <SecurityRulesCard scope="org" rows={orgRules} canEdit={canEditOrg} />
       {project ? (
         <>
         <PolicyCard
           scope="project" title={`This project: ${project.name}`} description="Extra settings for this project only. What actually applies is the stricter of this and the organization baseline."
-          catalog={catalog} saved={projectPolicy} effective={effective} canEdit={canEditProject} />
+          catalog={catalog} knownRegions={knownRegions} saved={projectPolicy} effective={effective} canEdit={canEditProject} />
           <SecurityRulesCard scope="project" rows={projectRules} canEdit={canEditProject} />
           <SecuritySchemaCard key={project.name} initial={schema} canEdit={canEditProject} />
         </>
@@ -56,8 +57,8 @@ export function SecurityView({ catalog, orgName, project, orgPolicy, projectPoli
   );
 }
 
-function PolicyCard({ scope, title, description, catalog, saved, effective, canEdit }: {
-  scope: "org" | "project"; title: string; description: string; catalog: CatalogItem[]; saved: Policy; effective: Policy | null; canEdit: boolean;
+function PolicyCard({ scope, title, description, catalog, knownRegions, saved, effective, canEdit }: {
+  scope: "org" | "project"; title: string; description: string; catalog: CatalogItem[]; knownRegions: string[]; saved: Policy; effective: Policy | null; canEdit: boolean;
 }) {
   const [base, setBase] = useState(saved); // what is stored now (moves forward after a successful save)
   const [draft, setDraft] = useState(saved);
@@ -75,7 +76,7 @@ function PolicyCard({ scope, title, description, catalog, saved, effective, canE
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
-        <p className="text-sm text-muted-foreground" data-testid={`summary-${tag}`}>{summary(base)}</p>
+        <p className="text-sm text-muted-foreground" data-testid={`summary-${tag}`}>{summary(base)}{routingSummary(base) ? ` Requests go to: ${routingSummary(base)}.` : ""}</p>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <FlashAlert flash={flash} />
@@ -96,6 +97,7 @@ function PolicyCard({ scope, title, description, catalog, saved, effective, canE
           </div>
           <span className="ml-auto text-sm text-muted-foreground" aria-hidden>{draft.holdBack ? "On" : "Off"}</span>
         </div>
+        <RoutingSection tag={tag} draft={draft} onChange={setDraft} disabled={!canEdit || pending} knownRegions={knownRegions} why={effective ? whyRoutingDiffers(draft, effective) : null} />
         {!canEdit && <p className="text-sm text-muted-foreground">Only owners and admins can change this.</p>}
       </CardContent>
       <CardFooter className="gap-3">
@@ -150,5 +152,52 @@ function GuardrailRow({ item, tag, draft, onChange, disabled, why }: {
         </div>
       )}
     </li>
+  );
+}
+
+/** Phase 4 G14: where requests may be sent. Two settings the database merges so a project is never looser than the organization. */
+function RoutingSection({ tag, draft, onChange, disabled, knownRegions, why }: {
+  tag: string; draft: Policy; onChange: (p: Policy) => void; disabled: boolean; knownRegions: string[]; why: string | null;
+}) {
+  const regions = draft.routing?.regions ?? [];
+  const choices = regionChoices(knownRegions, regions);
+  return (
+    <div className="flex flex-col gap-4 border-t pt-4" data-testid={`routing-${tag}`}>
+      <div className="flex flex-col gap-1">
+        <h3 className="font-medium">Where requests may be sent</h3>
+        <p className="text-sm text-muted-foreground">
+          A model can be offered by several providers. These settings leave out the providers you do not want, for every model, including the fallbacks. If nothing is left for a model,
+          the request is refused with a clear error instead of going somewhere you did not choose. They go by what our catalog says about each provider, which we keep up to date but you
+          should confirm for anything your contracts depend on.
+        </p>
+        {why && <p className="text-sm" data-testid={`why-routing-${tag}`}>{why}</p>}
+      </div>
+      <div className="flex items-start gap-3">
+        <Switch id={`rt-train-${tag}`} aria-label="Never use a provider that may train on your data" checked={draft.routing?.noTraining ?? false} disabled={disabled} className="mt-0.5"
+          onCheckedChange={(v) => onChange(setNoTraining(draft, v))} />
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={`rt-train-${tag}`}>Never use a provider that may train on your data</Label>
+          <p className="text-sm text-muted-foreground">Skips every route our catalog marks as training on customer data.</p>
+        </div>
+        <span className="ml-auto text-sm text-muted-foreground" aria-hidden>{draft.routing?.noTraining ? "On" : "Off"}</span>
+      </div>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-medium">Only use these regions <span className="font-normal text-muted-foreground">(none ticked = any region)</span></legend>
+        {choices.length === 0 ? <p className="text-sm text-muted-foreground">The catalog has no regions to choose from yet.</p> : (
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {choices.map((r) => (
+              <div key={r} className="flex items-center gap-2">
+                <Checkbox id={`rt-${tag}-${r}`} checked={regions.includes(r)} disabled={disabled} aria-label={`Region ${r}`} onCheckedChange={(v) => onChange(toggleRegion(draft, r, v === true))} />
+                <Label htmlFor={`rt-${tag}-${r}`} className="font-normal">{r}</Label>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">
+          “global” means the provider may process requests anywhere. Most models are offered as “global” today, so ticking only another region can leave a model with no route.
+          Your own trained models run on our own machines and are not held to a region.
+        </p>
+      </fieldset>
+    </div>
   );
 }
