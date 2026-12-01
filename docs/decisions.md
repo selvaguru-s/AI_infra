@@ -1186,3 +1186,12 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - At most 2 chunks per request, worst first, 2,000 characters each: the budget is the organization's money and the first chunk is usually the story.
 - Second opinions are stored as events with source `llm` and a `|llm_yes` / `|llm_no` suffix on the label so they sit next to the finding in the review queue without changing the counts of the Security events page, which ignores them.
 - No real-model run: everything was verified against the mock model. A real Azure run would spend real money and needs the owner's say-so (and a deployed model: only gpt-6-sol exists today).
+
+## 2026-12-01: G19 retraining, pipeline only
+
+- Owner chose to build the tools around retraining and no training. There are no real review labels yet, labels hold no text by design (G16), and fine-tuning needs a multi-GB download and an agreement about data use; a model trained on nothing would only look like progress.
+- Whose data trains what: the detectors are shared by every organization, so using one organization's text to train them needs that organization's agreement in the data-use terms. Calibrating that organization's OWN thresholds from its own labels does not, which is why `evaluate --current` stands on its own and is the first real use.
+- Held-out by a hash of the request id (about one in five): the same request is always on the same side across exports, so a model retrained later can never be trained on what an earlier run held out.
+- The gate is written down and tested before any model exists, so nobody picks the rule after seeing a result: 50 held-out examples per class, F1 up by 0.02, precision down by at most 0.01, each model at its own train-best threshold.
+- The suggested threshold is limited to 0.5-0.99. With scores of a model that says little below 0.5, "best F1" degenerates to "flag everything" on a set with many positives (the mock sidecar showed it). A suggestion is advice; nothing applies it.
+- Masking is best effort and said so in the file's header and the README; the export file is mode 600, never committed, and the tools print counts only.

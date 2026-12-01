@@ -1,7 +1,7 @@
 # Where things live comes from scripts/paths.sh (one place, overridable: REPOS_DIR or single *_DIR variables, see that file).
 $(foreach v,ROOT SCRIPTS_DIR DASHBOARD_DIR ADMIN_DIR GATEWAY_DIR SUPABASE_DIR INFRA_DIR E2E_DIR ENV_FILE,$(eval $(v) := $(shell ./scripts/paths.sh --get $(v))))
 LOAD_ENV = set -a; [ -f "$(ENV_FILE)" ] && . "$(ENV_FILE)"; set +a
-.PHONY: up down test test-go db-migrate test-rls test-rls-selftest db-seed e2e training-test guard-setup guard-test guard-run
+.PHONY: up down test test-go db-migrate test-rls test-rls-selftest db-seed e2e training-test guard-setup guard-test guard-run retrain-test
 up:            ## local Redis + gateway (Supabase is hosted; reads .env)
 	@redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes >/dev/null
 	@($(LOAD_ENV); cd $(GATEWAY_DIR) && go build -o /tmp/gateway-bin . && /tmp/gateway-bin >/tmp/gateway.log 2>&1 &) ; sleep 2
@@ -28,6 +28,10 @@ guard-test:
 guard-run:
 	@test -x guard/.venv/bin/python || { echo "guard/.venv is missing: run make guard-setup first"; exit 1; }
 	cd guard && GUARD_MODE=$${GUARD_MODE:-mock} .venv/bin/python -m sidecar
+
+# Retraining pipeline for the security detectors (Phase 4, G19): export labelled examples from the review labels and evaluate a detector (no training, no network, standard library only).
+retrain-test:
+	cd guard && python3 -W error::ResourceWarning -m unittest discover -s retrain/tests -t . -v
 
 # Training kit (Phase 5, F17): the data, settings and plan checks. Python standard library only, no GPU.
 training-test:
