@@ -126,6 +126,17 @@ type AgentContext struct {
 // CheckAgent runs the agent guardrails of m on an answer in the caller's format and returns the verdicts and, when an exfiltration guardrail in mask mode took data
 // out of the text, the rewritten body (nil otherwise). For a stream, body is the raw event stream and nothing is rewritten; the caller caps the actions at flag.
 func CheckAgent(api string, stream bool, body []byte, ac AgentContext, m Modes) ([]reqlog.Verdict, []byte) {
+	return checkAgent(api, stream, body, ac, m, stream)
+}
+
+// CheckAgentHeld is CheckAgent for a stream the gateway is HOLDING BACK (G12): the text has not reached the caller yet, so a block stays a block.
+// Nothing is rewritten (a mask guardrail finds but cannot change a held stream).
+func CheckAgentHeld(api string, body []byte, ac AgentContext, m Modes) []reqlog.Verdict {
+	vs, _ := checkAgent(api, true, body, ac, m, false)
+	return vs
+}
+
+func checkAgent(api string, stream bool, body []byte, ac AgentContext, m Modes, capToFlag bool) ([]reqlog.Verdict, []byte) {
 	if len(m) == 0 {
 		return nil, nil
 	}
@@ -175,7 +186,7 @@ func CheckAgent(api string, stream bool, body []byte, ac AgentContext, m Modes) 
 	for i := range out {
 		out[i].LatencyMS = ms
 	}
-	if stream {
+	if capToFlag {
 		out = Cap(out, Flag)
 	}
 	return out, newBody

@@ -14,6 +14,7 @@ import (
 	ant "github.com/selva/ai-gateway/gateway/internal/anthropic"
 	"github.com/selva/ai-gateway/gateway/internal/catalog"
 	"github.com/selva/ai-gateway/gateway/internal/chat"
+	"github.com/selva/ai-gateway/gateway/internal/guard"
 	"github.com/selva/ai-gateway/gateway/internal/gwctx"
 	"github.com/selva/ai-gateway/gateway/internal/providers"
 	"github.com/selva/ai-gateway/gateway/internal/responses"
@@ -24,10 +25,17 @@ type sseWriter struct {
 	w   http.ResponseWriter
 	rc  *http.ResponseController
 	cap *trainBuf // training-data collection (F3): a copy of the bytes the client received; nil unless the project collects
+	// hold (G12): when set, events wait here and reach the client only after the text so far has passed the project's block-mode checks
+	hold *streamHold
 }
 
 // event writes `[event: name\n]data: payload\n\n` and flushes.
 func (s *sseWriter) event(name string, data []byte) error {
+	return s.eventBytes(name, data, false)
+}
+
+// eventBytes builds the event and either writes it or, while a hold-back is active, queues it. direct = write now whatever the hold says (the final error event).
+func (s *sseWriter) eventBytes(name string, data []byte, direct bool) error {
 	buf := make([]byte, 0, len(data)+len(name)+16)
 	if name != "" {
 		buf = append(buf, "event: "...)
@@ -37,6 +45,14 @@ func (s *sseWriter) event(name string, data []byte) error {
 	buf = append(buf, "data: "...)
 	buf = append(buf, data...)
 	buf = append(buf, '\n', '\n')
+	if s.hold != nil && !direct {
+		return s.hold.add(s, buf)
+	}
+	return s.write(buf)
+}
+
+// write sends bytes to the client and into the capture. Held events come through here once they are released.
+func (s *sseWriter) write(buf []byte) error {
 	if _, err := s.w.Write(buf); err != nil {
 		return err
 	}
@@ -167,6 +183,9 @@ func writeAnthropicStreamError(sse *sseWriter, pe *providers.Error) {
 
 // streamErrorText is OUR wording for in-stream errors: provider messages are never forwarded.
 func streamErrorText(pe *providers.Error) (code, msg string) {
+	if pe.Code == holdCutCode { // the gateway's own security cut (G12): the message is ours and says what happened
+		return pe.Code, pe.Message
+	}
 	switch pe.Kind {
 	case providers.KindTimeout:
 		return "upstream_timeout", "The upstream provider stopped responding while streaming."
@@ -293,6 +312,7 @@ func (d Deps) runStream(w http.ResponseWriter, r *http.Request, p streamPlan) {
 	if (key.CollectTraining && trainAPI(r)) || secStreamWanted(key) { // a copy of what the client receives, for training samples and/or the security check
 		sse.cap = &trainBuf{}
 	}
+	sse.hold = newStreamHold(key, recOf(r), front.api(), d.Now) // G12: nil unless the project asked for held-back streams and has a refusing guardrail
 
 	var usage *chat.Usage
 	outcome := "completed"
@@ -337,7 +357,21 @@ func (d Deps) runStream(w http.ResponseWriter, r *http.Request, p streamPlan) {
 		front.fail(sse, pe) // headers are already sent: the only honest signal left is an error event
 		break
 	}
-	if r.Context().Err() != nil || !ok {
+	if sse.hold != nil {
+		cut := sse.hold.finish(sse) // the last window is checked and released, or the stream is cut here
+		if cut {
+			outcome = "blocked"
+			if rec := recOf(r); rec != nil {
+				rec.Verdicts = append(rec.Verdicts, sse.hold.verdicts...)
+				rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+			}
+			front.fail(sse, &providers.Error{Provider: route.Provider, Kind: providers.KindServer, Code: holdCutCode, Message: sse.hold.message()})
+			trace.From(r.Context()).Event("guardrails.stream", "blocked", "findings", guard.Flags(sse.hold.verdicts), "checks", strconv.Itoa(sse.hold.checks))
+		} else {
+			trace.From(r.Context()).Event("guardrails.stream", "ok", "checks", strconv.Itoa(sse.hold.checks), "unchecked", sse.hold.note())
+		}
+	}
+	if outcome != "blocked" && (r.Context().Err() != nil || !ok) {
 		outcome = "client_disconnected"
 	}
 	if usage != nil {
@@ -376,6 +410,9 @@ func (d Deps) runStream(w http.ResponseWriter, r *http.Request, p streamPlan) {
 		rec.TTFTMS = &ms
 		if streamErr != nil {
 			rec.ErrorCode = "stream_error"
+		}
+		if outcome == "blocked" {
+			rec.ErrorCode = holdCutCode
 		}
 	}
 	attrs := []any{"request_id", rid, "api", front.api(), "org_id", key.OrgID, "key_prefix", key.Prefix, "stream", true, "outcome", outcome,

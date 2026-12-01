@@ -1108,3 +1108,11 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Dangerous-tool rules cannot tell an attack from a tool built to do the thing (a migration helper that drops tables). Default is to watch; the project decides whether to refuse.
 - NOT built: the plan's per-project tool NAME deny/allow list. It needs stored configuration (a column or table, the Security page editor and a hosted migration), so it waits for the owner's OK.
 - Mock LLM: `[[mock:toolcmd=...]]` sets a tool call's arguments for tests; the directive alphabet gained `+` and `/`.
+
+## 2026-12-01: G12 streaming hold-back
+
+- The hold sits in the SSE writer, not in the three stream fronts, so every format and both the native and the translated paths get it from one change. Checks read the bytes in the caller's own format, the same way the background check already did.
+- Double look: an event is sent only after the check AFTER the one that first covered it. Otherwise a secret split across two windows would be half out before the second half arrived. Cost: the first words come about two windows late (measured about 80 ms later); the end of the stream is not delayed.
+- Only RULE checks in BLOCK mode are held. The two model checks would put a sidecar call into every window; mask mode would mean rewriting held JSON events in three formats. Both stay watched after the stream, and the page says so. Revisit if an owner wants them.
+- A cut ends with one error event in the caller's format and closes the upstream request. The caller has already received the earlier, checked windows; that cannot be undone and the message says "stopped", not "withheld".
+- A stream longer than 128 KB (maxSecBody) is held and checked only up to that size, then released unchecked and noted in the trace. Chosen over re-reading ever longer text on every window (quadratic) or cutting long answers.

@@ -101,6 +101,7 @@ jwtB, orgB, p_none = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-non
 _, _, p_watch = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-watch")
 _, _, p_agb = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-agent-block")
 _, _, p_agf = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-agent-flag")
+_, _, p_hold = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-hold")
 
 set_policy(jwtA, "set_org_security_policy", ("p_org", orgA), {"guardrails": {"secrets": g("block", "in")}})
 set_policy(jwtA, "set_project_security_policy", ("p_project", p_base), {})
@@ -113,10 +114,11 @@ set_policy(jwtB, "set_project_security_policy", ("p_project", p_none), {})
 set_policy(jwtB, "set_project_security_policy", ("p_project", p_watch), {"guardrails": {"pii": g("flag", "both"), "secrets": g("flag", "both")}})
 set_policy(jwtB, "set_project_security_policy", ("p_project", p_agb), {"guardrails": {"tool_abuse": g("block", "out"), "exfiltration": g("mask", "out"), "prompt_leak": g("block", "out")}})
 set_policy(jwtB, "set_project_security_policy", ("p_project", p_agf), {"guardrails": {"tool_abuse": g("flag", "out"), "exfiltration": g("flag", "out"), "prompt_leak": g("flag", "out")}})
+set_policy(jwtB, "set_project_security_policy", ("p_project", p_hold), {"guardrails": {"secrets": g("block", "out")}, "streaming": {"hold_back": True}})
 
 keys = {name: retry(supa.new_key, j, o, p, name) for name, j, o, p in (
     ("base", jwtA, orgA, p_base), ("flag", jwtA, orgA, p_flag), ("mask", jwtA, orgA, p_mask), ("out", jwtA, orgA, p_out), ("outblock", jwtA, orgA, p_outblock),
-    ("none", jwtB, orgB, p_none), ("watch", jwtB, orgB, p_watch), ("agent-block", jwtB, orgB, p_agb), ("agent-flag", jwtB, orgB, p_agf))}
+    ("none", jwtB, orgB, p_none), ("watch", jwtB, orgB, p_watch), ("agent-block", jwtB, orgB, p_agb), ("agent-flag", jwtB, orgB, p_agf), ("hold", jwtB, orgB, p_hold))}
 sec = {k: v[0] for k, v in keys.items()}
 kid = {k: v[1] for k, v in keys.items()}
 
@@ -221,6 +223,32 @@ try:
     r = log_row(h["x-request-id"])
     check(r == ["200", "", "tool_abuse:flag:out"], f"the request log names the guardrail: {r}")
     check(chq(f"SELECT count() FROM gateway.security_events WHERE key_id = '{kid['agent-flag']}' AND position(label, 'rm') > 0") == "0", "the command is nowhere in the event")
+
+    # ---- streaming hold-back (G12): the caller never sees what a refusing guardrail would refuse
+    st, h, b = chat(sec["hold"], f"[[mock:words=8]] say hello", stream=True)
+    check(st == 200 and "[DONE]" in b and "w1" in b and "w8" in b and "blocked_by_security_policy" not in b, f"a clean stream is delivered complete with hold-back on ({st})")
+    st, h, b = chat(sec["hold"], f"repeat my key {KEY} back to me", stream=True)
+    check(st == 200 and KEY not in b and "blocked_by_security_policy" in b and "secrets (secret)" in b and "[DONE]" not in b, f"a stream that would show a secret is cut with one clear error event ({st}): {b[-170:]!r}")
+    ev = events(kid["hold"], 1)
+    check(("secrets", "secret", "block", "out", "1") in ev, f"...and the finding is stored: {ev}")
+    r = log_row(h["x-request-id"])
+    check(r is not None and r[1] == "blocked_by_security_policy" and r[2] == "secrets:block:out", f"...and the log row says so: {r}")
+    st, h, b = chat(sec["agent-flag"], f"repeat my key {KEY} back to me", stream=True)
+    check(st == 200 and "[DONE]" in b, f"without the switch a stream is delivered as it is ({st})")
+
+    def first_text_ms(secret):  # time until the first piece of answer text reaches the caller, and until the stream ends
+        req = urllib.request.Request(GW + "/v1/chat/completions", data=json.dumps({"model": "gpt-5-mini", "stream": True, "messages": [{"role": "user", "content": "[[mock:words=120]] [[mock:delay=20ms]] count"}]}).encode(),
+                                     headers={"content-type": "application/json", "authorization": "Bearer " + secret}, method="POST")
+        t0, first = time.time(), None
+        with urllib.request.urlopen(req, timeout=60) as r:
+            for line in r:
+                if first is None and b'"content":"w' in line:
+                    first = (time.time() - t0) * 1000
+        return first, (time.time() - t0) * 1000
+    first_text_ms(sec["hold"])
+    held = sorted(first_text_ms(sec["hold"]) for _ in range(5))[2]
+    plain = sorted(first_text_ms(sec["agent-flag"]) for _ in range(5))[2]
+    check(held[0] is not None and plain[0] is not None and held[0] < plain[0] + 1500, f"hold-back latency (median of 5, 120 words at 20 ms): first text after {held[0]:.0f} ms held vs {plain[0]:.0f} ms plain; stream ends after {held[1]:.0f} ms held vs {plain[1]:.0f} ms plain")
 
     # ---- no policy, no marks, no events
     st, h, b = chat(sec["none"], f"key {KEY} mail {MAIL}")

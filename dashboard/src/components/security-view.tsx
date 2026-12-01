@@ -83,7 +83,7 @@ function PolicyCard({ scope, title, description, catalog, saved, effective, canE
           <div className="flex flex-col gap-1">
             <Label htmlFor={`hold-${tag}`}>Check streamed answers before showing them</Label>
             <p className="text-sm text-muted-foreground">
-              Holds each piece of a streamed answer back until it has been checked, so a refused answer is never shown. The answer starts a little later. Only used by guardrails set to refuse.
+              Holds a streamed answer back until the text so far has been checked, so what a guardrail set to “Refuse the request” would refuse is never shown: the answer is stopped with a clear message instead. The first words appear a fraction of a second late (about 0.1 s in our test); the rest of the answer is not slowed down. It covers the checks that run on patterns (secrets, personal data patterns, harmful-content phrases, dangerous tool calls, system prompt leaks, links to unknown sites). The name and toxicity models and the “Hide the match” setting still only watch a streamed answer. Only the first 128 KB of an answer are held.
             </p>
           </div>
           <span className="ml-auto text-sm text-muted-foreground" aria-hidden>{draft.holdBack ? "On" : "Off"}</span>
