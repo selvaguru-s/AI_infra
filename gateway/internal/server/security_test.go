@@ -27,6 +27,7 @@ type secProvider struct {
 	answer string   // the text of a non-stream answer
 	stream string   // the text of a stream answer
 	parts  []string // when set, the stream answer is these text pieces, one chunk each
+	seq    []string // when set, the next non-stream answers in order (the text of each; the last one repeats)
 	raw    string   // when set, the whole JSON body of a non-stream answer (tool calls)
 }
 
@@ -37,6 +38,17 @@ func (p *secProvider) Chat(ctx context.Context, c providers.ChatCall) (*provider
 	p.mu.Unlock()
 	if p.raw != "" {
 		return &providers.ChatResult{Body: []byte(p.raw), Usage: chat.Usage{PromptTokens: 10, CompletionTokens: 5}}, nil
+	}
+	if len(p.seq) > 0 {
+		p.mu.Lock()
+		text := p.seq[0]
+		if len(p.seq) > 1 {
+			p.seq = p.seq[1:]
+		}
+		p.mu.Unlock()
+		b, _ := json.Marshal(text)
+		return &providers.ChatResult{Body: []byte(`{"id":"x","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":` + string(b) + `},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5}}`),
+			Usage: chat.Usage{PromptTokens: 10, CompletionTokens: 5}}, nil
 	}
 	return &providers.ChatResult{Body: []byte(`{"id":"x","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"` + p.answer + `"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5}}`),
 		Usage: chat.Usage{PromptTokens: 10, CompletionTokens: 5}}, nil
@@ -1184,5 +1196,287 @@ func TestHoldBackCutsADangerousToolCallAndAnImageToAStranger(t *testing.T) {
 	}
 	if ev := pub.waitFor(t, 1)[0]; ev.Guardrail != "exfiltration" || ev.Action != "block" {
 		t.Fatalf("%+v", ev)
+	}
+}
+
+// ---------------------------------------------------------------- topic and keyword rules (G13a)
+
+func rulesPolicy(rules ...keystore.TopicRule) *keystore.SecurityPolicy {
+	return &keystore.SecurityPolicy{Guardrails: map[string]keystore.GuardrailPolicy{}, Rules: rules}
+}
+
+func TestTopicRuleBlockRefusesAPromptBeforeAnyProviderIsCalled(t *testing.T) {
+	e, sp, sink, pub := secEnv(t, rulesPolicy(keystore.TopicRule{Name: "No crypto", Words: []string{"bitcoin", "nft"}, Stage: "in", Action: "block"}), "ok")
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("what is the Bitcoin price?"), nil, "")
+	body := rec.Body.String()
+	if rec.Code != 400 || !strings.Contains(body, "blocked_by_security_policy") || !strings.Contains(body, "rule “No crypto”") || strings.Contains(strings.ToLower(body), "price") {
+		t.Fatalf("names the rule, never repeats the question: %d %s", rec.Code, body)
+	}
+	if len(sp.sent()) != 0 {
+		t.Fatal("the provider must not be called")
+	}
+	if ev := pub.waitFor(t, 1)[0]; ev.Guardrail != "topic" || ev.Label != "No crypto" || ev.Action != "block" || ev.Stage != "in" || sink.all()[0].GuardrailFlags != "topic:block:in" {
+		t.Fatalf("%+v", ev)
+	}
+	if rec = call(e.h, "POST", "/v1/chat/completions", chatBody("what is the weather?"), nil, ""); rec.Code != 200 {
+		t.Fatalf("an ordinary question passes: %d", rec.Code)
+	}
+}
+
+func TestTopicRuleOnlyLooksAtTheNewestUserTurnAndNotTheSystemPrompt(t *testing.T) {
+	e, _, _, pub := secEnv(t, rulesPolicy(keystore.TopicRule{Name: "r", Words: []string{"bitcoin"}, Stage: "in", Action: "block"}), "ok")
+	body := `{"model":"gpt-x","messages":[{"role":"system","content":"You never talk about bitcoin."},{"role":"user","content":"bitcoin?"},{"role":"assistant","content":"no"},{"role":"user","content":"thanks, what about tea?"}]}`
+	if rec := call(e.h, "POST", "/v1/chat/completions", body, nil, ""); rec.Code != 200 || len(pub.all()) != 0 {
+		t.Fatalf("the system prompt and old turns are not judged: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestTopicRuleFlagWatchesAndReplaceChangesTheAnswer(t *testing.T) {
+	flag := keystore.TopicRule{Name: "Watch", Words: []string{"refund"}, Stage: "both", Action: "flag"}
+	e, _, _, pub := secEnv(t, rulesPolicy(flag), "you get a refund")
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("I want a refund"), nil, "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "you get a refund") {
+		t.Fatalf("watching changes nothing: %d %s", rec.Code, rec.Body)
+	}
+	evs := pub.waitFor(t, 2)
+	if evs[0].Label != "Watch" || evs[0].Action != "flag" || evs[1].Label != "Watch" {
+		t.Fatalf("one finding for the question, one for the answer: %+v", evs)
+	}
+	rep := keystore.TopicRule{Name: "Brand", Words: []string{"cheap"}, Stage: "out", Action: "replace", Reply: "Please ask our sales team."}
+	e2, _, sink2, pub2 := secEnv(t, rulesPolicy(rep), "that is cheap")
+	rec = call(e2.h, "POST", "/v1/chat/completions", chatBody("hello"), nil, "")
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "cheap") || !strings.Contains(rec.Body.String(), "Please ask our sales team.") {
+		t.Fatalf("the caller gets the rule's sentence instead: %d %s", rec.Code, rec.Body)
+	}
+	if ev := pub2.waitFor(t, 1)[0]; ev.Label != "Brand" || ev.Action != "mask" || ev.Stage != "out" || sink2.all()[0].GuardrailFlags != "topic:mask:out" {
+		t.Fatalf("%+v", ev)
+	}
+	blk := keystore.TopicRule{Name: "Out", Words: []string{"secret sauce"}, Stage: "out", Action: "block"}
+	e3, _, _, _ := secEnv(t, rulesPolicy(blk), "our secret sauce is")
+	if rec = call(e3.h, "POST", "/v1/chat/completions", chatBody("hello"), nil, ""); rec.Code != 400 || !strings.Contains(rec.Body.String(), "withheld") || strings.Contains(rec.Body.String(), "secret sauce") {
+		t.Fatalf("a refusing rule withholds the answer: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestTopicRulesAndStreams(t *testing.T) {
+	blk := keystore.TopicRule{Name: "Out", Words: []string{"secret sauce"}, Stage: "out", Action: "block"}
+	p := rulesPolicy(blk)
+	e, sp, _, pub := secEnv(t, p, "x")
+	sp.parts = []string{"our secret sauce is good"}
+	rec := call(e.h, "POST", "/v1/chat/completions", `{"model":"gpt-x","stream":true,"messages":[{"role":"user","content":"hi"}]}`, nil, "")
+	if !strings.Contains(rec.Body.String(), "secret sauce") {
+		t.Fatalf("without hold-back a stream is delivered as it is: %s", rec.Body)
+	}
+	if ev := pub.waitFor(t, 1)[0]; ev.Label != "Out" || ev.Action != "flag" {
+		t.Fatalf("...and watched: %+v", ev)
+	}
+	p.HoldBack = true
+	e2, sp2, _, _ := secEnv(t, p, "x")
+	sp2.parts = []string{"our secret sauce is good"}
+	rec = call(e2.h, "POST", "/v1/chat/completions", `{"model":"gpt-x","stream":true,"messages":[{"role":"user","content":"hi"}]}`, nil, "")
+	if strings.Contains(rec.Body.String(), "secret sauce") || !strings.Contains(rec.Body.String(), "blocked_by_security_policy") {
+		t.Fatalf("with hold-back a refusing rule cuts the stream: %s", rec.Body)
+	}
+}
+
+// ---------------------------------------------------------------- output JSON schema (G13b)
+
+const answerSchema = `{"type":"object","properties":{"answer":{"type":"string"},"score":{"type":"integer","minimum":0,"maximum":10}},"required":["answer","score"],"additionalProperties":false}`
+
+func schemaPolicy() *keystore.SecurityPolicy {
+	return &keystore.SecurityPolicy{Guardrails: map[string]keystore.GuardrailPolicy{}, Schema: json.RawMessage(answerSchema)}
+}
+
+func costHeader(t *testing.T, rec interface{ Header() http.Header }) float64 {
+	t.Helper()
+	f, err := strconv.ParseFloat(rec.Header().Get("x-gateway-cost-usd"), 64)
+	if err != nil {
+		t.Fatalf("no cost header: %v", err)
+	}
+	return f
+}
+
+func TestSchemaMatchingAnswerIsDeliveredWithNoRetry(t *testing.T) {
+	e, sp, _, _ := secEnv(t, schemaPolicy(), "x")
+	sp.seq = []string{`{"answer":"hi","score":7}`}
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("hello"), nil, "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `hi`) || len(sp.sent()) != 1 {
+		t.Fatalf("one call, delivered: %d %d %s", rec.Code, len(sp.sent()), rec.Body)
+	}
+}
+
+func TestSchemaWrongAnswerIsAskedForOnceMoreAndBothCallsAreBilled(t *testing.T) {
+	e1, sp1, _, _ := secEnv(t, schemaPolicy(), "x")
+	sp1.seq = []string{`{"answer":"hi","score":7}`}
+	one := costHeader(t, call(e1.h, "POST", "/v1/chat/completions", chatBody("hello"), nil, ""))
+	if one <= 0 {
+		t.Fatalf("a call costs something in this fixture: %v", one)
+	}
+	e, sp, sink, pub := secEnv(t, schemaPolicy(), "x")
+	sp.seq = []string{"Sure! here you go", "```json\n{\"answer\":\"fixed\",\"score\":3}\n```"}
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("hello"), nil, "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "fixed") || strings.Contains(rec.Body.String(), "Sure!") {
+		t.Fatalf("the corrected answer is delivered: %d %s", rec.Code, rec.Body)
+	}
+	sent := sp.sent()
+	if len(sent) != 2 || !strings.Contains(sent[1], "Sure! here you go") || !strings.Contains(sent[1], "not valid JSON") || strings.Contains(sent[0], "Sure!") {
+		t.Fatalf("the second call carries the wrong answer and what was wrong: %v", sent)
+	}
+	if got := costHeader(t, rec); got < 1.99*one || got > 2.01*one {
+		t.Fatalf("both calls are billed: %v vs one call %v", got, one)
+	}
+	if r := sink.all()[0]; r.GuardrailFlags != "schema:flag:out" || r.CostUSD < 1.99*one || r.PromptTokens != 20 || r.CompletionTokens != 10 {
+		t.Fatalf("the log row counts both calls: %+v", r)
+	}
+	if ev := pub.waitFor(t, 1)[0]; ev.Guardrail != "schema" || ev.Label != "retried" || ev.Action != "flag" {
+		t.Fatalf("%+v", ev)
+	}
+}
+
+func TestSchemaStillWrongAfterTheRetryIsRefusedAndStillBilled(t *testing.T) {
+	e1, sp1, _, _ := secEnv(t, schemaPolicy(), "x")
+	sp1.seq = []string{`{"answer":"hi","score":7}`}
+	one := costHeader(t, call(e1.h, "POST", "/v1/chat/completions", chatBody("hello"), nil, ""))
+	e, sp, sink, _ := secEnv(t, schemaPolicy(), "x")
+	sp.seq = []string{`{"answer":"hi"}`, `{"answer":"hi","score":99}`}
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("hello"), nil, "")
+	body := rec.Body.String()
+	if rec.Code != 502 || !strings.Contains(body, "invalid_output_schema") || !strings.Contains(body, "even after one retry") || !strings.Contains(body, "above the maximum") || strings.Contains(body, `"hi"`) {
+		t.Fatalf("a clear error that never delivers the answer: %d %s", rec.Code, body)
+	}
+	if len(sp.sent()) != 2 {
+		t.Fatalf("exactly one retry: %d calls", len(sp.sent()))
+	}
+	if got := costHeader(t, rec); got < 1.99*one || got > 2.01*one {
+		t.Fatalf("both calls are billed even though nothing was delivered: %v vs %v", got, one)
+	}
+	if r := sink.all()[0]; r.GuardrailFlags != "schema:block:out,schema:flag:out" && r.GuardrailFlags != "schema:flag:out,schema:block:out" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestSchemaDoesNotTouchStreamsToolCallsOrOtherProjects(t *testing.T) {
+	e, sp, _, _ := secEnv(t, schemaPolicy(), "x")
+	sp.parts = []string{"not json at all"}
+	rec := call(e.h, "POST", "/v1/chat/completions", `{"model":"gpt-x","stream":true,"messages":[{"role":"user","content":"hi"}]}`, nil, "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "not json at all") {
+		t.Fatalf("a stream leaves as it is: %d %s", rec.Code, rec.Body)
+	}
+	e2, sp2, _, _ := secEnv(t, schemaPolicy(), "x")
+	sp2.raw = toolCallAnswer
+	if rec = call(e2.h, "POST", "/v1/chat/completions", chatBody("go"), nil, ""); rec.Code != 200 || len(sp2.sent()) != 1 || !strings.Contains(rec.Body.String(), "DROP TABLE") {
+		t.Fatalf("a tool-call answer has no text to judge: %d %d %s", rec.Code, len(sp2.sent()), rec.Body)
+	}
+	e3, sp3, _, _ := secEnv(t, nil, "x")
+	sp3.seq = []string{"plain words"}
+	if rec = call(e3.h, "POST", "/v1/chat/completions", chatBody("hi"), nil, ""); rec.Code != 200 || len(sp3.sent()) != 1 {
+		t.Fatalf("no schema, nothing changes: %d", rec.Code)
+	}
+}
+
+func TestSchemaReservationCoversTwoCalls(t *testing.T) {
+	in := []routeAttempt{{}, {}}
+	in[0].route.InputPrice, in[0].route.OutputPrice = 1, 4
+	in[1].route.InputPrice, in[1].route.OutputPrice = 3, 2
+	out := doubleReservation(in)
+	if len(out) != 1 || out[0].route.InputPrice != 6 || out[0].route.OutputPrice != 8 {
+		t.Fatalf("twice the dearest of each: %+v", out)
+	}
+}
+
+func TestSchemaRetryIsSettledAgainstTheBudgetAndReservedForTwoCalls(t *testing.T) {
+	newEnv := func(budget float64, schema bool) (bEnv, *secProvider) {
+		sp := &secProvider{answer: "x"}
+		e := newBudgetEnv(t, bkey(func(k *keystore.KeyInfo) {
+			if schema {
+				k.Security = schemaPolicy()
+			}
+			k.MonthlyBudgetUSD = &budget
+		}), func(d *Deps) { d.Providers = providers.NewRegistry(sp) })
+		return e, sp
+	}
+	body := `{"model":"gpt-x","max_tokens":100,"messages":[{"role":"user","content":"hello there"}]}`
+	// a budget that fits one worst-case call but not two: refused up front when a schema may force a retry, served when there is none
+	e, sp := newEnv(0.0011, true)
+	sp.seq = []string{`{"answer":"a","score":1}`}
+	if rec := call(e.h, "POST", "/v1/chat/completions", body, nil, ""); rec.Code != 402 || len(sp.sent()) != 0 {
+		t.Fatalf("the reservation covers the retry: %d %d %s", rec.Code, len(sp.sent()), rec.Body)
+	}
+	e, sp = newEnv(0.0011, false)
+	if rec := call(e.h, "POST", "/v1/chat/completions", body, nil, ""); rec.Code != 200 {
+		t.Fatalf("without a schema one call fits: %d %s", rec.Code, rec.Body)
+	}
+	// a budget for two calls: the retry happens and the budget is settled to the sum of both calls, not the worst case
+	e1, sp1 := newEnv(1, true)
+	sp1.seq = []string{`{"answer":"a","score":1}`}
+	call(e1.h, "POST", "/v1/chat/completions", body, nil, "")
+	oneDay, oneMonth := e1.spent(t)
+	e2, sp2 := newEnv(1, true)
+	sp2.seq = []string{"not json", `{"answer":"a","score":1}`}
+	if rec := call(e2.h, "POST", "/v1/chat/completions", body, nil, ""); rec.Code != 200 || len(sp2.sent()) != 2 {
+		t.Fatalf("%d %d %s", rec.Code, len(sp2.sent()), rec.Body)
+	}
+	day, month := e2.spent(t)
+	if oneDay == 0 || day < 2*oneDay-2 || day > 2*oneDay+2 || month < 2*oneMonth-2 || month > 2*oneMonth+2 {
+		t.Fatalf("the budget holds the cost of both calls: one call %d/%d, with a retry %d/%d", oneDay, oneMonth, day, month)
+	}
+	// still wrong after the retry: refused, and the budget still holds both calls (the model was paid)
+	e3, sp3 := newEnv(1, true)
+	sp3.seq = []string{"not json", "still not json"}
+	if rec := call(e3.h, "POST", "/v1/chat/completions", body, nil, ""); rec.Code != 502 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if d3, m3 := e3.spent(t); d3 != day || m3 != month {
+		t.Fatalf("a refused answer is billed like a delivered one: %d/%d vs %d/%d", d3, m3, day, month)
+	}
+}
+
+func TestSchemaRetryIsChargedToTheCreditBalanceForBothCalls(t *testing.T) {
+	newEnv := func(balance int64, schema bool) (bEnv, *secProvider) {
+		sp := &secProvider{answer: "x"}
+		e := newBudgetEnv(t, creditKey(func(k *keystore.KeyInfo) {
+			if schema {
+				k.Security = schemaPolicy()
+			}
+		}), func(d *Deps) { d.Providers = providers.NewRegistry(sp) })
+		e.cr.SetBalance(context.Background(), "org-1", balance)
+		return e, sp
+	}
+	const start = 5_000_000
+	body := `{"model":"gpt-x","max_tokens":100,"messages":[{"role":"user","content":"hello there"}]}`
+	e1, sp1 := newEnv(start, true)
+	sp1.seq = []string{`{"answer":"a","score":1}`}
+	if rec := call(e1.h, "POST", "/v1/chat/completions", body, nil, ""); rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	one := start - avail(t, e1)
+	if one <= 0 {
+		t.Fatalf("a call is charged: %d", one)
+	}
+	e2, sp2 := newEnv(start, true)
+	sp2.seq = []string{"not json", `{"answer":"a","score":1}`}
+	if rec := call(e2.h, "POST", "/v1/chat/completions", body, nil, ""); rec.Code != 200 || len(sp2.sent()) != 2 {
+		t.Fatalf("%d %d %s", rec.Code, len(sp2.sent()), rec.Body)
+	}
+	two := start - avail(t, e2)
+	if two < 2*one-1 || two > 2*one+1 {
+		t.Fatalf("the customer pays for BOTH calls, not the worst case: one call %d, with a retry %d", one, two)
+	}
+	e3, sp3 := newEnv(start, true)
+	sp3.seq = []string{"not json", "still not json"}
+	if rec := call(e3.h, "POST", "/v1/chat/completions", body, nil, ""); rec.Code != 502 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if got := start - avail(t, e3); got != two {
+		t.Fatalf("a refused answer is paid for like a delivered one: %d vs %d", got, two)
+	}
+	e4, sp4 := newEnv(1100, true) // enough for one worst-case call, not for two
+	sp4.seq = []string{`{"answer":"a","score":1}`}
+	if rec := call(e4.h, "POST", "/v1/chat/completions", body, nil, ""); rec.Code != 402 || len(sp4.sent()) != 0 {
+		t.Fatalf("the credit hold covers the retry: %d %d %s", rec.Code, len(sp4.sent()), rec.Body)
+	}
+	e5, _ := newEnv(1100, false)
+	if rec := call(e5.h, "POST", "/v1/chat/completions", body, nil, ""); rec.Code != 200 {
+		t.Fatalf("without a schema one call fits: %d %s", rec.Code, rec.Body)
 	}
 }

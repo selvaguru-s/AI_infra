@@ -25,6 +25,8 @@
 //
 //	[[mock:tool=NAME]]        -> the answer is a call of the tool NAME (arguments {"city":"Paris"}); [[mock:toolcmd=rm+-rf+/]] makes the arguments {"command":"rm -rf /"} (a + is a space; lower case only)
 //
+//	[[mock:jsonok]] / [[mock:jsonretry]]  -> a JSON answer {"answer":"ok","score":1}; or not-JSON until the gateway's output-schema retry message arrives, then {"answer":"fixed","score":1}
+//
 //	[[mock:filter]]           -> Azure's HTTP 400 "content_filter" for the PROMPT, with the per-category result (hate blocked, medium)
 //	[[mock:filterout]]        -> a 200 whose ANSWER Azure filtered: empty text, finish_reason content_filter, violence blocked (medium); also when streaming
 //
@@ -335,6 +337,23 @@ func chatHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if hasBad {
 		reply = badReply
+	}
+	// output-schema tests (G13b): [[mock:jsonok]] answers {"answer":"ok","score":1}; [[mock:jsonretry]] answers text that is not JSON until the gateway asks again
+	// (its correction message is the newest user message), then {"answer":"fixed","score":1}. The directive is looked for in every user message.
+	for _, m := range req.Messages {
+		if m["role"] != "user" {
+			continue
+		}
+		c := fmt.Sprint(m["content"])
+		if strings.Contains(c, "[[mock:jsonok]]") {
+			reply = `{"answer":"ok","score":1}`
+		}
+		if strings.Contains(c, "[[mock:jsonretry]]") {
+			reply = "this is not json"
+			if strings.Contains(text, "did not match the JSON format that is required") {
+				reply = `{"answer":"fixed","score":1}`
+			}
+		}
 	}
 	prompt := 0
 	for _, m := range req.Messages {

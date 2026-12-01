@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { deleteUserAndPersonalOrgs, ensureUser, insertRows, listUserIds, PASSWORD, rows } from "./helpers";
 
 // Phase 4 G3: the Security page. An owner sets the organization's baseline and a project's own settings; the database merges them so a
-// project is never weaker than the baseline. Real database, real sign-in. A guardrail whose check does not exist yet says "Not active yet".
+// project is never weaker than the baseline. Real database, real sign-in. Every guardrail has a working check; topic and keyword rules (G13a) are covered by their own test.
 const OWNER = "security-owner-e2e@gateway.local";
 let orgId = "";
 let projectId = "";
@@ -122,6 +122,132 @@ test.describe.serial("security page", () => {
     await org.getByRole("button", { name: "Save" }).click();
     await expect(org.getByRole("button", { name: "Save" })).toBeDisabled();
     expect((await stored("org_security_policies", "org_id", orgId))?.streaming?.hold_back).toBe(true);
+  });
+
+  test("topic and keyword rules: add, error inside the dialog, switch off, edit, project rule, delete", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/security");
+    const org = page.getByTestId("rules-org");
+    const proj = page.getByTestId("rules-project");
+    const dlg = page.getByRole("dialog");
+    const dbRules = () => rows(`security_rules?org_id=eq.${orgId}&select=id,project_id,name,enabled,config&order=created_at`) as Promise<{ id: string; project_id: string | null; name: string; enabled: boolean; config: { words: string[]; stage: string; action: string; reply?: string } }[]>;
+    await expect(org.getByTestId("rules-empty-org")).toBeVisible();
+
+    // a mistake is explained inside the dialog, and nothing is saved
+    await org.getByRole("button", { name: "Add a rule" }).click();
+    await dlg.getByRole("button", { name: "Save rule" }).click();
+    await expect(dlg.getByText("Give the rule a name")).toBeVisible();
+    await dlg.getByLabel("Name").fill("No crypto");
+    await dlg.getByLabel("Words or phrases (one per line, or separated by commas)").fill("bitcoin, crypto currency\nNFT");
+    await dlg.getByRole("combobox", { name: "What to do" }).click();
+    await page.getByRole("option", { name: "Refuse", exact: true }).click();
+    await dlg.getByRole("button", { name: "Save rule" }).click();
+    await expect(dlg).toBeHidden();
+    const li = org.getByTestId(/^rule-/).first();
+    await expect(li).toContainText("No crypto");
+    await expect(li).toContainText("bitcoin, crypto currency, NFT");
+    await expect(li).toContainText("Refuse");
+    let db = await dbRules();
+    expect(db).toHaveLength(1);
+    expect(db[0].project_id).toBeNull();
+    expect(db[0].config).toEqual({ words: ["bitcoin", "crypto currency", "NFT"], stage: "both", action: "block" });
+
+    // switch it off and on (visible On/Off, accessible name)
+    const sw = org.getByRole("switch", { name: "No crypto: on or off" });
+    await sw.click();
+    await expect(sw).toHaveAttribute("aria-checked", "false");
+    await expect(li).toContainText("Off");
+    await expect.poll(async () => (await dbRules())[0].enabled).toBe(false);
+    await sw.click();
+    await expect.poll(async () => (await dbRules())[0].enabled).toBe(true);
+
+    // edit: "Replace the answer" needs a sentence and only works for answers
+    await org.getByRole("button", { name: "Edit rule No crypto" }).click();
+    await dlg.getByRole("combobox", { name: "What to do" }).click();
+    await page.getByRole("option", { name: "Replace the answer" }).click();
+    await expect(dlg.getByRole("combobox", { name: "Where to look" })).toContainText("answers");
+    await dlg.getByRole("button", { name: "Save rule" }).click();
+    await expect(dlg.getByText("Write the sentence to answer with")).toBeVisible();
+    await dlg.getByLabel("Answer with this sentence instead").fill("Please ask our team about that.");
+    await dlg.getByRole("button", { name: "Save rule" }).click();
+    await expect(dlg).toBeHidden();
+    db = await dbRules();
+    expect(db[0].config).toMatchObject({ stage: "out", action: "replace", reply: "Please ask our team about that." });
+
+    // a rule of this project only
+    await proj.getByRole("button", { name: "Add a rule" }).click();
+    await dlg.getByLabel("Name").fill("Brand voice");
+    await dlg.getByLabel("Words or phrases (one per line, or separated by commas)").fill("cheap\nbargain");
+    await dlg.getByRole("button", { name: "Save rule" }).click();
+    await expect(proj.getByTestId(/^rule-/).first()).toContainText("Brand voice");
+    db = await dbRules();
+    expect(db.find((r) => r.name === "Brand voice")?.project_id).toBe(projectId);
+    expect((await effective() as unknown as { rules: { n: string }[] }).rules.map((r) => r.n)).toEqual(["No crypto", "Brand voice"]); // the organization's first
+
+    // delete asks first; Cancel changes nothing
+    await org.getByRole("button", { name: "Delete rule No crypto" }).click();
+    await dlg.getByRole("button", { name: "Cancel" }).click();
+    expect(await dbRules()).toHaveLength(2);
+    await org.getByRole("button", { name: "Delete rule No crypto" }).click();
+    await dlg.getByRole("button", { name: "Delete rule" }).click();
+    await expect(org.getByTestId("rules-empty-org")).toBeVisible();
+    expect((await dbRules()).map((r) => r.name)).toEqual(["Brand voice"]);
+  });
+
+  test("required answer format: mistakes explained, saved, switched off, removed", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/security");
+    const card = page.getByTestId("schema-card");
+    const db = () => rows(`security_rules?project_id=eq.${projectId}&kind=eq.schema&select=id,enabled,config`) as Promise<{ id: string; enabled: boolean; config: { schema: Record<string, unknown> } }[]>;
+    await expect(card.getByText("No schema saved yet.")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Save" })).toBeDisabled();
+    await card.getByRole("button", { name: "Start from an example" }).click();
+    await expect(card.getByLabel("JSON schema")).toHaveValue(/"required": \["answer"\]/);
+
+    // not JSON, then a keyword the gateway does not understand (the database names it)
+    await card.getByLabel("JSON schema").fill("{ nope");
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(card.getByText("That is not valid JSON")).toBeVisible();
+    await card.getByLabel("JSON schema").fill('{"type":"object","pattern":"^a"}');
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(card.getByText(/The keyword "pattern" is not supported/)).toBeVisible();
+    expect(await db()).toHaveLength(0);
+
+    // a good one
+    await card.getByLabel("JSON schema").fill('{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}');
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Saved. Gateways pick it up within a minute.").first()).toBeVisible();
+    await expect(card.getByRole("button", { name: "Save" })).toBeDisabled();
+    let r = await db();
+    expect(r).toHaveLength(1);
+    expect(r[0].enabled).toBe(true);
+    expect(r[0].config.schema).toMatchObject({ type: "object", required: ["answer"] });
+    expect(((await effective()) as unknown as { schema?: { type: string } }).schema?.type).toBe("object"); // what the gateway reads
+
+    // switch it off: the gateway no longer gets it; the same row is kept (one per project)
+    const sw = card.getByRole("switch", { name: "Required answer format: on or off" });
+    await sw.click();
+    await expect(sw).toHaveAttribute("aria-checked", "false");
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Saved, and switched off.").first()).toBeVisible();
+    r = await db();
+    expect(r).toHaveLength(1);
+    expect(r[0].enabled).toBe(false);
+    expect(((await effective()) as unknown as { schema?: unknown }).schema).toBeUndefined();
+
+    // removing asks first
+    await card.getByRole("button", { name: "Remove the schema" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    expect(await db()).toHaveLength(1);
+    await card.getByRole("button", { name: "Remove the schema" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(card.getByText("No schema saved yet.")).toBeVisible();
+    expect(await db()).toHaveLength(0);
+
+    // leave one in place so the accessibility tests below see a filled card
+    await card.getByLabel("JSON schema").fill('{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}');
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Saved. Gateways pick it up within a minute.").first()).toBeVisible();
   });
 
   for (const theme of ["light", "dark"] as const) {

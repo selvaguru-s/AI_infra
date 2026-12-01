@@ -1116,3 +1116,23 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Only RULE checks in BLOCK mode are held. The two model checks would put a sidecar call into every window; mask mode would mean rewriting held JSON events in three formats. Both stay watched after the stream, and the page says so. Revisit if an owner wants them.
 - A cut ends with one error event in the caller's format and closes the upstream request. The caller has already received the earlier, checked windows; that cannot be undone and the message says "stopped", not "withheld".
 - A stream longer than 128 KB (maxSecBody) is held and checked only up to that size, then released unchecked and noted in the trace. Chosen over re-reading ever longer text on every window (quadratic) or cutting long answers.
+
+## 2026-12-01: G13a topic and keyword rules (G13 split in two)
+
+- The owner chose a separate rules table over extending the policy JSON. Reason it works well here: a rule is a row, so the organization's rules and a project's rules are different rows and "a project can only add" needs no merge logic at all. The effective policy carries the enabled rules in a compact array so the gateway still makes one read per key.
+- G13 was split: the output JSON schema needs a retry, and a retry is a second paid provider call inside the request. The cascade already solved reservation and carry for exactly that (a doubled reservation, the rejected first answer's cost carried to the final charge), so G13b should reuse it instead of inventing a second money path.
+- Matching is whole words and phrases, ignoring capitals, no regex and no wildcards. The owner's words are quoted, so a "c++" or "a.b" is only itself. This finds the word, not the topic, and the Security page says so.
+- Prompts: only the newest user turn (a banned word in an old turn was already refused or flagged when it was new), never the system prompt (the developer's own text, which often names the very topics it forbids).
+- "Replace" exists only for answers; on a prompt it would be a silent edit of what the person said. It is stored with a sentence and validated by the database.
+- The streaming switch used to be dropped by the database merge when no guardrail was on (it meant nothing then). With rules it does mean something, so the effective policy now adds it back whenever rules exist (migration 20261201000002). Found by the e2e: the first stream was delivered instead of cut.
+- Rule names are the owner's own words and are stored as the label of security events and shown in refusals; what a person typed is never stored or echoed.
+
+## 2026-12-01: G13b output JSON schema
+
+- The retry is a second PAID call inside one request, so it reuses the cascade's money design instead of a new one: reserve for two calls up front (a synthetic attempt at twice the dearest route) and carry the thrown-away first answer into the final settlement. Consequences, all tested: a budget or credit balance that cannot cover two worst-case calls is refused up front (402), a retry settles to the sum of the two real calls, and an answer that is still wrong is refused but billed (the model did the work).
+- One retry, not more: a second failure is more likely a schema the model cannot satisfy than bad luck, and every extra call is the customer's money. The correction message carries the first answer and a short statement of the first mismatch (a path and a reason), never anything from the schema's owner beyond property names.
+- Own checker for a small subset of JSON Schema, not a library: the subset is what an owner needs for "answer in this shape", the database refuses everything else with a sentence (a keyword is never silently ignored), and no new dependency lands in the request path. `pattern`, `format`, `$ref`, `oneOf`, `allOf` are the first things to add if owners ask.
+- Only non-streamed /v1/chat/completions. A stream is on its way before it can be judged; /v1/messages and /v1/responses need their own retry builders (different request shapes). A request with a cascade is checked once and refused without a retry rather than mixing two retry mechanisms.
+- The schema check runs first among the output steps: a later step may change the text (a mask, a topic rule's replacement sentence) and the schema is about what the MODEL produced.
+- One schema per project and never for the whole organization: an organization-wide shape would break projects that want different shapes, and "never weaker" does not apply (a schema is a format, not a protection).
+- A fenced ```json block is accepted (models add it habitually); any other text around the JSON is not.

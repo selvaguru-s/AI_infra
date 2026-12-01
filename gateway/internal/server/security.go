@@ -90,7 +90,8 @@ func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, bod
 	harmWatch := harmOn && !harmWait
 	_, harmOut := guard.HarmPolicy(key.Security, guard.Out)
 	rec := recOf(r)
-	if rec != nil && (len(in) > 0 || len(out) > 0 || injOn || harmOn || harmOut) {
+	inRules := guard.TopicRulesFor(key.Security, guard.In)
+	if rec != nil && (len(in) > 0 || len(out) > 0 || injOn || harmOn || harmOut || key.Security.HasRules()) {
 		rec.SecPolicy = key.Security // the sink needs it for the answer side too
 	}
 	if agent := guard.AgentModes(key.Security); len(agent) > 0 && rec != nil { // G11: the answer is compared with the system prompt and the sites of this request
@@ -99,7 +100,7 @@ func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, bod
 			rec.AgentSystem, rec.AgentHosts = guard.NewAgentContext(api, body)
 		}
 	}
-	if len(in) == 0 && !injOn && !harmOn {
+	if len(in) == 0 && !injOn && !harmOn && len(inRules) == 0 {
 		tr.Event("guardrails.input", "ok", "policy", "none")
 		return body, true
 	}
@@ -136,6 +137,25 @@ func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, bod
 		}
 		if nb != nil {
 			body, result = nb, "masked"
+		}
+	}
+	// (1b) the owner's topic and keyword rules (words, no model: they run here whatever the action)
+	if len(inRules) > 0 {
+		if segs, err := guard.InputSegments(api, body, guard.ProfileHarmIn); err == nil {
+			texts := make([]string, len(segs))
+			for i, sg := range segs {
+				texts[i] = sg.Text
+			}
+			vs := guard.TopicVerdicts(inRules, guard.In, texts)
+			if rec != nil && len(vs) > 0 {
+				rec.Verdicts = append(rec.Verdicts, vs...)
+				rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+			}
+			if guard.Blocked(vs) {
+				writeErrorCode(w, r, http.StatusBadRequest, kindBadRequest, "blocked_by_security_policy",
+					"This request was blocked by your organization's security policy because it contains "+guard.Summary(vs, guard.Block)+". Rephrase it and try again.")
+				return refuse(oBlocked)
+			}
 		}
 	}
 	// (2) names and addresses, by the model
@@ -534,7 +554,9 @@ func (d Deps) guardOutput(r *http.Request, key *keystore.KeyInfo, api string, bo
 	if key != nil && key.Security != nil {
 		agentM = guard.AgentModes(key.Security)
 	}
-	if (len(modes) == 0 && !harmOn && len(agentM) == 0) || gapi == "" {
+	outRules := guard.TopicRulesFor(key.Security, guard.Out)
+	outSchema := api == "openai" && schemaFor(key) != nil
+	if (len(modes) == 0 && !harmOn && len(agentM) == 0 && len(outRules) == 0 && !outSchema) || gapi == "" {
 		tr.Event("guardrails.output", "ok", "policy", "none")
 		return body, nil
 	}
@@ -549,6 +571,18 @@ func (d Deps) guardOutput(r *http.Request, key *keystore.KeyInfo, api string, bo
 		}
 		tr.Event("guardrails.output", result, "findings", flags)
 	}()
+	// (0a) the project's output JSON schema (G13b): the answer was asked for again once if it did not match; what is still wrong is refused, never delivered or cached
+	if outSchema {
+		if problem, checked := schemaProblem(schemaFor(key), body); checked && problem != "" {
+			if rec != nil {
+				rec.Verdicts = append(rec.Verdicts, reqlog.Verdict{Guardrail: guard.OutputSchema, Source: guard.SourceRules, Label: "invalid", Action: guard.Block, Stage: guard.Out, Count: 1, Score: 1})
+				rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+			}
+			result = "blocked"
+			return body, &secRefusal{status: http.StatusBadGateway, kind: kindUpstream, code: codeInvalidSchema,
+				msg: "The model's answer did not match the JSON format your project requires, even after one retry (" + problem + "). Nothing was delivered; both calls are billed."}
+		}
+	}
 	// (0b) agent and tool abuse: rules only, so they run here whatever the mode (a flag is a verdict on the record, no waiting involved)
 	if len(agentM) > 0 {
 		var ac guard.AgentContext
@@ -567,6 +601,26 @@ func (d Deps) guardOutput(r *http.Request, key *keystore.KeyInfo, api string, bo
 		}
 		if nb != nil {
 			body, result = nb, "masked"
+		}
+	}
+	// (0c) the owner's topic and keyword rules on the answer: a refusal, or the answer replaced by the rule's sentence
+	if len(outRules) > 0 {
+		if text := guard.AnswerText(gapi, false, body); text != "" {
+			vs := guard.TopicVerdicts(outRules, guard.Out, []string{text})
+			if rec != nil && len(vs) > 0 {
+				rec.Verdicts = append(rec.Verdicts, vs...)
+				rec.GuardrailFlags = guard.Flags(rec.Verdicts)
+			}
+			if guard.Blocked(vs) {
+				result = "blocked"
+				return body, &secRefusal{status: http.StatusBadRequest, kind: kindBadRequest, code: "blocked_by_security_policy",
+					msg: "The answer was withheld by your organization's security policy because it contains " + guard.Summary(vs, guard.Block) + "."}
+			}
+			if reply := guard.ReplyFor(outRules, vs); reply != "" {
+				if nb := guard.ReplaceAnswer(gapi, body, reply); nb != nil {
+					body, result = nb, "replaced"
+				}
+			}
 		}
 	}
 	if !modes.Inline() && !piiWait && !harmWait { // nothing works inside the request: copy the bytes for the background checks
@@ -706,7 +760,7 @@ func secStreamWanted(key *keystore.KeyInfo) bool {
 		return false
 	}
 	_, harm := guard.HarmPolicy(key.Security, guard.Out)
-	return len(guard.ModesFor(key.Security, guard.Out)) > 0 || harm || len(guard.AgentModes(key.Security)) > 0
+	return len(guard.ModesFor(key.Security, guard.Out)) > 0 || harm || len(guard.AgentModes(key.Security)) > 0 || len(guard.TopicRulesFor(key.Security, guard.Out)) > 0
 }
 
 // recSecStream keeps the captured stream for the background check. Nothing is kept when the capture overflowed.
@@ -863,6 +917,7 @@ func (s *securitySink) one(rec reqlog.Record) {
 			vs = append(vs, s.harmVerdicts(g, guard.Out, guard.KindAnswer, func() []string { return []string{guard.AnswerText(rec.API, rec.SecStream, rec.SecOut)} })...)
 		}
 		if rec.SecStream { // a non-stream answer was checked for these while the request waited (they are rules); a stream can only be watched
+			vs = append(vs, guard.Cap(guard.TopicVerdicts(guard.TopicRulesFor(rec.SecPolicy, guard.Out), guard.Out, []string{guard.AnswerText(rec.API, true, rec.SecOut)}), guard.Flag)...)
 			av, _ := guard.CheckAgent(rec.API, true, rec.SecOut, guard.AgentContext{System: rec.AgentSystem, Hosts: rec.AgentHosts}, guard.AgentModes(rec.SecPolicy))
 			vs = append(vs, guard.Cap(av, guard.Flag)...)
 		}

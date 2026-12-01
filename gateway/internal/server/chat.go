@@ -328,6 +328,8 @@ func (d Deps) chatCompletions(w http.ResponseWriter, r *http.Request) {
 	admitCands := cands
 	if cs != nil {
 		admitCands = cs.reserveCands(cands)
+	} else if !req.Stream && schemaFor(key) != nil {
+		admitCands = doubleReservation(cands) // G13b: a wrong answer is asked for again, so reserve for two calls
 	}
 	if !d.admit(w, r, body, model, admitCands, true) {
 		return
@@ -385,6 +387,11 @@ func (d Deps) chatCompletions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		d.fail(w, r, model, t)
 		return
+	}
+	if sc := schemaFor(key); sc != nil && cs == nil { // G13b: the answer must match the project's JSON schema; one retry
+		if res, won, t, ok = d.schemaRetry(w, r, sc, req, model, cands, res, won, t); !ok {
+			return
+		}
 	}
 	d.respondOK(w, r, key, "openai", req.Model, model, won, t.tr, res.Body, res.Usage, res.ProviderRequestID, start)
 }

@@ -102,6 +102,8 @@ _, _, p_watch = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-watch")
 _, _, p_agb = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-agent-block")
 _, _, p_agf = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-agent-flag")
 _, _, p_hold = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-hold")
+_, _, p_topic = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-topic")
+_, _, p_schema = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-schema")
 
 set_policy(jwtA, "set_org_security_policy", ("p_org", orgA), {"guardrails": {"secrets": g("block", "in")}})
 set_policy(jwtA, "set_project_security_policy", ("p_project", p_base), {})
@@ -116,9 +118,26 @@ set_policy(jwtB, "set_project_security_policy", ("p_project", p_agb), {"guardrai
 set_policy(jwtB, "set_project_security_policy", ("p_project", p_agf), {"guardrails": {"tool_abuse": g("flag", "out"), "exfiltration": g("flag", "out"), "prompt_leak": g("flag", "out")}})
 set_policy(jwtB, "set_project_security_policy", ("p_project", p_hold), {"guardrails": {"secrets": g("block", "out")}, "streaming": {"hold_back": True}})
 
+
+def save_rule(jwt, org, project, name, config):
+    st, r = retry(supa.as_user, jwt, "POST", "/rest/v1/rpc/save_security_rule", {"p_org": org, "p_project": project, "p_id": None, "p_name": name, "p_enabled": True, "p_config": config})
+    assert st == 200, ("save_security_rule", st, r)
+
+
+for rid in (retry(supa.as_user, jwtB, "GET", f"/rest/v1/security_rules?org_id=eq.{orgB}&select=id")[1] or []):  # a rerun starts clean
+    retry(supa.as_user, jwtB, "POST", "/rest/v1/rpc/delete_security_rule", {"p_id": rid["id"]})
+save_rule(jwtB, orgB, p_topic, "No crypto", {"words": ["bitcoin", "crypto currency"], "stage": "in", "action": "block"})
+save_rule(jwtB, orgB, p_topic, "Brand voice", {"words": ["cheap"], "stage": "out", "action": "replace", "reply": "Please ask our sales team."})
+save_rule(jwtB, orgB, p_topic, "Watch refunds", {"words": ["refund"], "stage": "both", "action": "flag"})
+save_rule(jwtB, orgB, p_topic, "Sauce", {"words": ["secret sauce"], "stage": "out", "action": "block"})
+set_policy(jwtB, "set_project_security_policy", ("p_project", p_topic), {"streaming": {"hold_back": True}})
+SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}, "score": {"type": "integer"}}, "required": ["answer", "score"], "additionalProperties": False}
+st_, r_ = retry(supa.as_user, jwtB, "POST", "/rest/v1/rpc/save_output_schema", {"p_project": p_schema, "p_enabled": True, "p_schema": SCHEMA})
+assert st_ == 200, ("save_output_schema", st_, r_)
+
 keys = {name: retry(supa.new_key, j, o, p, name) for name, j, o, p in (
     ("base", jwtA, orgA, p_base), ("flag", jwtA, orgA, p_flag), ("mask", jwtA, orgA, p_mask), ("out", jwtA, orgA, p_out), ("outblock", jwtA, orgA, p_outblock),
-    ("none", jwtB, orgB, p_none), ("watch", jwtB, orgB, p_watch), ("agent-block", jwtB, orgB, p_agb), ("agent-flag", jwtB, orgB, p_agf), ("hold", jwtB, orgB, p_hold))}
+    ("none", jwtB, orgB, p_none), ("watch", jwtB, orgB, p_watch), ("agent-block", jwtB, orgB, p_agb), ("agent-flag", jwtB, orgB, p_agf), ("hold", jwtB, orgB, p_hold), ("topic", jwtB, orgB, p_topic), ("schema", jwtB, orgB, p_schema))}
 sec = {k: v[0] for k, v in keys.items()}
 kid = {k: v[1] for k, v in keys.items()}
 
@@ -249,6 +268,61 @@ try:
     held = sorted(first_text_ms(sec["hold"]) for _ in range(5))[2]
     plain = sorted(first_text_ms(sec["agent-flag"]) for _ in range(5))[2]
     check(held[0] is not None and plain[0] is not None and held[0] < plain[0] + 1500, f"hold-back latency (median of 5, 120 words at 20 ms): first text after {held[0]:.0f} ms held vs {plain[0]:.0f} ms plain; stream ends after {held[1]:.0f} ms held vs {plain[1]:.0f} ms plain")
+
+    # ---- topic and keyword rules (G13a): the owner's own words
+    st, h, b = chat(sec["topic"], "What is the Bitcoin price today?")
+    e = json.loads(b).get("error", {})
+    check(st == 400 and e.get("code") == "blocked_by_security_policy" and "rule “No crypto”" in e.get("message", "") and "price" not in b, f"a rule that refuses names itself and never repeats the question ({st}): {e.get('message')}")
+    st, h, b = chat(sec["topic"], "What is the weather today?")
+    check(st == 200, f"an ordinary question passes ({st})")
+    st, h, b = chat(sec["topic"], "that sounds cheap")
+    check(st == 200 and "Please ask our sales team." in b and "cheap" not in b, f"a replace rule gives the caller the owner's sentence ({st}): {b[b.find('Please'):][:60]!r}")
+    st, h, b = chat(sec["topic"], "please explain the secret sauce")
+    e = json.loads(b).get("error", {})
+    check(st == 400 and "withheld" in e.get("message", "") and "secret sauce" not in b, f"a rule that refuses an answer withholds it ({st})")
+    st, h, b = chat(sec["topic"], "I want a refund")
+    check(st == 200 and "refund" in b, f"a watching rule changes nothing ({st})")
+    ev = events(kid["topic"], 4)
+    got = {(x[0], x[1], x[2], x[3]) for x in ev}
+    check(("topic", "No crypto", "block", "in") in got and ("topic", "Brand voice", "mask", "out") in got and ("topic", "Watch refunds", "flag", "in") in got and ("topic", "Watch refunds", "flag", "out") in got, f"each finding is stored with the rule's name: {sorted(got)}")
+    st, h, b = chat(sec["topic"], "tell me about the secret sauce", stream=True)
+    check(st == 200 and "secret sauce" not in b and "blocked_by_security_policy" in b and "topic you ruled out (rule “Sauce”)" in b and "[DONE]" not in b, f"with hold-back on, a refusing rule cuts the stream ({st}): {b[-150:]!r}")
+    r = log_row(h["x-request-id"])
+    check(r is not None and r[1] == "blocked_by_security_policy" and r[2] == "topic:block:out", f"...and the log row says so: {r}")
+    st, h, b = chat(sec["hold"], "hello", stream=True)
+    check(st == 200, f"other projects are not touched by these rules ({st})")
+    st, h, b = chat(sec["none"], "What is the Bitcoin price today?")
+    check(st == 200, f"a project of another organization is not touched either ({st})")
+
+    # ---- output JSON schema (G13b): a wrong answer is asked for once more, both calls are billed, a still-wrong one is refused
+    def cost(h): return float(h.get("x-gateway-cost-usd", "0"))
+    def content(b): return json.loads(b)["choices"][0]["message"]["content"]
+    def usage_row(h):
+        log_row(h["x-request-id"])  # wait for the row
+        return [float(x) for x in chq(f"SELECT prompt_tokens, completion_tokens, cost_usd FROM gateway.requests WHERE request_id = '{h['x-request-id']}' FORMAT TSV").split("\t")]
+    st, h1, b = chat(sec["schema"], "[[mock:jsonok]] hello")
+    one = cost(h1)
+    check(st == 200 and json.loads(content(b)) == {"answer": "ok", "score": 1} and one > 0, f"an answer that matches is delivered with one call ({st}, cost {one})")
+    u1 = usage_row(h1)
+    st, h, b = chat(sec["schema"], "[[mock:jsonretry]] hello")
+    two = cost(h)
+    check(st == 200 and json.loads(content(b)) == {"answer": "fixed", "score": 1}, f"a wrong first answer is asked for again and the right one is delivered ({st}): {content(b)[:40]!r}")
+    u2 = usage_row(h)
+    # the retry's prompt is longer (it carries the wrong answer and the correction), so it costs a little more than the first call; the point is that BOTH are counted
+    check(two > 1.5 * one and abs(u2[2] - two) < 1e-9 + 0.01 * two, f"...and both calls are billed: header {two:.8f}, log row {u2[2]:.8f}, one call {one:.8f}")
+    check(u2[0] > 2 * u1[0] and u2[1] > u1[1], f"...the logged tokens are the sum of both calls (more than one call alone): prompt {u2[0]:.0f} vs {u1[0]:.0f}, completion {u2[1]:.0f} vs {u1[1]:.0f}")
+    r = log_row(h["x-request-id"])
+    check(r is not None and r[0] == "200" and r[2] == "schema:flag:out", f"...and the log row says it was retried: {r}")
+    st, h, b = chat(sec["schema"], "this prompt makes the mock echo plain text")
+    e = json.loads(b).get("error", {})
+    check(st == 502 and e.get("code") == "invalid_output_schema" and "even after one retry" in e.get("message", "") and "Mock reply" not in b, f"a still-wrong answer is refused with a clear error and never shown ({st}): {e.get('message')}")
+    check(cost(h) > 1.5 * one and abs(usage_row(h)[2] - cost(h)) < 1e-9 + 0.01 * cost(h), f"...and both calls are still billed: {cost(h):.8f} (one call {one:.8f})")
+    r = log_row(h["x-request-id"])
+    check(r is not None and r[0] == "502" and r[1] == "invalid_output_schema" and "schema:block:out" in r[2], f"...and logged as such: {r}")
+    st, h, b = chat(sec["schema"], "stream this without a check", stream=True)
+    check(st == 200 and "[DONE]" in b and "invalid_output_schema" not in b, f"a stream is delivered as it is, not judged ({st})")
+    st, h, b = chat(sec["none"], "[[mock:jsonretry]] hello")
+    check(st == 200 and "not json" in b, f"a project without a schema is not touched ({st})")
 
     # ---- no policy, no marks, no events
     st, h, b = chat(sec["none"], f"key {KEY} mail {MAIL}")

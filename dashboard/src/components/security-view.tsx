@@ -12,14 +12,17 @@ import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { Label } from "@gateway/ui/components/ui/label";
 import { Switch } from "@gateway/ui/components/ui/switch";
+import { SecurityRulesCard } from "@/components/security-rules-card";
+import { SecuritySchemaCard } from "@/components/security-schema-card";
+import type { RuleRow, SchemaState } from "@/lib/security-rules";
 import {
   buildPolicy, entryMode, FAIL_LABEL, GUARDRAIL_TEXT, guardrailName, isEnforced, MODE_HINT, MODE_LABEL, onModes, samePolicy, setField, setMode, STAGE_LABEL, summary, whyDifferent,
   type CatalogItem, type Fail, type Mode, type Policy, type Stage,
 } from "@/lib/security-policy";
 
 /** Phase 4 G3: the Security page. Two cards with the same editor: the organization's baseline, and the current project's own settings. */
-export function SecurityView({ catalog, orgName, project, orgPolicy, projectPolicy, effective, canEditOrg, canEditProject, error }: {
-  catalog: CatalogItem[]; orgName: string; project: { name: string } | null; orgPolicy: Policy; projectPolicy: Policy; effective: Policy;
+export function SecurityView({ catalog, orgName, project, orgPolicy, projectPolicy, effective, orgRules, projectRules, schema, canEditOrg, canEditProject, error }: {
+  catalog: CatalogItem[]; orgName: string; project: { name: string } | null; orgPolicy: Policy; projectPolicy: Policy; effective: Policy; orgRules: RuleRow[]; projectRules: RuleRow[]; schema: SchemaState;
   canEditOrg: boolean; canEditProject: boolean; error: string | null;
 }) {
   return (
@@ -28,19 +31,24 @@ export function SecurityView({ catalog, orgName, project, orgPolicy, projectPoli
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <Alert>
         <ShieldCheck aria-hidden />
-        <AlertTitle>The checks are being switched on one at a time</AlertTitle>
+        <AlertTitle>Start by watching</AlertTitle>
         <AlertDescription>
-          You can choose your settings now. They are saved, and each one starts to apply the day its check goes live. A guardrail marked
-          “Not active yet” does nothing for now. Changes reach the gateway within a minute.
+          Every guardrail below has a working check. Begin with “Watch only” and look at what it finds on the Security events before you choose “Refuse the request”.
+          Changes reach the gateway within a minute.
         </AlertDescription>
       </Alert>
       <PolicyCard
         scope="org" title={`Organization baseline: ${orgName}`} description="Applies to every project. Projects can add to it, but cannot switch off or lower anything set here."
         catalog={catalog} saved={orgPolicy} effective={null} canEdit={canEditOrg} />
+      <SecurityRulesCard scope="org" rows={orgRules} canEdit={canEditOrg} />
       {project ? (
+        <>
         <PolicyCard
           scope="project" title={`This project: ${project.name}`} description="Extra settings for this project only. What actually applies is the stricter of this and the organization baseline."
           catalog={catalog} saved={projectPolicy} effective={effective} canEdit={canEditProject} />
+          <SecurityRulesCard scope="project" rows={projectRules} canEdit={canEditProject} />
+          <SecuritySchemaCard key={project.name} initial={schema} canEdit={canEditProject} />
+        </>
       ) : (
         <Card><CardHeader><CardTitle>This project</CardTitle><CardDescription>Select a project (top bar) to set rules for just that project.</CardDescription></CardHeader></Card>
       )}

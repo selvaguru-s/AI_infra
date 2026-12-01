@@ -32,9 +32,10 @@ var errHeldCut = errors.New("stream cut by the security policy")
 type streamHold struct {
 	api      string // the guard name of the caller's format
 	now      func() time.Time
-	rules    guard.Modes // block-mode rule guardrails on answers
-	harm     bool        // the harmful-content phrases are in block mode on answers
-	agent    guard.Modes // block-mode agent guardrails
+	rules    guard.Modes          // block-mode rule guardrails on answers
+	harm     bool                 // the harmful-content phrases are in block mode on answers
+	agent    guard.Modes          // block-mode agent guardrails
+	topics   []keystore.TopicRule // the topic rules that refuse; a "replace" rule cannot rewrite a held stream and only watches
 	ac       guard.AgentContext
 	queue    [][]byte // events not yet sent
 	prev     int      // how many events at the front of the queue were already covered by a check
@@ -44,7 +45,6 @@ type streamHold struct {
 	off      bool // checking stopped (the stream was longer than we hold): everything now passes
 	cut      bool
 	checks   int
-	verdict  []reqlog.Verdict // what the cutting check found
 	verdicts []reqlog.Verdict // what the cutting check found
 }
 
@@ -77,7 +77,12 @@ func newStreamHold(key *keystore.KeyInfo, rec *reqlog.Record, kind string, now f
 			h.agent[id] = mode
 		}
 	}
-	if len(h.rules) == 0 && !h.harm && len(h.agent) == 0 {
+	for _, r := range guard.TopicRulesFor(key.Security, guard.Out) {
+		if r.Action == "block" {
+			h.topics = append(h.topics, r)
+		}
+	}
+	if len(h.rules) == 0 && !h.harm && len(h.agent) == 0 && len(h.topics) == 0 {
 		return nil
 	}
 	if rec != nil {
@@ -165,6 +170,9 @@ func (h *streamHold) check() []reqlog.Verdict {
 	}
 	if len(h.agent) > 0 {
 		vs = append(vs, guard.CheckAgentHeld(h.api, h.all, h.ac, h.agent)...)
+	}
+	if len(h.topics) > 0 && text != "" {
+		vs = append(vs, guard.TopicVerdicts(h.topics, guard.Out, []string{text})...)
 	}
 	return keepBlocks(vs)
 }

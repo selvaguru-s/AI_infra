@@ -221,6 +221,7 @@ func Summary(vs []reqlog.Verdict, onlyAction string) string {
 		parts = append(parts, "harmful content ("+harmWords(harm)+")")
 	}
 	parts = append(parts, agentWords(vs, onlyAction)...)
+	parts = append(parts, topicWords(vs, onlyAction)...)
 	return strings.Join(parts, ", ")
 }
 

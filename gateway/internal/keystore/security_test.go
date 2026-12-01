@@ -162,3 +162,20 @@ func TestPolicySurvivesTheRedisCache(t *testing.T) {
 		t.Fatalf("no policy adds nothing to the cached JSON: %s", b)
 	}
 }
+
+func TestParseSecurityPolicyWithAnOutputSchema(t *testing.T) {
+	p := ParseSecurityPolicy([]byte(`{"v":1,"guardrails":{},"schema":{"type":"object","required":["a"]}}`))
+	if p == nil || !p.Active() || string(p.Schema) != `{"type":"object","required":["a"]}` {
+		t.Fatalf("a schema alone is a policy: %+v", p)
+	}
+	b, _ := json.Marshal(p)
+	var back SecurityPolicy
+	if json.Unmarshal(b, &back) != nil || string(back.Schema) != `{"type":"object","required":["a"]}` {
+		t.Fatalf("the key cache keeps it through JSON: %s", b)
+	}
+	for _, none := range []string{`{"v":1,"guardrails":{},"schema":null}`, `{"v":1,"guardrails":{},"schema":[]}`, `{"v":1,"guardrails":{},"schema":"x"}`} {
+		if ParseSecurityPolicy([]byte(none)) != nil {
+			t.Errorf("%s is no policy", none)
+		}
+	}
+}
