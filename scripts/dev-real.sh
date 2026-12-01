@@ -4,6 +4,7 @@
 #   * stops the workers that call models on their own: monitorworker (judges live traffic) and evalworker (runs queued evaluations)
 #   * switches off the use-case labelling, which would call an embedding model you have not deployed
 # Only the models you deployed on that resource work (today: gpt-6-sol); any other model name answers an error from Azure.
+# The security sidecar (mock mode unless dev-up was started with GUARD_MODE=onnx) is reused, so the guardrails keep working.
 # Go back to the mock with scripts/dev-up.sh (restarts everything on the mock).
 set -euo pipefail
 . "$(dirname "$0")/paths.sh"
@@ -13,6 +14,11 @@ pkill -x monitorworker 2>/dev/null || true
 pkill -x evalworker 2>/dev/null || true
 pkill -x gateway 2>/dev/null || true
 for _ in $(seq 1 20); do ss -ltn | grep -q ":8086 " || break; sleep 0.3; done
+# the security sidecar dev-up started (Phase 4, G6): without its address the model guardrails (prompt injection, harmful content, names) cannot run, and a guardrail
+# that refuses or fails closed would turn every request into "could not be checked"
+GUARD_SIDECAR_URL=""
+curl -fs -m 2 http://127.0.0.1:8095/healthz >/dev/null 2>&1 && GUARD_SIDECAR_URL=http://127.0.0.1:8095
+export GUARD_SIDECAR_URL
 AZURE_OPENAI_API_KEY="$R1_AZURE_KEY" AZURE_OPENAI_BASE_URL="$R1_AZURE_BASE_URL" \
   AZURE_EASTUS2_API_KEY=unused AZURE_EASTUS2_BASE_URL=http://127.0.0.1:9 \
   USECASE_ENABLED=0 SEMANTIC_CACHE_TIMEOUT_MS=2000 CLICKHOUSE_URL=http://localhost:8123 BILLING_DUMMY_SECRET=${BILLING_DUMMY_SECRET:-dev-dummy-secret} \

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAYS_LABEL, headline, parseEventFilters, shapeCompare, shapeDays, shapeKeys, shapeTotals, shapeTypes, shapeUsers, typeLabel } from "./security-events-shape";
+import { coverageSentence, DAYS_LABEL, headline, parseEventFilters, shapeCompare, shapeCoverage, shapeDays, shapeKeys, shapeTotals, shapeTypes, shapeUsers, typeLabel } from "./security-events-shape";
 
 describe("security events shaping", () => {
   it("reads the filters, falling back to the safe defaults", () => {
@@ -46,5 +46,13 @@ describe("security events shaping", () => {
     expect(headline(t, 7)).toBe("Last 7 days: 2 refused, 0 changed, 4 only watched.");
     expect(headline(shapeTotals([]), 1)).toBe("Nothing was found in the last 24 hours.");
     expect(DAYS_LABEL[30]).toBe("Last 30 days");
+  });
+  it("works out how many of the requests that needed a model check were really checked", () => {
+    expect(shapeCoverage({ needed: 200, unchecked: 50 })).toEqual({ needed: 200, unchecked: 50, checked: 150, checkedPct: 75 });
+    expect(shapeCoverage({ needed: 3, unchecked: 1 }).checkedPct).toBe(66.7);
+    expect(shapeCoverage({ needed: 5, unchecked: 9 })).toMatchObject({ unchecked: 5, checkedPct: 0 }); // never more unchecked than needed
+    expect(shapeCoverage(undefined)).toEqual({ needed: 0, unchecked: 0, checked: 0, checkedPct: null });
+    expect(coverageSentence(shapeCoverage({ needed: 1204, unchecked: 36 }))).toBe("The model checks ran for 97% of the 1,204 requests that needed one; 36 could not be checked.");
+    expect(coverageSentence(shapeCoverage(undefined))).toMatch(/No request in this time needed a model security check/);
   });
 });

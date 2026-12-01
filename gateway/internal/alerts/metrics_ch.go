@@ -93,11 +93,31 @@ func (c *ClickHouseMetrics) SpendInHour(ctx context.Context, org, project, model
 func (c *ClickHouseMetrics) SecurityBlocked(ctx context.Context, org, project string, from, to time.Time) (int64, error) {
 	w, p := scope(org, project, "")
 	p["from"], p["to"] = from.UTC().Format("2006-01-02 15:04:05.000"), to.UTC().Format("2006-01-02 15:04:05.000")
-	out, err := c.query(ctx, "SELECT uniqExact(request_id) FROM gateway.security_events WHERE "+w+" AND action = 'block' AND created_at >= parseDateTime64BestEffort({from:String}, 3, 'UTC') AND created_at < parseDateTime64BestEffort({to:String}, 3, 'UTC')", p)
+	out, err := c.query(ctx, "SELECT uniqExact(request_id) FROM gateway.security_events WHERE "+w+" AND action = 'block' AND label != 'unavailable' AND created_at >= parseDateTime64BestEffort({from:String}, 3, 'UTC') AND created_at < parseDateTime64BestEffort({to:String}, 3, 'UTC')", p)
 	if err != nil {
 		return 0, err
 	}
 	return strconv.ParseInt(out, 10, 64)
+}
+
+// SecurityCoverage: of the requests in [from, to) that needed a MODEL security check (requests.sec_model = 1), how many had a check that could not run (a
+// security_events row labelled "unavailable": a sidecar that was down, slow, busy or missing). A request counts once. Used by the "security checks not running" rule.
+func (c *ClickHouseMetrics) SecurityCoverage(ctx context.Context, org, project string, from, to time.Time) (int64, int64, error) {
+	w, p := scope(org, project, "")
+	p["from"], p["to"] = from.UTC().Format("2006-01-02 15:04:05.000"), to.UTC().Format("2006-01-02 15:04:05.000")
+	win := " AND created_at >= parseDateTime64BestEffort({from:String}, 3, 'UTC') AND created_at < parseDateTime64BestEffort({to:String}, 3, 'UTC')"
+	needed := "SELECT request_id FROM gateway.requests WHERE " + w + " AND sec_model = 1 AND source IN ('', 'app')" + win
+	out, err := c.query(ctx, "SELECT (SELECT count() FROM ("+needed+")), (SELECT uniqExact(request_id) FROM gateway.security_events WHERE "+w+" AND label = 'unavailable'"+win+" AND request_id IN ("+needed+"))", p)
+	if err != nil {
+		return 0, 0, err
+	}
+	f := strings.Split(out, "\t")
+	if len(f) != 2 {
+		return 0, 0, fmt.Errorf("unexpected answer %q", out)
+	}
+	n, _ := strconv.ParseInt(f[0], 10, 64)
+	u, _ := strconv.ParseInt(f[1], 10, 64)
+	return n, u, nil
 }
 
 func (c *ClickHouseMetrics) ServerErrorRate(ctx context.Context, org, project, model string, since time.Time) (int64, int64, error) {

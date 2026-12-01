@@ -1,8 +1,8 @@
 import "server-only";
 import { chQuery } from "@/lib/clickhouse";
 import {
-  shapeCompare, shapeDays, shapeKeys, shapeTotals, shapeTypes, shapeUsers,
-  type CompareRaw, type DayRowRaw, type EventFilters, type KeyRowRaw, type OutcomeRow, type TypeRow, type UserRowRaw,
+  shapeCompare, shapeCoverage, shapeDays, shapeKeys, shapeTotals, shapeTypes, shapeUsers,
+  type CompareRaw, type CoverageRaw, type DayRowRaw, type EventFilters, type KeyRowRaw, type OutcomeRow, type TypeRow, type UserRowRaw,
 } from "@/lib/security-events-shape";
 
 /**
@@ -19,10 +19,10 @@ const REQ_WHERE = (scope: EventFilters["scope"]) =>
 
 export type SecurityOverview = ReturnType<typeof assemble>;
 
-function assemble(totals: OutcomeRow[], types: TypeRow[], days: DayRowRaw[], keys: KeyRowRaw[], users: UserRowRaw[], compare: CompareRaw | undefined, f: EventFilters) {
+function assemble(totals: OutcomeRow[], types: TypeRow[], days: DayRowRaw[], keys: KeyRowRaw[], users: UserRowRaw[], compare: CompareRaw | undefined, coverage: CoverageRaw | undefined, f: EventFilters) {
   return {
     totals: shapeTotals(totals), types: shapeTypes(types), days: shapeDays(days, f.days, new Date().toISOString().slice(0, 10)),
-    keys: shapeKeys(keys), users: shapeUsers(users), compare: shapeCompare(compare),
+    keys: shapeKeys(keys), users: shapeUsers(users), compare: shapeCompare(compare), coverage: shapeCoverage(coverage),
   };
 }
 
@@ -32,7 +32,7 @@ export async function loadSecurityOverview(orgId: string, projectId: string | nu
   const EV = `FROM gateway.security_events FINAL WHERE ${EVENT_WHERE(scope)}`;
   const joined = (extra: string) => `FROM (SELECT request_id, key_id, action, count FROM gateway.security_events FINAL WHERE ${EVENT_WHERE(scope)}) e
     LEFT JOIN (SELECT request_id, key_prefix, tags FROM gateway.requests WHERE ${REQ_WHERE(scope)}) r ON r.request_id = e.request_id ${extra}`;
-  const [totals, types, days, keys, users, compare] = await Promise.all([
+  const [totals, types, days, keys, users, compare, coverage] = await Promise.all([
     chQuery<OutcomeRow>(`SELECT action, sum(count) AS findings, uniqExact(request_id) AS requests ${EV} GROUP BY action`, p),
     chQuery<TypeRow>(`SELECT guardrail, action, sum(count) AS findings, uniqExact(request_id) AS requests ${EV} GROUP BY guardrail, action`, p),
     chQuery<DayRowRaw>(`SELECT toString(toDate(created_at, 'UTC')) AS day, action, uniqExact(request_id) AS requests ${EV} GROUP BY day, action ORDER BY day`, p),
@@ -44,6 +44,9 @@ export async function loadSecurityOverview(orgId: string, projectId: string | nu
         countIf(guardrail_flags LIKE '%:block:%') AS ours_block, countIf(guardrail_flags != '' AND guardrail_flags NOT LIKE '%:block:%') AS ours_watch,
         countIf(filtered = 'input') AS azure_input, countIf(filtered = 'output') AS azure_output, countIf(filtered != '' AND guardrail_flags != '') AS both
       FROM gateway.requests WHERE ${REQ_WHERE(scope)}`, p),
+    // M1: of the requests that needed a MODEL check, how many had a check that could not run (a security_events row labelled "unavailable")
+    chQuery<CoverageRaw>(`SELECT count() AS needed, uniqExactIf(request_id, request_id IN (SELECT request_id FROM gateway.security_events WHERE ${EVENT_WHERE(scope)} AND label = 'unavailable')) AS unchecked
+      FROM gateway.requests WHERE ${REQ_WHERE(scope)} AND sec_model = 1`, p),
   ]);
-  return assemble(totals, types, days, keys, users, compare[0], f);
+  return assemble(totals, types, days, keys, users, compare[0], coverage[0], f);
 }

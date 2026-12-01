@@ -9,6 +9,7 @@ const OTHER_ORG = "00000000-0000-0000-0000-00000000f1f1";
 const OTHER_PROJECT = "00000000-0000-0000-0000-00000000e2e2";
 const KEY_A = "00000000-0000-0000-0000-0000000000a1";
 const KEY_B = "00000000-0000-0000-0000-0000000000b2";
+const KEY_C = "00000000-0000-0000-0000-0000000000c3";
 let orgId = "";
 let projectId = "";
 const now = Date.now();
@@ -28,17 +29,19 @@ const events: Ev[] = [
   { req: "ev-8", hours: 8, guardrail: "injection", label: "injection.tool_result", action: "flag", key: KEY_B },
   { req: "ev-9", hours: 9, guardrail: "topic", label: "No crypto", action: "flag", key: KEY_B },
   { req: "ev-10", hours: 10, guardrail: "harm", label: "toxic", action: "skipped", key: KEY_B },
+  { req: "unc-1", hours: 2, guardrail: "harm", label: "unavailable", action: "skipped", key: KEY_C }, // the toxicity model could not run for this request (M1)
+  { req: "unc-2", hours: 3, guardrail: "harm", label: "unavailable", action: "skipped", key: KEY_C },
   { req: "ev-old", hours: 24 * 10, guardrail: "secrets", label: "secret", action: "block", key: KEY_A }, // outside 7 days, inside 30
   { req: "ev-other-project", hours: 2, guardrail: "pii", label: "email", action: "flag", key: KEY_B, project: OTHER_PROJECT },
   { req: "ev-other-org", hours: 2, guardrail: "secrets", label: "secret", action: "block", key: KEY_A, org: OTHER_ORG, project: OTHER_PROJECT },
 ];
-type Rq = { req: string; hours: number; flags?: string; filtered?: string; key?: string; user?: string; org?: string; project?: string };
+type Rq = { req: string; hours: number; flags?: string; filtered?: string; key?: string; user?: string; org?: string; project?: string; sec?: boolean };
 const requests: Rq[] = [
-  ...events.map((e) => ({ req: e.req, hours: e.hours, key: e.key, user: e.user, org: e.org, project: e.project, flags: `${e.guardrail}:${e.action === "skipped" ? "flag" : e.action}:in` })),
+  ...events.map((e) => ({ req: e.req, hours: e.hours, key: e.key, user: e.user, org: e.org, project: e.project, sec: true, flags: `${e.guardrail}:${e.action === "skipped" ? "flag" : e.action}:in` })),
   { req: "az-1", hours: 2, filtered: "input" },
   { req: "az-2", hours: 3, filtered: "output" },
   { req: "az-3", hours: 4, filtered: "input" },
-  ...Array.from({ length: 5 }, (_, i) => ({ req: `clean-${i}`, hours: 5 + i })),
+  ...Array.from({ length: 5 }, (_, i) => ({ req: `clean-${i}`, hours: 5 + i, sec: true })),
 ];
 // the same request id twice (ev-4) must count once
 const reqRows = requests.filter((r, i) => requests.findIndex((x) => x.req === r.req) === i);
@@ -83,7 +86,7 @@ test.describe.serial("security events page", () => {
     ].map((e) => JSON.stringify({ ...e, created_at: ago(2), org_id: orgId, project_id: projectId, key_id: KEY_A, api: "chat", model: "gpt-x", source: "llm", stage: "in", count: 1, score: 1 })).join("\n"));
     const rqLines = reqRows.map((r) => JSON.stringify({
       request_id: r.req, created_at: ago(r.hours), org_id: r.org ?? orgId, project_id: r.project ?? projectId, key_id: r.key ?? KEY_A, key_prefix: r.key === KEY_B ? "gw_live_bbbb" : "gw_live_aaaa",
-      api: "chat", model_requested: "gpt-x", model: "gpt-x", provider: "azure-openai", status: 200, tags: r.user ? { user: r.user } : {}, guardrail_flags: r.flags ?? "", filtered: r.filtered ?? "",
+      api: "chat", model_requested: "gpt-x", model: "gpt-x", provider: "azure-openai", status: 200, tags: r.user ? { user: r.user } : {}, guardrail_flags: r.flags ?? "", filtered: r.filtered ?? "", sec_model: r.sec ? 1 : 0,
     }));
     await chExec("INSERT INTO gateway.requests SETTINGS date_time_input_format='best_effort' FORMAT JSONEachRow", rqLines.join("\n"));
     expect(Number(await chExec(`SELECT count() FROM gateway.security_events WHERE org_id = '${orgId}'`))).toBe(events.filter(mine).length + 2); // + the two second-opinion rows seeded above
@@ -98,6 +101,11 @@ test.describe.serial("security events page", () => {
       for (const [tile, action] of [["block", "block"], ["mask", "mask"], ["flag", "flag"], ["skipped", "skipped"]] as const) {
         expect(await num(page, `tile-${tile}-requests`), `${days} days, ${tile}`).toBe(reqCount(days, action, false));
       }
+      // coverage: of the requests that needed a model check, how many had one that could not run
+      const needed = reqRows.filter((r) => !r.org && r.sec && r.hours <= days * 24).length;
+      const unchecked = new Set(events.filter((e) => mine(e) && e.label === "unavailable" && inDays(e.hours, days)).map((e) => e.req)).size;
+      const pct = needed ? Math.round(((needed - unchecked) / needed) * 1000) / 10 : null;
+      await expect(page.getByTestId("coverage")).toContainText(pct === null ? "No request in this time needed a model security check" : `The model checks ran for ${pct}% of the ${needed} requests that needed one; ${unchecked} could not be checked.`);
       const h = await page.getByTestId("headline").innerText();
       expect(h).toContain(`${reqCount(days, "block", false)} refused`);
     }
@@ -109,7 +117,7 @@ test.describe.serial("security events page", () => {
     await expect(row("pii")).toHaveText(["Personal data", "0", "1", "3", "0"]);
     await expect(row("injection")).toHaveText(["Prompt injection", "0", "0", "2", "0"]);
     await expect(row("topic")).toHaveText(["Your topic rules", "0", "0", "1", "0"]);
-    await expect(row("harm")).toHaveText(["Harmful content", "0", "0", "0", "1"]);
+    await expect(row("harm")).toHaveText(["Harmful content", "0", "0", "0", "3"]); // ev-10 and the two "unavailable" ones
     // the old refusal appears only in 30 days
     await page.goto("/security/events?days=30");
     await expect(page.getByTestId("type-secrets")).toBeVisible();

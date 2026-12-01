@@ -436,7 +436,7 @@ export async function deleteTagBudget(id: string): Promise<ActionResult> {
 
 export type RuleInput = {
   name: string;
-  type: "budget" | "spend_anomaly" | "error_rate" | "latency" | "provider_outage" | "quality_drop" | "security_spike";
+  type: "budget" | "spend_anomaly" | "error_rate" | "latency" | "provider_outage" | "quality_drop" | "security_spike" | "security_unchecked";
   projectId: string; // "" = whole org
   channelIds: string[];
   enabled: boolean;
@@ -456,6 +456,9 @@ export type RuleInput = {
   sMult: string; // security_spike: fire above this many times the usual number of refused requests (1.5-1000)
   sMin: string; // security_spike: and at least this many (1-1000000)
   sWindow: string; // security_spike: window in minutes (5-240)
+  uPct: string; // security_unchecked: alert when more than this percent of the requests that needed a model check could not be checked (1-100)
+  uWindow: string; // security_unchecked: window in minutes (5-240)
+  uMin: string; // security_unchecked: and at least this many requests (1-1000000)
 };
 
 function ruleParams(i: RuleInput): { params: Record<string, unknown> } | { error: string } {
@@ -474,6 +477,11 @@ function ruleParams(i: RuleInput): { params: Record<string, unknown> } | { error
     const mult = n(i.sMult, "Multiplier", 1.5, 1000), min = n(i.sMin, "Minimum refused requests", 1, 1_000_000, true), win = n(i.sWindow, "Window (minutes)", 5, 240, true);
     for (const v of [mult, min, win]) if (typeof v === "string") return { error: v };
     return { params: { multiplier: mult, min_blocked: min, window_minutes: win } };
+  }
+  if (i.type === "security_unchecked") {
+    const pct = n(i.uPct, "Unchecked share (%)", 1, 100), win = n(i.uWindow, "Window (minutes)", 5, 240, true), min = n(i.uMin, "Minimum requests", 1, 1_000_000, true);
+    for (const v of [pct, win, min]) if (typeof v === "string") return { error: v };
+    return { params: { max_unchecked_pct: pct, window_minutes: win, min_requests: min } };
   }
   const model = i.model.trim();
   if (model && !/^[a-z0-9][a-z0-9._/-]{0,99}$/.test(model)) return { error: "The model must be a model id such as gpt-5-mini." };

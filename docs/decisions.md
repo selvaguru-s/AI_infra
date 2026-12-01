@@ -1195,3 +1195,13 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - The gate is written down and tested before any model exists, so nobody picks the rule after seeing a result: 50 held-out examples per class, F1 up by 0.02, precision down by at most 0.01, each model at its own train-best threshold.
 - The suggested threshold is limited to 0.5-0.99. With scores of a model that says little below 0.5, "best F1" degenerates to "flag everything" on a set with many positives (the mock sidecar showed it). A suggestion is advice; nothing applies it.
 - Masking is best effort and said so in the file's header and the README; the export file is mode 600, never committed, and the tools print counts only.
+
+## 2026-12-01: post-Phase-4 M1, coverage and "security checks not running"
+
+- A request that needed a model check but could not get one is now ALWAYS visible: inline (block or mask) it already left an `unavailable` verdict; the Watch-only (background) checks used to leave only a counter in the gateway's memory, so a dead sidecar with a fail-open guardrail was silent. They now publish the same `unavailable` event.
+- The denominator is a marker on the request itself (`requests.sec_model`), not the policy: the policy lives in Postgres, the request log in ClickHouse, and a policy can change during the window. The marker says what was true for THAT request.
+- Coverage counts only the MODEL checks (injection, harmful content, names). The rule layer needs no sidecar, so it cannot be "not running". A project whose sidecar is missing therefore shows low coverage, which is the truth: its model guardrails are doing nothing.
+- The alert compares whole numbers (`unchecked * 100 > max * needed`), not a rounded percentage: 18 of 90 is exactly 20% and must not be "more than 20%" (the division gives 20.000000000000004).
+- The gateway keeps a failing sidecar's circuit open for 10 s; requests in that window really are unchecked and the rule reports them, so an alert resolves only after the circuit has closed AND the share has dropped. That is correct behaviour and is part of the e2e.
+- The Security spike alert counted fail-closed "unavailable" verdicts (they have action block) as refusals. An outage that refuses requests is not an attack and must not look like one.
+- No separate sidecar health feed (the plan listed one): the per-request events say when protection stopped, per organization. A platform-level feed arrives with M8 where per-instance health exists.

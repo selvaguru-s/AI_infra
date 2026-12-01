@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -130,9 +131,22 @@ type fakeMetrics struct {
 	qualityCall []time.Time // every `from` asked for
 	// suggestion (3.14b-2): returns (count, top saving) for the threshold asked
 	suggest func(org, project string, min float64) (int64, float64)
+	// security_unchecked (M1): returns (requests that needed a model check, how many could not be checked) in [from, to); nil = none
+	coverage     func(from, to time.Time) (int64, int64)
+	coverageCall []time.Time
 	// security_spike (G17): returns the number of refused requests in [from, to); nil = none
 	blocked     func(from, to time.Time) int64
 	blockedCall []time.Time // every `from` asked for
+}
+
+func (f *fakeMetrics) SecurityCoverage(_ context.Context, org, project string, from, to time.Time) (int64, int64, error) {
+	f.lastProject = project
+	f.coverageCall = append(f.coverageCall, from)
+	if f.err != nil || f.coverage == nil {
+		return 0, 0, f.err
+	}
+	n, u := f.coverage(from, to)
+	return n, u, nil
 }
 
 func (f *fakeMetrics) SecurityBlocked(_ context.Context, org, project string, from, to time.Time) (int64, error) {
@@ -846,5 +860,92 @@ func TestSecuritySpikeMetricsErrorNeverFiresOrResolves(t *testing.T) {
 	tick(t, e)
 	if st.open("r-sec") != 1 {
 		t.Fatal("an open alert is not resolved by an outage of the metrics")
+	}
+}
+
+// ---------------------------------------------------------------- security checks not running (M1)
+
+func TestSecurityUncheckedFiresOnceResolvesAndStaysQuietBelowTheMinimum(t *testing.T) {
+	e, st, fm, fs, now := setup(rule("r-cov", "security_unchecked", `{"max_unchecked_pct":10,"window_minutes":15,"min_requests":20}`, "c1", "c2"))
+	needed, unchecked := int64(100), int64(2)
+	fm.coverage = func(from, to time.Time) (int64, int64) { return needed, unchecked }
+	tick(t, e)
+	if st.count("r-cov") != 0 {
+		t.Fatal("2% unchecked is under the 10% limit: no alert")
+	}
+	needed, unchecked = 10, 10 // everything unchecked, but only 10 requests: too little to page anyone
+	tick(t, e)
+	if st.count("r-cov") != 0 {
+		t.Fatal("below min_requests never alerts")
+	}
+	needed, unchecked = 100, 10 // exactly 10%: not MORE than 10%
+	tick(t, e)
+	if st.count("r-cov") != 0 {
+		t.Fatal("exactly the limit is not above it")
+	}
+	needed, unchecked = 40, 30
+	tick(t, e)
+	if st.count("r-cov") != 1 || st.open("r-cov") != 1 || len(fs.sent) != 2 || fs.sent[0].event != "fired" {
+		t.Fatalf("the outage fires one alert, both channels hear it once: %d %d %+v", st.count("r-cov"), st.open("r-cov"), fs.sent)
+	}
+	if !strings.Contains(st.alerts[0].Title, "30 of 40 requests (75%)") || !strings.Contains(st.alerts[0].Title, "last 15 minutes") || st.alerts[0].Severity != "critical" {
+		t.Fatalf("%s %s", st.alerts[0].Title, st.alerts[0].Severity)
+	}
+	for i := 0; i < 3; i++ {
+		*now = now.Add(2 * time.Minute)
+		tick(t, e)
+	}
+	if st.count("r-cov") != 1 || len(fs.sent) != 2 {
+		t.Fatalf("still exactly one alert and no repeats: %d %d", st.count("r-cov"), len(fs.sent))
+	}
+	needed, unchecked = 60, 1
+	tick(t, e)
+	if st.open("r-cov") != 0 || len(fs.sent) != 4 || fs.sent[3].event != "resolved" {
+		t.Fatalf("it resolves when the checks run again: %d %+v", st.open("r-cov"), fs.sent)
+	}
+}
+
+func TestSecurityUncheckedWindowScopeAndMetricsErrors(t *testing.T) {
+	r := rule("r-cov", "security_unchecked", `{"max_unchecked_pct":5,"window_minutes":30,"min_requests":1}`)
+	r.ProjectID = "p-1"
+	e, st, fm, _, now := setup(r)
+	fm.coverage = func(from, to time.Time) (int64, int64) { return 10, 1 }
+	tick(t, e)
+	if fm.lastProject != "p-1" || len(fm.coverageCall) != 1 || !fm.coverageCall[0].Equal(now.Add(-30*time.Minute)) {
+		t.Fatalf("scoped to its project, over its own window: %q %v", fm.lastProject, fm.coverageCall)
+	}
+	if st.count("r-cov") != 1 || st.alerts[0].Severity != "warning" {
+		t.Fatalf("10%% is above 5%% and below the critical 50%%: %d", st.count("r-cov"))
+	}
+	fm.err = errors.New("clickhouse down")
+	fm.coverage = nil
+	tick(t, e)
+	if st.open("r-cov") != 1 {
+		t.Fatal("an outage of the metrics neither resolves an open alert nor opens a new one")
+	}
+}
+
+func TestSecuritySpikeIgnoresUnavailableVerdictsBecauseTheQueryDoes(t *testing.T) {
+	// the filter itself lives in the SQL (a fail-closed "unavailable" verdict has action block); this guards the SQL text so it is not removed by accident
+	src, err := os.ReadFile("metrics_ch.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), "action = 'block' AND label != 'unavailable'") {
+		t.Fatal("SecurityBlocked must not count an unavailable verdict as a refusal: a sidecar outage would fire the Security spike alert")
+	}
+}
+
+func TestSecurityUncheckedExactlyAtTheLimitIsNotOverItEvenWhenTheDivisionIsInexact(t *testing.T) {
+	e, st, fm, _, _ := setup(rule("r-cov", "security_unchecked", `{"max_unchecked_pct":20,"window_minutes":60,"min_requests":10}`))
+	fm.coverage = func(from, to time.Time) (int64, int64) { return 90, 18 } // 18/90*100 = 20.000000000000004 in floating point
+	tick(t, e)
+	if st.count("r-cov") != 0 {
+		t.Fatal("exactly 20% is not more than 20%")
+	}
+	fm.coverage = func(from, to time.Time) (int64, int64) { return 90, 19 }
+	tick(t, e)
+	if st.count("r-cov") != 1 {
+		t.Fatal("19 of 90 is over the limit")
 	}
 }

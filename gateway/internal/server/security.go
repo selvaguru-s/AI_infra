@@ -94,6 +94,9 @@ func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, bod
 	if rec != nil && (len(in) > 0 || len(out) > 0 || injOn || harmOn || harmOut || key.Security.HasRules()) {
 		rec.SecPolicy = key.Security // the sink needs it for the answer side too
 	}
+	if rec != nil && (injOn || harmOn || harmOut || piiModel) { // this request needs a MODEL check: it counts in the coverage number (checks that could not run leave "unavailable" events)
+		rec.SecModel = true
+	}
 	if agent := guard.AgentModes(key.Security); len(agent) > 0 && rec != nil { // G11: the answer is compared with the system prompt and the sites of this request
 		rec.SecPolicy = key.Security
 		if _, leak := agent[guard.PromptLeak]; leak || agent[guard.Exfiltration] != "" {
@@ -867,6 +870,9 @@ func (s *securitySink) one(rec reqlog.Record) {
 	}()
 	var vs []reqlog.Verdict
 	if len(rec.SecIn) > 0 {
+		if g, ok := guard.InjectionPolicy(rec.SecPolicy); ok && g.Mode != keystore.ModeBlock && s.model == nil { // no sidecar: the watch could not run, and that must be visible
+			vs = append(vs, unavailableVerdict(guard.Injection, guard.In))
+		}
 		if g, ok := guard.InjectionPolicy(rec.SecPolicy); ok && g.Mode != keystore.ModeBlock && s.model != nil { // block mode was checked while the request waited
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			found, grey, err := guard.CheckInjectionGrey(ctx, s.model, rec.API, rec.SecIn, g, guard.DefaultLimits, 8*time.Second) // background: it holds nothing up, so the full view and seconds of time
@@ -876,6 +882,7 @@ func (s *securitySink) one(rec reqlog.Record) {
 				if n := s.Unavail.Add(1); n == 1 || n%100 == 0 {
 					s.log.Warn("injection check could not be done (is the security sidecar up?)", "err", err, "unavailable_total", n)
 				}
+				vs = append(vs, unavailableVerdict(guard.Injection, guard.In))
 			}
 			vs = append(vs, found...)
 		}
@@ -944,6 +951,9 @@ func (s *securitySink) harmVerdicts(rec reqlog.Record, g keystore.GuardrailPolic
 		return nil
 	}
 	vs := guard.HarmRuleVerdicts(ts, guard.Flag, stage)
+	if s.model == nil {
+		vs = append(vs, unavailableVerdict(guard.Harm, stage)) // the rules ran, the toxicity model could not: say so
+	}
 	if s.model != nil {
 		g.Mode = keystore.ModeFlag
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
@@ -956,6 +966,7 @@ func (s *securitySink) harmVerdicts(rec reqlog.Record, g keystore.GuardrailPolic
 					s.log.Warn("harmful-content check could not be done (is the security sidecar up?)", "err", err, "unavailable_total", n)
 				}
 			}
+			vs = append(vs, unavailableVerdict(guard.Harm, stage))
 		} else {
 			vs = append(vs, mv...)
 		}
@@ -974,13 +985,12 @@ func (s *securitySink) piiModelVerdicts(rec reqlog.Record, g keystore.GuardrailP
 	defer cancel()
 	found, took, err := s.pii.Find(ctx, ts, 10*time.Second, guard.PIIThreshold(g))
 	if err != nil {
-		if modelNotInstalled(err) {
-			return nil
+		if !modelNotInstalled(err) {
+			if n := s.Unavail.Add(1); n == 1 || n%100 == 0 {
+				s.log.Warn("personal-data check could not be done (is the security sidecar up?)", "err", err, "unavailable_total", n)
+			}
 		}
-		if n := s.Unavail.Add(1); n == 1 || n%100 == 0 {
-			s.log.Warn("personal-data check could not be done (is the security sidecar up?)", "err", err, "unavailable_total", n)
-		}
-		return nil
+		return []reqlog.Verdict{unavailableVerdict(guard.PII, stage)}
 	}
 	return guard.PIIVerdicts(found, guard.Flag, stage, float64(took.Microseconds())/1000)
 }
@@ -1022,4 +1032,11 @@ func (s *securitySink) enqueueGrey(rec reqlog.Record, cases []guard.GreyCase) {
 		}
 		s.Greys.Add(1)
 	}
+}
+
+// unavailableVerdict records that a MODEL check could not run in the background (no sidecar, a failed or slow call): the finding is "unavailable", the action
+// "skipped". It is what makes a silent loss of protection visible: the coverage number and the "security checks not running" alert count these. It never
+// refuses anything (the request is long finished).
+func unavailableVerdict(guardrail, stage string) reqlog.Verdict {
+	return reqlog.Verdict{Guardrail: guardrail, Source: guard.SourceModel, Label: "unavailable", Action: guard.Skipped, Stage: stage, Count: 1}
 }

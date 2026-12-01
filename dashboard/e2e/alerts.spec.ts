@@ -147,6 +147,40 @@ test.describe.serial("alerts page", () => {
     await expect(page.getByText(/Rule deleted/)).toBeVisible();
   });
 
+  test("a security checks not running rule: created with validation, shown in plain words, edited", async ({ page }) => {
+    await signInToOrg(page);
+    await page.goto("/alerts");
+    await page.getByRole("tab", { name: "Rules" }).click();
+    await page.getByRole("button", { name: "New rule" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Name").fill("Checks stopped");
+    await dlg.getByRole("combobox", { name: /Rule type/ }).click();
+    await page.getByRole("option", { name: "Security checks not running" }).click();
+    await expect(dlg.getByLabel("Only this model (optional)")).toHaveCount(0);
+    await dlg.getByLabel("Alert when more than this percent of requests could not be checked").fill("0");
+    await page.getByRole("button", { name: "Save rule" }).click();
+    await expect(dlg.getByRole("alert").filter({ hasText: /Unchecked share \(%\) must be a number between 1 and 100/ })).toBeVisible();
+    await dlg.getByLabel("Alert when more than this percent of requests could not be checked").fill("25");
+    await dlg.getByLabel("Over the last (minutes)").fill("3");
+    await page.getByRole("button", { name: "Save rule" }).click();
+    await expect(dlg.getByRole("alert").filter({ hasText: /Window \(minutes\) must be a whole number between 5 and 240/ })).toBeVisible();
+    await dlg.getByLabel("Over the last (minutes)").fill("30");
+    await dlg.getByLabel("Only with at least this many requests that needed a check").fill("12");
+    await page.getByRole("button", { name: "Save rule" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const made = (await rows(`alert_rules?org_id=eq.${orgId}&name=eq.Checks%20stopped&select=type,params`)) as { type: string; params: Record<string, number> }[];
+    expect(made).toHaveLength(1);
+    expect(made[0].type).toBe("security_unchecked");
+    expect(made[0].params).toEqual({ max_unchecked_pct: 25, window_minutes: 30, min_requests: 12 });
+    const row = page.getByRole("row").filter({ hasText: "Checks stopped" });
+    await expect(row).toContainText("more than 25% of the requests that needed a model security check could not be checked, over 30 min (at least 12 requests)");
+    await row.getByRole("button", { name: "Edit" }).click();
+    await expect(page.getByRole("dialog").getByLabel("Over the last (minutes)")).toHaveValue("30");
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    await row.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByText(/Rule deleted/)).toBeVisible();
+  });
+
   test("channels: add webhook and email, validation, signing secret, attach to a rule, delete", async ({ page }) => {
     await signInToOrg(page);
     await page.goto("/alerts");

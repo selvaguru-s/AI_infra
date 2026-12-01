@@ -9,7 +9,7 @@ import { Button } from "@gateway/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import type { SecurityOverview } from "@/lib/security-events";
-import { DAYS_LABEL, EVENT_DAYS, headline, OUTCOME_LABEL, OUTCOME_ORDER, type EventFilters, type Outcome } from "@/lib/security-events-shape";
+import { coverageSentence, DAYS_LABEL, EVENT_DAYS, headline, OUTCOME_LABEL, OUTCOME_ORDER, type EventFilters, type Outcome } from "@/lib/security-events-shape";
 
 const TIP = { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--popover-foreground)", fontSize: 12 } as const;
 // Colour only says what happened (red refused, amber changed, grey watched); the words are always there too.
@@ -49,6 +49,7 @@ function Body({ o, filters }: { o: SecurityOverview; filters: EventFilters }) {
   return (
     <>
       <p className="text-sm" data-testid="headline">{headline(o.totals, filters.days)}</p>
+      <p className="text-sm text-muted-foreground" data-testid="coverage">{coverageSentence(o.coverage)}{o.coverage.unchecked > 0 && <> <Link href="/alerts" className="underline underline-offset-4">Get an alert when checks are not running</Link></>}</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="tiles">
         {OUTCOME_ORDER.map((k) => (
           <Card key={k} className="gap-1 py-4" data-testid={`tile-${k}`}>

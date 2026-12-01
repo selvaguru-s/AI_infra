@@ -113,6 +113,13 @@ type securityParams struct {
 	WindowMinutes int     `json:"window_minutes"` // 5-240
 }
 
+// uncheckedParams: the security_unchecked rule. Of the requests that needed a model security check in the last WindowMinutes, more than MaxUncheckedPct percent had a check that could not run (the sidecar was down, slow or missing).
+type uncheckedParams struct {
+	MaxUncheckedPct float64 `json:"max_unchecked_pct"` // 1-100
+	WindowMinutes   int     `json:"window_minutes"`    // 5-240
+	MinRequests     int64   `json:"min_requests"`      // so a quiet project never alerts on three requests
+}
+
 // Breach is the outcome of evaluating a polled rule.
 type Breach struct {
 	Key      string // dedupe key: one alert lifecycle per key ("" for single-condition rules, the provider for provider_outage)

@@ -35,6 +35,13 @@ func dedupToken(recs []Record) string {
 	return hex.EncodeToString(sum[:16])
 }
 
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // chRow is what ClickHouse receives: every column explicit, no nulls for non-Nullable columns.
 func chRow(r Record) map[string]any {
 	tags := r.Tags
@@ -52,6 +59,7 @@ func chRow(r Record) map[string]any {
 		"source": r.Source, "system_hash": r.SystemHash, "prompt_hash": r.PromptHash, "max_tokens_requested": max(r.MaxTokensRequested, 0),
 		"agent": r.Agent, "selection_mode": r.SelectionMode, "selection_reason": r.SelectionReason, "rule_id": r.RuleID, "routing": r.Routing, "cascade": r.Cascade, "use_case": r.UseCase, "difficulty": min(max(r.Difficulty, 0), 5), "language": r.Language,
 		"prompt_id": r.PromptID, "prompt_version": max(r.PromptVersion, 0), "filtered": r.Filtered, "filter_detail": r.FilterDetail, "guardrail_flags": r.GuardrailFlags,
+		"sec_model": boolInt(r.SecModel),
 	}
 	if r.TTFTMS != nil {
 		m["ttft_ms"] = max(*r.TTFTMS, 0)

@@ -22,6 +22,8 @@ type Metrics interface {
 	ProviderStatuses(ctx context.Context) (map[string]ProviderState, error)
 	// SecurityBlocked counts the requests the security guardrails refused in [from, to) (each request once). project "" = the whole organization.
 	SecurityBlocked(ctx context.Context, org, project string, from, to time.Time) (int64, error)
+	// SecurityCoverage: of the requests in [from, to) that needed a model security check, how many had one that could not run. project "" = the whole organization.
+	SecurityCoverage(ctx context.Context, org, project string, from, to time.Time) (needed, unchecked int64, err error)
 	// NewSuggestions counts the weekly "cheaper model" suggestions still marked new that would save at least minSavingsUSD a month, and the largest
 	// saving among them. project "" = the whole organization.
 	NewSuggestions(ctx context.Context, org, project string, minSavingsUSD float64) (count int64, topUSD float64, err error)
@@ -55,6 +57,8 @@ func Evaluate(ctx context.Context, m Metrics, r Rule, now time.Time) ([]Breach, 
 		b, err = evalSuggestion(ctx, m, r)
 	case "security_spike":
 		b, err = evalSecuritySpike(ctx, m, r, now)
+	case "security_unchecked":
+		b, err = evalSecurityUnchecked(ctx, m, r, now)
 	case "provider_outage":
 		return evalProviderOutage(ctx, m, r)
 	default:
@@ -271,6 +275,39 @@ func evalSecuritySpike(ctx context.Context, m Metrics, r Rule, now time.Time) (B
 		b.Title += fmt.Sprintf(" (%.1fx)", float64(cur)/avg)
 	}
 	if cur >= 5*p.MinBlocked && float64(cur) >= 2*max(threshold, float64(p.MinBlocked)) {
+		b.Severity = "critical"
+	}
+	return b, nil
+}
+
+// Security checks not running (post-Phase-4 M1): too large a share of the requests that needed a model check had a check that could not run. This is the loud
+// version of a quiet failure: with a guardrail that fails OPEN, a dead sidecar lets every request through unchecked and nothing else tells the owner.
+// It stays quiet below min_requests, resolves by itself when the share drops, and a metrics error never fires or resolves anything.
+func evalSecurityUnchecked(ctx context.Context, m Metrics, r Rule, now time.Time) (Breach, error) {
+	p := uncheckedParams{MaxUncheckedPct: 10, WindowMinutes: 15, MinRequests: 10}
+	if len(r.Params) > 0 {
+		if err := json.Unmarshal(r.Params, &p); err != nil {
+			return Breach{}, err
+		}
+	}
+	if p.MaxUncheckedPct <= 0 || p.WindowMinutes <= 0 {
+		return Breach{}, fmt.Errorf("security_unchecked: bad parameters")
+	}
+	now = now.UTC()
+	needed, unchecked, err := m.SecurityCoverage(ctx, r.OrgID, r.ProjectID, now.Add(-time.Duration(p.WindowMinutes)*time.Minute), now.Add(time.Second))
+	if err != nil {
+		return Breach{}, err
+	}
+	pct := 0.0
+	if needed > 0 {
+		pct = float64(unchecked) / float64(needed) * 100
+	}
+	// compared as unchecked*100 > max*needed, not as a division: 18 of 90 is exactly 20%, but 18/90*100 is 20.000000000000004 and "more than 20%" must not be true
+	over := float64(unchecked)*100 > p.MaxUncheckedPct*float64(needed)
+	b := Breach{Active: needed >= p.MinRequests && over, Severity: "warning",
+		Details: map[string]any{"window_minutes": p.WindowMinutes, "requests_needing_a_check": needed, "unchecked": unchecked, "unchecked_pct": round(pct), "max_unchecked_pct": p.MaxUncheckedPct, "min_requests": p.MinRequests}}
+	b.Title = fmt.Sprintf("Security checks are not running: %d of %d requests (%.0f%%) could not be checked in the last %d minutes", unchecked, needed, pct, p.WindowMinutes)
+	if pct >= 50 {
 		b.Severity = "critical"
 	}
 	return b, nil

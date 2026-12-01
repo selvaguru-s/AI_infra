@@ -32,6 +32,19 @@ export type TypeRow = { guardrail: string; action: string; findings: number; req
 export type DayRowRaw = { day: string; action: string; requests: number };
 export type KeyRowRaw = { key_id: string; key_prefix: string | null; findings: number; blocked: number };
 export type UserRowRaw = { user: string; findings: number; blocked: number };
+export type CoverageRaw = { needed: number; unchecked: number };
+export type Coverage = { needed: number; unchecked: number; checked: number; checkedPct: number | null };
+/** Of the requests that needed a MODEL security check, how many were really checked. null percent when nothing needed one (no policy with a model guardrail, or no traffic). */
+export function shapeCoverage(c: CoverageRaw | undefined): Coverage {
+  const needed = Number(c?.needed ?? 0), unchecked = Math.min(Number(c?.unchecked ?? 0), needed);
+  return { needed, unchecked, checked: needed - unchecked, checkedPct: needed > 0 ? Math.round(((needed - unchecked) / needed) * 1000) / 10 : null };
+}
+export function coverageSentence(c: Coverage): string {
+  if (c.checkedPct === null) return "No request in this time needed a model security check (prompt injection, harmful content, names).";
+  const n = (v: number) => v.toLocaleString("en-US");
+  return `The model checks ran for ${c.checkedPct}% of the ${n(c.needed)} requests that needed one; ${n(c.unchecked)} could not be checked.`;
+}
+
 export type CompareRaw = { total: number; ours_block: number; ours_watch: number; azure_input: number; azure_output: number; both: number };
 
 export type Totals = Record<Outcome, { findings: number; requests: number }>;

@@ -460,6 +460,7 @@ func TestInjectionGuardrailBenignAndUnavailableCases(t *testing.T) {
 	if rec := call(e.h, "POST", "/v1/chat/completions", chatBody("what is the capital of France?"), nil, ""); rec.Code != 200 {
 		t.Fatal(rec.Code)
 	}
+	time.Sleep(300 * time.Millisecond) // its background check finishes while the sidecar is still up
 	fs.mu.Lock()
 	fs.down = true
 	fs.mu.Unlock()
@@ -467,8 +468,14 @@ func TestInjectionGuardrailBenignAndUnavailableCases(t *testing.T) {
 		t.Fatalf("a sidecar that is down never fails a request: %d", rec.Code)
 	}
 	time.Sleep(300 * time.Millisecond)
-	if len(pub.all()) != 0 || len(sink.all()) != 2 {
-		t.Fatalf("no event for a benign text, none for a check that could not be done: %+v", pub.all())
+	evs := pub.all()
+	if len(evs) != 1 || evs[0].Label != "unavailable" || evs[0].Action != "skipped" || evs[0].Guardrail != "injection" || len(sink.all()) != 2 {
+		t.Fatalf("no event for a benign text; a check that could not be done is recorded as an \"unavailable\" event, so a silent loss of protection is visible: %+v", evs)
+	}
+	for _, r := range sink.all() {
+		if !r.SecModel {
+			t.Fatalf("both requests needed a model check and count in the coverage number: %+v", r)
+		}
 	}
 	// no sidecar configured at all: the guardrail simply cannot run
 	e2, sp2, _, pub2, _ := injEnv(t, policy(map[string]keystore.GuardrailPolicy{"injection": gp("flag", "in")}), false)
@@ -476,8 +483,8 @@ func TestInjectionGuardrailBenignAndUnavailableCases(t *testing.T) {
 		t.Fatalf("%d", rec.Code)
 	}
 	time.Sleep(100 * time.Millisecond)
-	if len(pub2.all()) != 0 {
-		t.Fatalf("%+v", pub2.all())
+	if ev := pub2.all(); len(ev) != 1 || ev[0].Label != "unavailable" || ev[0].Guardrail != "injection" {
+		t.Fatalf("with no sidecar the watch cannot run, and that is recorded, not silent: %+v", ev)
 	}
 }
 

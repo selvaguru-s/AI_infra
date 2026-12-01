@@ -188,6 +188,8 @@ GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/filter_e2e.py
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/security_e2e.py
 # Grey-zone second opinion (Phase 4 G18): borderline findings reach the judge worker through Redis, the mock model answers, events are stored; off by default; budget; no loop.
 GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/security_judge_e2e.py
+# Security checks not running (post-Phase-4 M1): an unavailable sidecar is visible, the coverage rule fires once and resolves, and a fail-closed refusal is not a "security spike".
+GATEWAY_URL=http://localhost:8086 $VENV/bin/python $E2E_DIR/security_unchecked_e2e.py
 
 # The security sidecar (Phase 4, G6): the real Python sidecar in mock mode and the real Go client; fail-open/closed, circuit breaker, recovery (skipped without guard/.venv).
 $VENV/bin/python $E2E_DIR/guard_sidecar_e2e.py

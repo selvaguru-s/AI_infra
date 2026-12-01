@@ -22,7 +22,7 @@ export type AlertRow = { id: string; rule_id: string; type: string; severity: st
 export type RuleRow = { id: string; name: string; type: RuleInput["type"]; params: Record<string, unknown>; channel_ids: string[]; enabled: boolean; project_id: string | null };
 export type ChannelRow = { id: string; type: string; name: string; target: string; secret: string; enabled: boolean };
 
-const TYPES: readonly (readonly [string, string])[] = [["budget", "Budget thresholds"], ["spend_anomaly", "Spend anomaly"], ["error_rate", "Error rate"], ["latency", "Latency p95"], ["provider_outage", "Provider outage"], ["quality_drop", "Quality drop"], ["security_spike", "Security spike"]];
+const TYPES: readonly (readonly [string, string])[] = [["budget", "Budget thresholds"], ["spend_anomaly", "Spend anomaly"], ["error_rate", "Error rate"], ["latency", "Latency p95"], ["provider_outage", "Provider outage"], ["quality_drop", "Quality drop"], ["security_spike", "Security spike"], ["security_unchecked", "Security checks not running"]];
 const TYPE_NAME = Object.fromEntries(TYPES) as Record<string, string>;
 const SEV: Record<string, "bad" | "warn" | "neutral"> = { critical: "bad", warning: "warn", info: "neutral" };
 
@@ -34,17 +34,19 @@ function summary(r: RuleRow): string {
   if (r.type === "provider_outage") return `${p.provider ? p.provider : "any provider"} reaches ${p.min_status ?? "outage"} on the public status page`;
   if (r.type === "quality_drop") return `average judge score down by more than ${p.drop} (last ${p.window_days} days vs the ${p.window_days} before; at least ${p.min_scores} scores each)${m}`;
   if (r.type === "security_spike") return `refused requests > ${p.multiplier}x the usual for this time of day over ${p.window_minutes} min (at least ${p.min_blocked} refused)`;
+  if (r.type === "security_unchecked") return `more than ${p.max_unchecked_pct}% of the requests that needed a model security check could not be checked, over ${p.window_minutes} min (at least ${p.min_requests} requests)`;
   if (r.type === "error_rate") return `server errors > ${p.threshold_pct}% over ${p.window_minutes} min (min ${p.min_requests} requests)${m}`;
   return `p95 latency > ${p.p95_ms} ms over ${p.window_minutes} min (min ${p.min_requests} requests)${m}`;
 }
 
-const empty = (): RuleInput => ({ name: "", type: "error_rate", projectId: "", channelIds: [], enabled: true, thresholds: "50, 80, 100", multiplier: "3", minHourlyUsd: "0.5", thresholdPct: "5", p95Ms: "10000", windowMinutes: "5", minRequests: "20", model: "", minStatus: "outage", provider: "", qDrop: "0.05", qDays: "7", qMin: "30", sMult: "5", sMin: "10", sWindow: "60" });
+const empty = (): RuleInput => ({ name: "", type: "error_rate", projectId: "", channelIds: [], enabled: true, thresholds: "50, 80, 100", multiplier: "3", minHourlyUsd: "0.5", thresholdPct: "5", p95Ms: "10000", windowMinutes: "5", minRequests: "20", model: "", minStatus: "outage", provider: "", qDrop: "0.05", qDays: "7", qMin: "30", sMult: "5", sMin: "10", sWindow: "60", uPct: "10", uWindow: "15", uMin: "10" });
 const fromRule = (r: RuleRow): RuleInput => {
   const p = r.params as Record<string, number | number[] | string>;
   return { ...empty(), name: r.name, type: r.type, projectId: r.project_id ?? "", channelIds: r.channel_ids, enabled: r.enabled, model: String(p.model ?? ""), minStatus: String(p.min_status ?? "outage"), provider: String(p.provider ?? ""),
     thresholds: Array.isArray(p.thresholds) ? p.thresholds.join(", ") : "50, 80, 100", multiplier: String(p.multiplier ?? 3), minHourlyUsd: String(p.min_hourly_usd ?? 0.5),
     thresholdPct: String(p.threshold_pct ?? 5), p95Ms: String(p.p95_ms ?? 10000), windowMinutes: String(p.window_minutes ?? 5), minRequests: String(p.min_requests ?? 20),
-    qDrop: String(p.drop ?? 0.05), qDays: String(p.window_days ?? 7), qMin: String(p.min_scores ?? 30), sMult: String(p.multiplier ?? 5), sMin: String(p.min_blocked ?? 10), sWindow: String(p.window_minutes ?? 60) };
+    qDrop: String(p.drop ?? 0.05), qDays: String(p.window_days ?? 7), qMin: String(p.min_scores ?? 30), sMult: String(p.multiplier ?? 5), sMin: String(p.min_blocked ?? 10), sWindow: String(p.window_minutes ?? 60),
+    uPct: String(p.max_unchecked_pct ?? 10), uWindow: String(p.window_minutes ?? 15), uMin: String(p.min_requests ?? 10) };
 };
 
 function Field({ label, value, onChange, placeholder, className }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) {
@@ -251,13 +253,14 @@ export function AlertsView({ orgId, alerts, rules, channels, projects, canManage
             {ruleDlg.input.type === "latency" && (<><Field label="p95 latency above (ms)" value={ruleDlg.input.p95Ms} onChange={(v) => set({ p95Ms: v })} /><Field label="Over the last (minutes)" value={ruleDlg.input.windowMinutes} onChange={(v) => set({ windowMinutes: v })} /><Field label="Only with at least this many requests" value={ruleDlg.input.minRequests} onChange={(v) => set({ minRequests: v })} /></>)}
             {ruleDlg.input.type === "quality_drop" && (<><Field label="Alert when the average score falls by more than (0 to 1)" value={ruleDlg.input.qDrop} onChange={(v) => set({ qDrop: v })} /><Field label="Compare the last (days) with the days before" value={ruleDlg.input.qDays} onChange={(v) => set({ qDays: v })} /><Field label="Only with at least this many scores in each period" value={ruleDlg.input.qMin} onChange={(v) => set({ qMin: v })} /></>)}
             {ruleDlg.input.type === "security_spike" && (<><Field label="Alert when refused requests are more than this many times the usual" value={ruleDlg.input.sMult} onChange={(v) => set({ sMult: v })} /><Field label="Over the last (minutes)" value={ruleDlg.input.sWindow} onChange={(v) => set({ sWindow: v })} /><Field label="Only with at least this many refused requests" value={ruleDlg.input.sMin} onChange={(v) => set({ sMin: v })} /><p className="text-xs text-muted-foreground">“Usual” is the same window at the same time of day over the last 7 days. Only requests the security guardrails refused count.</p></>)}
+            {ruleDlg.input.type === "security_unchecked" && (<><Field label="Alert when more than this percent of requests could not be checked" value={ruleDlg.input.uPct} onChange={(v) => set({ uPct: v })} /><Field label="Over the last (minutes)" value={ruleDlg.input.uWindow} onChange={(v) => set({ uWindow: v })} /><Field label="Only with at least this many requests that needed a check" value={ruleDlg.input.uMin} onChange={(v) => set({ uMin: v })} /><p className="text-xs text-muted-foreground">A request “could not be checked” when a model guardrail (prompt injection, harmful content, names) was on but the security service was down, slow or missing. A guardrail that lets requests through when it cannot run is silent about this, so this rule tells you.</p></>)}
             {ruleDlg.input.type === "provider_outage" && (
               <>
                 <SimpleSelect label="Alert when" value={ruleDlg.input.minStatus} onChange={(v) => set({ minStatus: v })} items={[["outage", "A provider is in outage"], ["degraded", "A provider is degraded or in outage"]]} />
                 <Field label="Only this provider (optional)" value={ruleDlg.input.provider} onChange={(v) => set({ provider: v })} placeholder="azure-openai" />
               </>
             )}
-            {ruleDlg.input.type !== "budget" && ruleDlg.input.type !== "provider_outage" && ruleDlg.input.type !== "security_spike" && <Field label="Only this model (optional)" value={ruleDlg.input.model} onChange={(v) => set({ model: v })} placeholder="gpt-5-mini" />}
+            {ruleDlg.input.type !== "budget" && ruleDlg.input.type !== "provider_outage" && ruleDlg.input.type !== "security_spike" && ruleDlg.input.type !== "security_unchecked" && <Field label="Only this model (optional)" value={ruleDlg.input.model} onChange={(v) => set({ model: v })} placeholder="gpt-5-mini" />}
             <SimpleSelect label="Scope" value={ruleDlg.input.projectId || "_org"} onChange={(v) => set({ projectId: v === "_org" ? "" : v })} items={[["_org", "Whole organization"] as const, ...projects.map((p) => [p.id, `Project: ${p.name}`] as const)]} />
             <ChannelPicker value={ruleDlg.input.channelIds} onChange={(channelIds) => set({ channelIds })} channels={channels} />
           </div>

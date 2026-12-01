@@ -359,3 +359,7 @@ ORDER BY (org_id, project_id, created_at, request_id, guardrail, label, stage);
 
 -- the request log says which guardrails fired, as a compact list such as "secrets:block:in,pii:flag:out" (details are in security_events)
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS guardrail_flags String DEFAULT '';
+
+-- 1 when the request needed a MODEL security check (injection, harmful content or names) and so counts in the "checked" coverage of the Security events page and in
+-- the "security checks not running" alert; the checks that could not run are the security_events rows labelled "unavailable" (M1 of the post-Phase-4 plan)
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS sec_model UInt8 DEFAULT 0;

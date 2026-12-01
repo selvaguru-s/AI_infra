@@ -91,6 +91,9 @@ type Record struct {
 	// Phase 4 (G4): what the security guardrails found. GuardrailFlags is the compact list written to the request log
 	// ("secrets:block:in,pii:flag:in"); the events (one per guardrail and kind, never the matched text) go to the security stream.
 	GuardrailFlags string `json:"guardrail_flags,omitempty"`
+	// SecModel: this request needed a model security check (the project's policy has injection, harmful content or names by model on). It is the denominator of the
+	// coverage number; the checks that could not run leave security_events rows with the label "unavailable".
+	SecModel bool `json:"sec_model,omitempty"`
 	// Verdicts are the findings the request path already has (inline mask/block checks). SecIn and SecOut are copies of the request body and
 	// the answer for the BACKGROUND checks of guardrails in flag mode, and SecPolicy the policy to check them against. None of these is
 	// serialized: the security sink consumes them and forwards the record without them, exactly like TrainReq and TrainResp.
