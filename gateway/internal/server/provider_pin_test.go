@@ -100,13 +100,13 @@ func TestPinErrorsAreClearAndCheap(t *testing.T) {
 		want int
 		in   string
 	}{
-		"a provider that does not offer the model": {`{"model":"z/model-f","messages":[{"role":"user","content":"hi"}]}`, nil, "provider_not_offered", 400, "a, b, c"},
-		"the same through the header":              {foReq, map[string]string{"X-Gateway-Provider": "z"}, "provider_not_offered", 400, "model-f"},
-		"an unknown provider in the header":        {foReq, map[string]string{"X-Gateway-Provider": "nope"}, "unknown_provider", 400, "must name a provider"},
-		"a header that is not an id":               {foReq, map[string]string{"X-Gateway-Provider": "a b/../x"}, "unknown_provider", 400, ""},
-		"prefix and header disagree":               {`{"model":"b/model-f","messages":[{"role":"user","content":"hi"}]}`, map[string]string{"X-Gateway-Provider": "c"}, "conflicting_provider", 400, "'b'"},
+		"a provider that does not offer the model":  {`{"model":"z/model-f","messages":[{"role":"user","content":"hi"}]}`, nil, "provider_not_offered", 400, "a, b, c"},
+		"the same through the header":               {foReq, map[string]string{"X-Gateway-Provider": "z"}, "provider_not_offered", 400, "model-f"},
+		"an unknown provider in the header":         {foReq, map[string]string{"X-Gateway-Provider": "nope"}, "unknown_provider", 400, "must name a provider"},
+		"a header that is not an id":                {foReq, map[string]string{"X-Gateway-Provider": "a b/../x"}, "unknown_provider", 400, ""},
+		"prefix and header disagree":                {`{"model":"b/model-f","messages":[{"role":"user","content":"hi"}]}`, map[string]string{"X-Gateway-Provider": "c"}, "conflicting_provider", 400, "'b'"},
 		"a typo in the prefix is a plain not found": {`{"model":"bb/model-f","messages":[{"role":"user","content":"hi"}]}`, nil, "model_not_found", 404, ""},
-		"an unknown model behind a good prefix":    {`{"model":"b/no-such-model","messages":[{"role":"user","content":"hi"}]}`, nil, "model_not_found", 404, ""},
+		"an unknown model behind a good prefix":     {`{"model":"b/no-such-model","messages":[{"role":"user","content":"hi"}]}`, nil, "model_not_found", 404, ""},
 	} {
 		a, b, c := good("a"), good("b"), good("c")
 		e, z := pinEnv(t, a, b, c)

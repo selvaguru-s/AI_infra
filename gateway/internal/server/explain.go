@@ -28,7 +28,7 @@ type explainBody struct {
 	ProjectID string `json:"project_id"`
 	KeyID     string `json:"key_id"` // optional: explain for this API key (its agent, key rules and allowlist)
 	Model     string `json:"model"`
-	Agent     string `json:"agent"` // optional X-Agent header
+	Agent     string `json:"agent"`  // optional X-Agent header
 	Prompt    string `json:"prompt"` // optional sample user message: for an auto decision the router scores the candidates for it (module 3.13c)
 	Goal      string `json:"goal"`   // optional x-gateway-goal header
 }

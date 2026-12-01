@@ -33,7 +33,9 @@ func pinOf(ctx context.Context) string {
 	return ""
 }
 
-func pinError(status int, code, msg string) *selection.Error { return &selection.Error{Status: status, Code: code, Message: msg} }
+func pinError(status int, code, msg string) *selection.Error {
+	return &selection.Error{Status: status, Code: code, Message: msg}
+}
 
 // splitProvider returns the provider the caller pinned ("" = none) and the model name without the provider prefix.
 func (d Deps) splitProvider(r *http.Request, orgID, name string) (pin, model string, err *selection.Error) {

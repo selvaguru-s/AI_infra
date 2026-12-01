@@ -23,14 +23,14 @@ const (
 
 // fakeSupabase records every RPC call so tests can assert ORDER and WHO the caller was.
 type fakeSupabase struct {
-	mu       sync.Mutex
-	calls    []rpcCall
-	canMng   string // JSON returned by can_manage_provider_credentials
-	canCode  int
-	create   string
-	crCode   int
-	markCode int
-	isAdmin  string // JSON returned by is_platform_admin
+	mu        sync.Mutex
+	calls     []rpcCall
+	canMng    string // JSON returned by can_manage_provider_credentials
+	canCode   int
+	create    string
+	crCode    int
+	markCode  int
+	isAdmin   string // JSON returned by is_platform_admin
 	adminCode int
 }
 

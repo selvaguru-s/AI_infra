@@ -216,7 +216,7 @@ func responsesHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func embeddingsHandler(w http.ResponseWriter, r *http.Request) {
-	embedRequests.Add(1) // background embeddings (the use-case classifier) are not chat traffic: tests that count chat calls subtract them
+	embedRequests.Add(1)               // background embeddings (the use-case classifier) are not chat traffic: tests that count chat calls subtract them
 	if r.Header.Get("api-key") == "" { // every route is Azure style
 		apiError(w, 401, "invalid_request_error", "invalid_api_key", "missing credentials")
 		return
