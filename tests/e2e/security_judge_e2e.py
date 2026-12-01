@@ -11,6 +11,7 @@ CH = os.environ.get("CLICKHOUSE_URL", "http://localhost:8123")
 GUARD_URL = os.environ.get("GUARD_URL", "http://127.0.0.1:8095")
 JUDGEW = os.environ.get("JUDGEW_BIN", "/tmp/securityjudgeworker-bin")
 SECW = os.environ.get("SECW_BIN", "/tmp/securityworker-bin")
+LOGW = os.environ.get("LOGW_BIN", "/tmp/logworker-bin")  # writes the request log rows to ClickHouse (scripts/e2e.sh starts none of its own)
 fails = 0
 
 
@@ -68,7 +69,7 @@ def events(org, label_like, n, timeout=25):
 
 FLAG = {"guardrails": {"injection": {"mode": "flag", "stage": "in"}}}
 env = {**os.environ, "REDIS_URL": os.environ.get("REDIS_URL", "redis://localhost:6379"), "GATEWAY_URL": GW, "CLICKHOUSE_URL": CH}
-procs = [subprocess.Popen([b], env={**env, "WORKER_ID": "judge-e2e"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for b in (SECW, JUDGEW)]
+procs = [subprocess.Popen([b], env={**env, "WORKER_ID": "judge-e2e"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for b in (LOGW, SECW, JUDGEW)]
 orgs = []
 try:
     # ---- off by default: a borderline finding is recorded, no second opinion
@@ -101,8 +102,11 @@ try:
     check(st == 200 and "Mock reply" in b, f"the caller's answer is untouched ({st})")
     time.sleep(3)
     check(chq(f"SELECT count() FROM gateway.security_events WHERE org_id = '{org}' AND (position(label, 'FINDME') > 0 OR position(guardrail, 'FINDME') > 0 OR position(model, 'FINDME') > 0)") == "0", "the text is not in any event")
-    n = chq(f"SELECT count() FROM gateway.requests WHERE org_id = '{org}' AND source = 'monitor' AND tags['security_judge'] != ''")
-    check(int(n or 0) >= 4, f"the model calls went through the gateway as the organization's own system key and are logged ({n})")
+    n, end = 0, time.time() + 25
+    while time.time() < end and n < 4:
+        n = int(chq(f"SELECT count() FROM gateway.requests WHERE org_id = '{org}' AND source = 'monitor' AND tags['security_judge'] != ''") or 0)
+        time.sleep(0.5)
+    check(n >= 4, f"the model calls went through the gateway as the organization's own system key and are logged ({n})")
 
     # ---- block mode never asks for a second opinion
     _, org_b, _, key_b = scenario("sec-judge-block-e2e@gateway.local", "sec-judge-block", {"guardrails": {"injection": {"mode": "block", "stage": "in"}}}, judge=(True, 1))
