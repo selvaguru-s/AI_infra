@@ -99,6 +99,7 @@ export default function SecurityGuardrails() {
       <h2>See and improve what it does</h2>
       <ul>
         <li><strong>Security events</strong> lists what was refused, changed, watched or could not be checked, per guardrail, key and day.</li>
+        <li><strong>Export CSV</strong> on Security events and on the Audit log downloads what you see (up to 50,000 rows) for your own records or a spreadsheet. Owners and admins only. The events hold kinds, counts and ids, never the text of a request. Events are kept as long as your request logs; the audit log for the period you set in Settings (90 days to 10 years, 365 by default).</li>
         <li><strong>Never flag this again</strong> (on Review findings) silences one text for prompt injection or harmful content, for one project or all of them, with or without an end date. We keep a one-way fingerprint of the text, never the text. Only that exact text is silenced: change a word, or send a longer text that is cut into pieces differently, and it is checked again.</li>
         <li><strong>Review findings</strong> lets you mark a flagged text as right or wrong. Those marks are what a future, better model would be trained on; nothing is retrained automatically.</li>
       </ul>

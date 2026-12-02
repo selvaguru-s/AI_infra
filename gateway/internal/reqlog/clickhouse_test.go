@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -279,5 +280,40 @@ func TestChRowCarriesTheFilterColumns(t *testing.T) {
 	row = chRow(Record{RequestID: "r2"})
 	if row["filtered"] != "" || row["filter_detail"] != "" {
 		t.Fatal("an unfiltered request writes empty strings, not nulls")
+	}
+}
+
+// M7: security events follow the organization's retention like the request log (documented to customers on the Settings and Security events pages).
+func TestRetentionAlsoDeletesSecurityEventsPerOrg(t *testing.T) {
+	var mu sync.Mutex
+	var stmts []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		stmts = append(stmts, string(b))
+		mu.Unlock()
+		w.Write([]byte("0"))
+	}))
+	defer srv.Close()
+	org := "00000000-0000-0000-0000-0000000f2301"
+	c := &ClickHouse{URL: srv.URL}
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	if _, err := c.ApplyRetention(context.Background(), []OrgRetention{{org, 7}}, now); err != nil {
+		t.Fatal(err)
+	}
+	var del string
+	for _, s := range stmts {
+		if strings.HasPrefix(s, "DELETE FROM gateway.security_events") {
+			del = s
+		}
+	}
+	if del == "" {
+		t.Fatalf("no DELETE on security_events among %v", stmts)
+	}
+	if !strings.Contains(del, "org_id = '"+org+"' AND created_at < toDateTime64('2026-11-25 12:00:00'") {
+		t.Fatalf("the org's own 7-day cut-off is missing: %s", del)
+	}
+	if !strings.Contains(del, "org_id NOT IN ('"+org+"')") {
+		t.Fatalf("organizations the list does not know get the default retention: %s", del)
 	}
 }

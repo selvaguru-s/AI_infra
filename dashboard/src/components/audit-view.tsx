@@ -34,7 +34,8 @@ export function AuditView({ entries, next, isFirstPage, filters, people, error }
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <PageHeader title="Audit log" description="Who changed what in this organization: keys, members, projects, provider keys, billing and settings. Entries cannot be edited or deleted." />
+      <PageHeader title="Audit log" description="Who changed what in this organization: keys, members, projects, provider keys, billing and settings. Entries cannot be edited; old ones are removed after the retention period you set in Settings."
+        actions={<Button asChild variant="outline"><a href={query(filters).replace("/audit", "/audit/export")}>Export CSV</a></Button>} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
         <SimpleSelect label="Area" showLabel value={filters.area} onChange={(v) => go({ area: v as AuditFilters["area"] })} className="sm:w-64"

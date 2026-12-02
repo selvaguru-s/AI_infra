@@ -22,7 +22,7 @@ function href(f: EventFilters) { return `/security/events?days=${f.days}&scope=$
 export function SecurityEventsView({ overview, filters, orgName, projectName }: { overview: SecurityOverview | null; filters: EventFilters; orgName: string; projectName: string | null }) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <PageHeader title="Security events" description="What your security guardrails found in requests and answers, and how that compares with Azure's own content filter. The gateway records the kind and the number, never what was written." />
+      <PageHeader title="Security events" description="What your security guardrails found in requests and answers, and how that compares with Azure's own content filter. The gateway records the kind and the number, never what was written. Events are kept as long as your request logs (Settings)." />
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Choose what to show">
         {EVENT_DAYS.map((d) => (
           <Button key={d} asChild size="sm" variant={filters.days === d ? "default" : "outline"}>
@@ -33,6 +33,7 @@ export function SecurityEventsView({ overview, filters, orgName, projectName }: 
         <Button asChild size="sm" variant={filters.scope === "org" ? "default" : "outline"}><Link href={href({ ...filters, scope: "org" })} aria-current={filters.scope === "org" ? "true" : undefined}>{orgName}</Link></Button>
         {projectName && <Button asChild size="sm" variant={filters.scope === "project" ? "default" : "outline"}><Link href={href({ ...filters, scope: "project" })} aria-current={filters.scope === "project" ? "true" : undefined}>This project: {projectName}</Link></Button>}
         <Button asChild size="sm" variant="ghost" className="ml-auto"><Link href="/security/review">Review findings</Link></Button>
+        <Button asChild size="sm" variant="outline"><a href={`/security/events/export?days=${filters.days}&scope=${filters.scope}`}>Export CSV</a></Button>
         <Button asChild size="sm" variant="ghost"><Link href="/security">Change the guardrails</Link></Button>
       </div>
       {!overview ? (

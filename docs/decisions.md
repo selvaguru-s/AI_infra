@@ -1231,3 +1231,10 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Injection and harm only: those models judge chunks of text. The personal-data model judges entities inside whole texts; a name false alarm is better handled by the threshold or a future allow-list of names, not by this.
 - A silenced chunk is dropped BEFORE counting, so the verdict's count, score, grey-zone second opinion and the refusal all ignore it.
 - Honest limit: the inline check uses shorter chunks than the background check, so a long text can have two fingerprints and be silenced in only one of them. A one-chunk message is the same in both.
+
+## M7: export and audit retention (2026-12-02)
+- The audit log stays append-only for everyone, including the service role. Retention is the one exception, through a single function: the trigger requires a transaction-local flag AND that the role running it is the function's owner. Setting the flag by hand as service_role or as a signed-in user does nothing (tested). The database owner could always drop the trigger; this protects against the application's roles, not against the database administrator.
+- Default 365 days, minimum 90: the audit log is the record that lets an owner see who changed a policy; a short default would defeat it. Every purge writes its own entry, newer than what it removed.
+- Exports read as the signed-in user (audit: RLS) or with the org id of the verified session (ClickHouse). A developer gets 403, a signed-out caller a redirect. Same 50,000 row cap as the request log export.
+- Security events were already deleted by the log worker's retention run; M7 only adds the test and the sentence in the UI. They deliberately follow `retention_days` (request log), not the audit setting.
+- Not built: a webhook or SIEM forwarder. If it is, it must be exempt from the guardrails (it sends the customer's own findings out) and signed like alert webhooks.

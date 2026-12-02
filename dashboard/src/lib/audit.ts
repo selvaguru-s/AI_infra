@@ -86,6 +86,7 @@ const THING: Record<string, string> = {
 const VERB: Record<string, string> = { insert: "Created", update: "Changed", delete: "Deleted" };
 
 const SPECIAL: Record<string, string> = {
+  "audit_log.purge": "Deleted old audit entries (retention)",
   "api_key.create": "Created an API key",
   "api_key.update": "Changed an API key",
   "api_key.revoke": "Revoked an API key",
@@ -140,6 +141,7 @@ export function describeDetails(row: Pick<AuditRow, "action" | "metadata">): str
   if (typeof m.markup_pct === "number") parts.push(`markup ${m.markup_pct}%`);
   const model = str(m.model);
   if (model) parts.push(`model ${model}`);
+  if (typeof m.deleted === "number" && typeof m.retention_days === "number") parts.push(`${m.deleted} ${m.deleted === 1 ? "entry" : "entries"} older than ${m.retention_days} days`);
   const note = str(m.note) ?? str(m.reason);
   if (note) parts.push(`note: ${note.length > 120 ? `${note.slice(0, 119)}…` : note}`);
   return parts.join(" · ");

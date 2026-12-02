@@ -390,6 +390,17 @@ export async function updateLogSettings(orgId: string, storeBodies: boolean, ret
   return { ok: true, message: "Saved. The gateway picks this up within a minute; bodies already stored stay until retention removes them." };
 }
 
+/** M7: how long the audit log is kept (90 to 3650 days). A daily database job removes older entries. Owners and admins only (the database checks too). */
+export async function updateAuditRetention(orgId: string, days: number): Promise<ActionResult> {
+  if (!UUID.test(orgId) || !Number.isInteger(days) || days < 90 || days > 3650) return { ok: false, error: "Keep the audit log for a whole number of days from 90 to 3650." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("orgs").update({ audit_retention_days: days }).eq("id", orgId).select("id");
+  if (error) return fail(error, "Could not save the setting.");
+  if (!data || data.length === 0) return { ok: false, error: "Only owners and admins can change this." };
+  revalidatePath("/settings");
+  return { ok: true, message: "Saved. Entries older than that are removed by the daily job." };
+}
+
 // ---------------------------------------------------------------- customer (tag) budgets (module 2.4; table from 2.2)
 
 function parseBudget(usd: number): string | null {

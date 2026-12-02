@@ -9,7 +9,7 @@ export default async function SettingsPage() {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const [{ data }, proj, trainingRow] = await Promise.all([
-    supabase.from("orgs").select("store_bodies, retention_days, default_model, require_mfa").eq("id", ctx.org.id).single(),
+    supabase.from("orgs").select("store_bodies, retention_days, audit_retention_days, default_model, require_mfa").eq("id", ctx.org.id).single(),
     ctx.project ? supabase.from("projects").select("routing_settings, cache_settings").eq("id", ctx.project.id).single() : Promise.resolve({ data: null }),
     ctx.project ? supabase.from("project_training_settings").select("collect, accepted_at").eq("project_id", ctx.project.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
@@ -25,7 +25,7 @@ export default async function SettingsPage() {
   const chatModels = (await loadPickerModels(ctx.org.id, { keep: [data?.default_model, routing.default_model] })).map((m) => m.id); // callable models, plus the defaults already saved
   return (
     <SettingsView
-      orgId={ctx.org.id} orgName={ctx.org.name} storeBodies={!!data?.store_bodies} retentionDays={data?.retention_days ?? 30}
+      orgId={ctx.org.id} orgName={ctx.org.name} storeBodies={!!data?.store_bodies} retentionDays={data?.retention_days ?? 30} auditRetentionDays={data?.audit_retention_days ?? 365}
       defaults={{ org: data?.default_model ?? "", project: routing.default_model ?? "", unknownToDefault: !!routing.unknown_to_default }}
       projectName={ctx.project?.name ?? null} models={chatModels}
       platformDefault={process.env.PLATFORM_DEFAULT_MODEL ?? "gpt-5-mini"}

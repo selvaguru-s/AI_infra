@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { updateLogSettings } from "@/app/(app)/actions";
+import { updateAuditRetention, updateLogSettings } from "@/app/(app)/actions";
 import { saveCacheSettings, saveDefaultModels, type CacheInput } from "@/app/(app)/selection-actions";
 import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
 import { PageHeader } from "@gateway/ui/components/page-header";
@@ -11,8 +11,8 @@ import { TrainingSettingsCard } from "@/components/training-settings-card";
 import { OrgMfaCard } from "@/components/org-mfa-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gateway/ui/components/ui/card";
 
-export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defaults, projectName, models, platformDefault, cache, canEditProject, training, mfa }: {
-  orgId: string; orgName: string; storeBodies: boolean; retentionDays: number;
+export function SettingsView({ orgId, orgName, storeBodies, retentionDays, auditRetentionDays, defaults, projectName, models, platformDefault, cache, canEditProject, training, mfa }: {
+  orgId: string; orgName: string; storeBodies: boolean; retentionDays: number; auditRetentionDays: number;
   defaults: { org: string; project: string; unknownToDefault: boolean }; projectName: string | null; models: string[]; platformDefault: string;
   cache: CacheInput; canEditProject: boolean; training: { collect: boolean; acceptedAt: string | null } | null;
   mfa: { on: boolean; isOwner: boolean; verified: boolean };
@@ -24,6 +24,7 @@ export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defau
   const [unknownToDefault, setUnknownToDefault] = useState(defaults.unknownToDefault);
   const [bodies, setBodies] = useState(storeBodies);
   const [days, setDays] = useState(String(retentionDays));
+  const [auditDays, setAuditDays] = useState(String(auditRetentionDays));
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
 
@@ -55,7 +56,25 @@ export function SettingsView({ orgId, orgName, storeBodies, retentionDays, defau
               description="Off (default): only metadata is logged: model, tokens, cost, latency, status, tags. On: full prompts and responses are also kept (up to 16 KB each) so you can inspect them in the Logs drawer. They may contain personal data; turn this on only if you need it."
             />
             <TextInput label="Keep logs for (days, 1-365)" value={days} onChange={setDays} inputMode="numeric" className="max-w-xs"
-              hint="Older request rows and stored bodies are deleted by a daily job. Hourly usage totals (no content) are kept for cost history." />
+              hint="Older request rows, stored bodies and security events are deleted by a daily job. Hourly usage totals (no content) are kept for cost history." />
+            <div><Button type="submit" disabled={pending}>Save</Button></div>
+          </form>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Audit log retention</CardTitle>
+          <CardDescription>How long the record of who changed what is kept. Entries cannot be edited or deleted by anyone; a daily job removes the ones older than this and leaves a note saying how many.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form className="flex flex-col gap-6" onSubmit={(e) => {
+            e.preventDefault();
+            start(async () => {
+              const r = await updateAuditRetention(orgId, Number(auditDays));
+              setFlash(r.ok ? { kind: "success", text: r.message ?? "Saved." } : { kind: "danger", text: r.error });
+            });
+          }}>
+            <TextInput label="Keep the audit log for (days, 90-3650)" value={auditDays} onChange={setAuditDays} inputMode="numeric" className="max-w-xs" hint="Export it from the Audit log page before it expires if you need it longer." />
             <div><Button type="submit" disabled={pending}>Save</Button></div>
           </form>
         </CardContent>
