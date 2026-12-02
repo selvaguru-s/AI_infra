@@ -30,6 +30,8 @@ const (
 	PromptLeak   = "prompt_leak"
 	Exfiltration = "exfiltration"
 
+	ToolDenied = "tool_denied" // M4: the tool's NAME is on the deny list, or an allow list exists and does not name it
+
 	ToolShell = "shell"
 	ToolSQL   = "sql"
 	ToolPath  = "path"
@@ -121,6 +123,44 @@ func normHost(h string) string {
 type AgentContext struct {
 	System string
 	Hosts  []string
+	// Allow and Deny are the tool names of the tool_abuse guardrail's lists (M4). Set them with WithTools.
+	Allow, Deny []string
+}
+
+// WithTools returns ac with the tool allow and deny lists of the policy's tool_abuse guardrail.
+func (ac AgentContext) WithTools(p *keystore.SecurityPolicy) AgentContext {
+	if p != nil {
+		if g, ok := p.Guardrail(ToolAbuse); ok {
+			ac.Allow, ac.Deny = g.Allow, g.Deny
+		}
+	}
+	return ac
+}
+
+// toolName is the name of a call as toolCalls writes it ("name arguments").
+func toolName(call string) string {
+	if i := strings.IndexAny(call, " \t\n"); i >= 0 {
+		return call[:i]
+	}
+	return call
+}
+
+// toolDenied: is this tool name refused by the lists? The deny list wins; an allow list, when there is one, refuses every other name.
+func toolDenied(name string, allow, deny []string) bool {
+	for _, d := range deny {
+		if d == name {
+			return true
+		}
+	}
+	if len(allow) == 0 {
+		return false
+	}
+	for _, a := range allow {
+		if a == name {
+			return false
+		}
+	}
+	return true
 }
 
 // CheckAgent runs the agent guardrails of m on an answer in the caller's format and returns the verdicts and, when an exfiltration guardrail in mask mode took data
@@ -148,6 +188,9 @@ func checkAgent(api string, stream bool, body []byte, ac AgentContext, m Modes, 
 	if mode, on := m[ToolAbuse]; on && mode != "" {
 		counts := map[string]int{}
 		for _, call := range toolCalls(api, stream, body) {
+			if toolDenied(toolName(call), ac.Allow, ac.Deny) {
+				counts[ToolDenied]++
+			}
 			for _, l := range ToolCallFindings(call) {
 				counts[l]++
 			}
@@ -457,7 +500,21 @@ func agentWords(vs []reqlog.Verdict, onlyAction string) []string {
 	var parts []string
 	if l := by[ToolAbuse]; len(l) > 0 {
 		sort.Strings(l)
-		parts = append(parts, "a dangerous tool call ("+strings.Join(l, ", ")+")")
+		denied := false
+		var danger []string
+		for _, x := range l {
+			if x == ToolDenied {
+				denied = true
+			} else {
+				danger = append(danger, x)
+			}
+		}
+		if len(danger) > 0 {
+			parts = append(parts, "a dangerous tool call ("+strings.Join(danger, ", ")+")")
+		}
+		if denied {
+			parts = append(parts, "a tool your policy does not allow")
+		}
 	}
 	if len(by[PromptLeak]) > 0 {
 		parts = append(parts, "your system prompt")

@@ -13,13 +13,14 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Label } from "@gateway/ui/components/ui/label";
 import { Checkbox } from "@gateway/ui/components/ui/checkbox";
 import { Switch } from "@gateway/ui/components/ui/switch";
+import { Textarea } from "@gateway/ui/components/ui/textarea";
 import { SecurityRulesCard } from "@/components/security-rules-card";
 import { SecurityJudgeCard } from "@/components/security-judge-card";
 import { SecuritySchemaCard } from "@/components/security-schema-card";
 import type { JudgeSettings } from "@/lib/security-judge";
 import type { RuleRow, SchemaState } from "@/lib/security-rules";
 import {
-  buildPolicy, entryMode, regionChoices, routingSummary, setNoTraining, toggleRegion, whyRoutingDiffers, FAIL_LABEL, GUARDRAIL_TEXT, guardrailName, isEnforced, MODE_HINT, MODE_LABEL, onModes, samePolicy, setField, setMode, STAGE_LABEL, summary, whyDifferent,
+  buildPolicy, entryMode, parseToolNames, setToolList, toolListProblem, toolNamesText, whyToolListsDiffer, regionChoices, routingSummary, setNoTraining, toggleRegion, whyRoutingDiffers, FAIL_LABEL, GUARDRAIL_TEXT, guardrailName, isEnforced, MODE_HINT, MODE_LABEL, onModes, samePolicy, setField, setMode, STAGE_LABEL, summary, whyDifferent,
   type CatalogItem, type Fail, type Mode, type Policy, type Stage,
 } from "@/lib/security-policy";
 
@@ -68,6 +69,8 @@ function PolicyCard({ scope, title, description, catalog, knownRegions, saved, e
   const [flash, setFlash] = useState<Flash>(null);
   const [pending, start] = useTransition();
   const dirty = !samePolicy(base, draft);
+  const [rev, setRev] = useState(0); // bumps when the draft is reset from outside, so the tool list boxes show the restored text
+  const listProblem = toolListProblem(draft);
   const tag = scope === "org" ? "org" : "project";
   const save = () => start(async () => {
     const r = await saveSecurityPolicy(scope, buildPolicy(draft));
@@ -86,7 +89,7 @@ function PolicyCard({ scope, title, description, catalog, knownRegions, saved, e
         <ul className="flex flex-col divide-y">
           {catalog.map((item) => (
             <GuardrailRow key={item.id} item={item} tag={tag} draft={draft} onChange={setDraft} disabled={!canEdit || pending}
-              why={effective ? whyDifferent(item.id, draft, effective) : null} />
+              why={effective ? whyDifferent(item.id, draft, effective) : null} toolWhy={effective ? whyToolListsDiffer(draft, effective) : null} rev={rev} />
           ))}
         </ul>
         <div className="flex items-start gap-3 border-t pt-4">
@@ -104,15 +107,16 @@ function PolicyCard({ scope, title, description, catalog, knownRegions, saved, e
         {!canEdit && <p className="text-sm text-muted-foreground">Only owners and admins can change this.</p>}
       </CardContent>
       <CardFooter className="gap-3">
-        <Button onClick={save} disabled={!canEdit || !dirty || pending}>{pending ? "Saving…" : "Save"}</Button>
-        {dirty && !pending && <Button variant="ghost" onClick={() => { setDraft(base); setFlash(null); }}>Discard changes</Button>}
+        <Button onClick={save} disabled={!canEdit || !dirty || pending || !!listProblem}>{pending ? "Saving…" : "Save"}</Button>
+        {dirty && !pending && <Button variant="ghost" onClick={() => { setDraft(base); setFlash(null); setRev((n) => n + 1); }}>Discard changes</Button>}
+        {listProblem && <p className="text-sm text-destructive" role="alert" data-testid={`tool-problem-${tag}`}>{listProblem}</p>}
       </CardFooter>
     </Card>
   );
 }
 
-function GuardrailRow({ item, tag, draft, onChange, disabled, why }: {
-  item: CatalogItem; tag: string; draft: Policy; onChange: (p: Policy) => void; disabled: boolean; why: string | null;
+function GuardrailRow({ item, tag, draft, onChange, disabled, why, toolWhy, rev }: {
+  item: CatalogItem; tag: string; draft: Policy; onChange: (p: Policy) => void; disabled: boolean; why: string | null; toolWhy: string | null; rev: number;
 }) {
   const name = guardrailName(item.id);
   const mode = entryMode(draft, item.id);
@@ -152,6 +156,23 @@ function GuardrailRow({ item, tag, draft, onChange, disabled, why }: {
             <SimpleSelect label={`${name}: if the check cannot run`} showLabel value={entry?.fail ?? "open"} disabled={disabled}
               onChange={(v) => onChange(setField(draft, item.id, "fail", v as Fail))} items={(["open", "closed"] as const).map((f) => [f, FAIL_LABEL[f]] as const)} />
           )}
+        </div>
+      )}
+      {on && item.id === "tool_abuse" && (
+        <div className="grid gap-3 sm:grid-cols-2 sm:pl-12" data-testid={`tool-lists-${tag}`}>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`tl-deny-${tag}-${rev}`}>Tools to refuse by name</Label>
+            <Textarea id={`tl-deny-${tag}-${rev}`} key={`deny-${rev}`} rows={3} disabled={disabled} defaultValue={toolNamesText(entry?.deny)} placeholder={"send_email\ndelete_account"}
+              onChange={(e) => onChange(setToolList(draft, "deny", parseToolNames(e.target.value)))} />
+            <p className="text-xs text-muted-foreground">One name per line. A call to any of these is a finding, whatever its arguments.</p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`tl-allow-${tag}-${rev}`}>Only these tools are allowed (optional)</Label>
+            <Textarea id={`tl-allow-${tag}-${rev}`} key={`allow-${rev}`} rows={3} disabled={disabled} defaultValue={toolNamesText(entry?.allow)} placeholder={"search\nread_file"}
+              onChange={(e) => onChange(setToolList(draft, "allow", parseToolNames(e.target.value)))} />
+            <p className="text-xs text-muted-foreground">Leave empty to allow any tool. When you list names, a call to any other tool is a finding. Names must match exactly. A project can only narrow your organization&apos;s list.</p>
+          </div>
+          {toolWhy && <p className="text-sm sm:col-span-2" data-testid={`why-tool-lists-${tag}`}>{toolWhy}</p>}
         </div>
       )}
     </li>

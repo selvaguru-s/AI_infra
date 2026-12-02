@@ -38,6 +38,14 @@ export default function SecurityErrors() {
         <li>Each model-based guardrail also has a fail setting: <em>open</em> (the request goes through and is recorded as <code>skipped</code>) or <em>closed</em> (<code>security_check_unavailable</code>).</li>
       </ul>
 
+      <h2>Tool allow and deny lists</h2>
+      <p>
+        The <code>tool_abuse</code> guardrail takes two optional lists of tool names (up to 40 each, letters, digits, <code>_ . : -</code>): <code>deny</code> refuses a call to any name on it, and <code>allow</code>, when present,
+        refuses a call to any other name. Names match exactly. A call that breaks a list is reported with the label <code>tool_denied</code> (never the name) and, in refuse mode, answers with
+        <code> blocked_by_security_policy</code>: &quot;a tool your policy does not allow&quot;. Names that pass the lists still get the dangerous-call check. Merging: an organization&apos;s and a project&apos;s <code>deny</code> lists are joined; when both have an
+        <code> allow</code> list only the names on both are allowed (no overlap means no tool is allowed); a project can never be looser than its organization.
+      </p>
+
       <h2>Embeddings and cache hits</h2>
       <ul>
         <li><code>POST /v1/embeddings</code> runs the input guardrails on <strong>every</strong> string of <code>input</code>, before the cache and the provider. Token arrays are skipped. A refusal is the same <code>blocked_by_security_policy</code> 400. Hide mode sends the masked list to the provider.</li>

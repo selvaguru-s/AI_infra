@@ -33,6 +33,9 @@ type GuardrailPolicy struct {
 	Threshold *float64 `json:"threshold,omitempty"` // a score at or above this counts; nil = the detector's calibrated default
 	Fail      string   `json:"fail"`                // open: a detector that is down lets the request through; closed: it refuses
 	Stage     string   `json:"stage"`               // in | out | both
+	// Allow and Deny (M4, only on tool_abuse): tool names. A call to a name in Deny is a finding; when Allow is not empty, a call to any other name is too.
+	Allow []string `json:"allow,omitempty"`
+	Deny  []string `json:"deny,omitempty"`
 }
 
 // Inline reports whether this guardrail must run inside the request (it can change or refuse it) rather than in the background.
@@ -159,6 +162,8 @@ func ParseSecurityPolicy(raw []byte) *SecurityPolicy {
 			Threshold *float64 `json:"threshold"`
 			Fail      string   `json:"fail"`
 			Stage     string   `json:"stage"`
+			Allow     []string `json:"allow"`
+			Deny      []string `json:"deny"`
 		} `json:"guardrails"`
 		Streaming struct {
 			HoldBack bool `json:"hold_back"`
@@ -218,7 +223,7 @@ func ParseSecurityPolicy(raw []byte) *SecurityPolicy {
 		if g.Stage != StageIn && g.Stage != StageOut {
 			g.Stage = StageBoth
 		}
-		out.Guardrails[id] = GuardrailPolicy{Mode: g.Mode, Threshold: g.Threshold, Fail: g.Fail, Stage: g.Stage}
+		out.Guardrails[id] = GuardrailPolicy{Mode: g.Mode, Threshold: g.Threshold, Fail: g.Fail, Stage: g.Stage, Allow: g.Allow, Deny: g.Deny}
 	}
 	if len(out.Guardrails) == 0 && len(out.Rules) == 0 && len(out.Schema) == 0 && out.Routing == nil {
 		return nil

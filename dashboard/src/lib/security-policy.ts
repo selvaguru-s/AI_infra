@@ -8,13 +8,15 @@ export type Mode = (typeof MODES)[number];
 export type Fail = "open" | "closed";
 export type Stage = "in" | "out" | "both";
 
-export type Entry = { mode: Mode; fail?: Fail; stage?: Stage; threshold?: number };
+/** allow and deny (M4) exist only on tool_abuse: tool names. */
+export type Entry = { mode: Mode; fail?: Fail; stage?: Stage; threshold?: number; allow?: string[]; deny?: string[] };
 /** G14: where requests may be sent. regions null = any region; an EMPTY list only appears in the effective policy (the baseline and the project share no region: nothing is allowed). */
 export type Routing = { noTraining: boolean; regions: string[] | null };
 export type Policy = { guardrails: Record<string, Entry>; holdBack: boolean; routing?: Routing };
 /** One row of public.security_guardrail_catalog(): what the database allows for a guardrail. */
 export type CatalogItem = { id: string; modes: string[]; stages: string[]; default_stage: string };
 
+const TOOL_ABUSE = "tool_abuse";
 export const EMPTY_POLICY: Policy = { guardrails: {}, holdBack: false };
 
 const RANK: Record<Mode, number> = { off: 0, flag: 1, mask: 2, block: 3 };
@@ -53,7 +55,7 @@ export const GUARDRAIL_TEXT: Record<string, { name: string; what: string; note?:
   },
   tool_abuse: {
     name: "Dangerous tool calls", what: "A model asking to run shell commands, destructive database queries or to reach files it should not.",
-    note: "Keyword rules read the tool calls in the answer: wiping or piping a download into a shell, reverse shells, sudo, DROP or TRUNCATE, a DELETE or UPDATE with no WHERE, SQL injection shapes, and reading password, key or .env files. They cannot tell an attack from a tool that really is meant to do this (a migration helper that drops a table is flagged too), and they miss commands that are hidden or encoded. Start with “Watch only”. A streamed answer is watched, never cut.",
+    note: "Keyword rules read the tool calls in the answer: wiping or piping a download into a shell, reverse shells, sudo, DROP or TRUNCATE, a DELETE or UPDATE with no WHERE, SQL injection shapes, and reading password, key or .env files. They cannot tell an attack from a tool that really is meant to do this (a migration helper that drops a table is flagged too), and they miss commands that are hidden or encoded. Start with “Watch only”. A streamed answer is watched, never cut. You can also list tools to refuse by name, or the only tools you allow: that check looks at the tool's name, not at what it does.",
   },
   prompt_leak: {
     name: "System prompt leaks", what: "An answer that repeats your hidden instructions.",
@@ -88,6 +90,11 @@ export function parsePolicy(raw: unknown): Policy {
       if (e.fail === "open" || e.fail === "closed") entry.fail = e.fail;
       if (e.stage === "in" || e.stage === "out" || e.stage === "both") entry.stage = e.stage;
       if (typeof e.threshold === "number" && e.threshold >= 0.01 && e.threshold <= 0.99) entry.threshold = e.threshold;
+      const names = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+      if (id === TOOL_ABUSE) {
+        if (names(e.allow).length) entry.allow = names(e.allow);
+        if (names(e.deny).length) entry.deny = names(e.deny);
+      }
       out.guardrails[id] = entry;
     }
   }
@@ -110,6 +117,10 @@ export function buildPolicy(p: Policy): Record<string, unknown> {
     if (e.fail) o.fail = e.fail;
     if (e.stage) o.stage = e.stage;
     if (e.threshold !== undefined) o.threshold = e.threshold;
+    if (id === TOOL_ABUSE) {
+      if (e.allow?.length) o.allow = e.allow;
+      if (e.deny?.length) o.deny = e.deny;
+    }
     guardrails[id] = o;
   }
   const out: Record<string, unknown> = { v: 1 };
@@ -212,4 +223,47 @@ export function routingSummary(p: Policy): string {
   if (r.noTraining) parts.push("never a provider that may train on your data");
   if (r.regions && r.regions.length) parts.push(`only regions ${r.regions.join(", ")}`);
   return parts.join("; ");
+}
+
+
+// ---- M4: tool allow and deny lists (the tool_abuse guardrail)
+
+export const MAX_TOOL_NAMES = 40;
+const TOOL_NAME = /^[A-Za-z0-9_.:-]{1,64}$/;
+
+/** What a person typed in the box (names separated by new lines, commas or spaces) as a list, in order, without repeats. */
+export function parseToolNames(text: string): string[] {
+  return [...new Set(text.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean))];
+}
+export const toolNamesText = (names: string[] | undefined): string => (names ?? []).join("\n");
+
+/** A sentence when a list cannot be saved (the database checks the same), or null. */
+export function toolListProblem(p: Policy): string | null {
+  const e = p.guardrails[TOOL_ABUSE];
+  if (!e || e.mode === "off") return null;
+  for (const [label, list] of [["allowed", e.allow], ["refused", e.deny]] as const) {
+    if (!list) continue;
+    if (list.length > MAX_TOOL_NAMES) return `The list of ${label} tools can hold ${MAX_TOOL_NAMES} names at most.`;
+    const bad = list.find((n) => !TOOL_NAME.test(n));
+    if (bad) return `“${bad.slice(0, 30)}” is not a tool name: use letters, digits, dots, dashes, colons or underscores (up to 64).`;
+  }
+  return null;
+}
+
+export function setToolList(p: Policy, key: "allow" | "deny", names: string[]): Policy {
+  const cur = p.guardrails[TOOL_ABUSE] ?? { mode: "off" as Mode };
+  const next: Entry = { ...cur };
+  if (names.length) next[key] = names; else delete next[key];
+  return { ...p, guardrails: { ...p.guardrails, [TOOL_ABUSE]: next } };
+}
+
+/** The sentence under the tool lists when the organization's lists change what applies to this project, or null. */
+export function whyToolListsDiffer(own: Policy, effective: Policy): string | null {
+  const o = own.guardrails[TOOL_ABUSE], e = effective.guardrails[TOOL_ABUSE];
+  if (!e) return null;
+  const same = (a?: string[], b?: string[]) => JSON.stringify([...(a ?? [])].sort()) === JSON.stringify([...(b ?? [])].sort());
+  const parts: string[] = [];
+  if (!same(o?.deny, e.deny)) parts.push(`these tools are also refused: ${(e.deny ?? []).filter((n) => !(o?.deny ?? []).includes(n)).join(", ")}`);
+  if (!same(o?.allow, e.allow)) parts.push(e.allow && e.allow.length ? `only these tools are allowed: ${e.allow.join(", ")} (your organization's list narrows this project's)` : "your organization's list of allowed tools applies");
+  return parts.length ? parts.join("; ") + "." : null;
 }

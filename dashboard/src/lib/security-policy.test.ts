@@ -150,3 +150,41 @@ describe("routing policy (G14)", () => {
     expect(routingSummary(parsePolicy({ routing: { no_training: true, regions: ["eu"] } }))).toBe("never a provider that may train on your data; only regions eu");
   });
 });
+
+describe("tool allow and deny lists (M4)", () => {
+  const tp = (x: Partial<Policy["guardrails"][string]>): Policy => ({ guardrails: { tool_abuse: { mode: "block", ...x } }, holdBack: false });
+  it("round-trips the lists on tool_abuse only", async () => {
+    const m = await import("./security-policy");
+    const raw = { v: 1, guardrails: { tool_abuse: { mode: "block", allow: ["a", "b"], deny: ["c"] }, pii: { mode: "flag", allow: ["x"] } } };
+    const p = m.parsePolicy(raw);
+    expect(p.guardrails.tool_abuse.allow).toEqual(["a", "b"]);
+    expect(p.guardrails.tool_abuse.deny).toEqual(["c"]);
+    expect(p.guardrails.pii.allow).toBeUndefined();
+    expect(m.buildPolicy(p)).toEqual({ v: 1, guardrails: { tool_abuse: { mode: "block", allow: ["a", "b"], deny: ["c"] }, pii: { mode: "flag" } } });
+  });
+  it("splits what a person types on lines, commas and spaces, without repeats", async () => {
+    const m = await import("./security-policy");
+    expect(m.parseToolNames("send_email\n delete_account, send_email;search")).toEqual(["send_email", "delete_account", "search"]);
+    expect(m.parseToolNames("  \n ")).toEqual([]);
+    expect(m.toolNamesText(["a", "b"])).toBe("a\nb");
+  });
+  it("says what cannot be saved, the way the database does", async () => {
+    const m = await import("./security-policy");
+    expect(m.toolListProblem(tp({ deny: ["ok_name"] }))).toBeNull();
+    expect(m.toolListProblem(tp({ deny: ["bad/name"] }))).toMatch(/not a tool name/);
+    expect(m.toolListProblem(tp({ allow: Array.from({ length: 41 }, (_, i) => "t" + i) }))).toMatch(/40 names/);
+    expect(m.toolListProblem({ guardrails: { tool_abuse: { mode: "off", deny: ["bad/name"] } }, holdBack: false })).toBeNull();
+  });
+  it("setToolList adds and clears one list and keeps the rest", async () => {
+    const m = await import("./security-policy");
+    const p = m.setToolList(tp({ deny: ["a"] }), "allow", ["b"]);
+    expect(p.guardrails.tool_abuse).toEqual({ mode: "block", deny: ["a"], allow: ["b"] });
+    expect(m.setToolList(p, "deny", []).guardrails.tool_abuse).toEqual({ mode: "block", allow: ["b"] });
+  });
+  it("explains what the organization's lists add", async () => {
+    const m = await import("./security-policy");
+    expect(m.whyToolListsDiffer(tp({ deny: ["a"] }), tp({ deny: ["a"] }))).toBeNull();
+    expect(m.whyToolListsDiffer(tp({ deny: ["a"] }), tp({ deny: ["a", "pay"] }))).toMatch(/also refused: pay/);
+    expect(m.whyToolListsDiffer(tp({ allow: ["a", "z"] }), tp({ allow: ["a"] }))).toMatch(/only these tools are allowed: a/);
+  });
+});

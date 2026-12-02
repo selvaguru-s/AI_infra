@@ -108,6 +108,72 @@ test.describe.serial("security page", () => {
     await expect(page.getByTestId("audit-row").filter({ hasText: /security rules/ }).first()).toBeVisible();
   });
 
+  test("tool allow and deny lists: typed, merged by the database (never weaker), mistakes explained, readable on a phone", async ({ page }) => {
+    const toolEff = async () => ((await rows(`projects?id=eq.${projectId}&select=effective_security_policy`))[0] as { effective_security_policy: { guardrails: { tool_abuse?: { mode: string; allow?: string[]; deny?: string[] } } } }).effective_security_policy.guardrails.tool_abuse;
+    await signIn(page);
+    await page.goto("/security");
+    const org = page.getByTestId("policy-org");
+    const proj = page.getByTestId("policy-project");
+    await org.getByRole("switch", { name: "Dangerous tool calls: on or off" }).click();
+    await org.getByRole("combobox", { name: "Dangerous tool calls: what to do" }).click();
+    await page.getByRole("option", { name: "Refuse the request" }).click();
+    await org.getByLabel("Tools to refuse by name").fill("send_email\ndelete_account");
+    await org.getByLabel("Only these tools are allowed (optional)").fill("search, read_file, write_file");
+    // a mistake is explained next to the Save button and blocks it (the database would refuse it too)
+    await org.getByLabel("Tools to refuse by name").fill("send_email\nbad/name");
+    await expect(org.getByTestId("tool-problem-org")).toContainText("“bad/name” is not a tool name");
+    await expect(org.getByRole("button", { name: "Save" })).toBeDisabled();
+    await org.getByLabel("Tools to refuse by name").fill("send_email\ndelete_account");
+    await expect(org.getByTestId("tool-problem-org")).toHaveCount(0);
+    await org.getByRole("button", { name: "Save" }).click();
+    await expect(org.getByRole("button", { name: "Save" })).toBeDisabled();
+    const so = await stored("org_security_policies", "org_id", orgId) as { guardrails?: Record<string, { deny?: string[]; allow?: string[] }> } | undefined;
+    expect(so?.guardrails?.tool_abuse?.deny).toEqual(["send_email", "delete_account"]);
+    expect(so?.guardrails?.tool_abuse?.allow).toEqual(["search", "read_file", "write_file"]);
+
+    // the project adds a refusal of its own and tries to ALLOW more than the organization does
+    await page.reload();
+    await proj.getByRole("switch", { name: "Dangerous tool calls: on or off" }).click();
+    await proj.getByLabel("Tools to refuse by name").fill("pay");
+    await proj.getByLabel("Only these tools are allowed (optional)").fill("search\ndelete_everything");
+    await proj.getByRole("button", { name: "Save" }).click();
+    await expect(proj.getByRole("button", { name: "Save" })).toBeDisabled();
+    const eff = await toolEff();
+    expect(eff?.mode).toBe("block"); // never weaker than the organization
+    expect(eff?.deny).toEqual(["send_email", "delete_account", "pay"]); // union
+    expect(eff?.allow).toEqual(["search"]); // intersection: delete_everything was never allowed by the organization
+    await page.reload();
+    await expect(proj.getByTestId("why-tool-lists-project")).toContainText("also refused: send_email, delete_account");
+    await expect(proj.getByTestId("why-tool-lists-project")).toContainText("only these tools are allowed: search");
+    await expect(proj.getByLabel("Tools to refuse by name")).toHaveValue("pay"); // what the project typed is kept as typed
+
+    // discard restores the text
+    await proj.getByLabel("Tools to refuse by name").fill("something_else");
+    await proj.getByRole("button", { name: "Discard changes" }).click();
+    await expect(proj.getByLabel("Tools to refuse by name")).toHaveValue("pay");
+
+    for (const theme of ["light", "dark"] as const) {
+      await page.addInitScript((t) => localStorage.setItem("gw-theme", t), theme);
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto("/security");
+        await expect(org.getByLabel("Tools to refuse by name")).toBeVisible();
+        expect(await axeSerious(page), `axe ${theme} ${width}`).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `no sideways scroll ${theme} ${width}`).toBe(true);
+      }
+    }
+
+    // clean up for the next tests: both tool lists and the guardrail off
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/security");
+    await proj.getByRole("switch", { name: "Dangerous tool calls: on or off" }).click();
+    await proj.getByRole("button", { name: "Save" }).click();
+    await expect(proj.getByRole("button", { name: "Save" })).toBeDisabled();
+    await org.getByRole("switch", { name: "Dangerous tool calls: on or off" }).click();
+    await org.getByRole("button", { name: "Save" }).click();
+    await expect(org.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
   test("discarding changes and the streaming switch", async ({ page }) => {
     await signIn(page);
     await page.goto("/security");

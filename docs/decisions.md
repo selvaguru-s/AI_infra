@@ -1211,3 +1211,10 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Cached answers are re-checked with the rule layer only (secrets, personal-data patterns, tool/link checks, topic rules, schema): a model call on a hit would remove the point of the cache. Model-based findings in a stored answer are not caught on a hit; they were checked when the answer was created if the policy then asked for it.
 - A refused cached answer is a miss, not an error: the caller still gets a good answer if the fresh one passes. The refused cached verdict stays on the request record so the Security events page shows it.
 - No cache-key fingerprint of the policy (decided in the plan): re-checking on every hit is simpler than invalidating entries when a policy changes.
+
+## M4: tool allow and deny lists (2026-12-02)
+- The lists live INSIDE the tool_abuse guardrail's entry (`allow`, `deny`), not in a new table: they merge with the same "never weaker" rule as mode, stage and fail, and need no new RLS surface.
+- Names match exactly (no wildcards): an intersection of patterns cannot be computed in SQL, and an exact list is the thing an owner can reason about.
+- Deny wins over allow. An empty allow intersection means "no tool allowed", written as the one name "(no tools)" because an empty list is indistinguishable from "no list" after the JSON round trip through the key cache (omitempty).
+- Only the NAME is checked by the lists; the arguments still go through the dangerous-call rules. The finding label is `tool_denied` and events never store the tool's name.
+- Policy size limit raised from 4 KB to 8 KB: two lists of 40 names would not fit otherwise. This does not loosen any protection.

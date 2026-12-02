@@ -86,7 +86,7 @@ func newStreamHold(key *keystore.KeyInfo, rec *reqlog.Record, kind string, now f
 		return nil
 	}
 	if rec != nil {
-		h.ac = guard.AgentContext{System: rec.AgentSystem, Hosts: rec.AgentHosts}
+		h.ac = guard.AgentContext{System: rec.AgentSystem, Hosts: rec.AgentHosts}.WithTools(key.Security)
 	}
 	return h
 }

@@ -101,6 +101,7 @@ jwtB, orgB, p_none = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-non
 _, _, p_watch = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-watch")
 _, _, p_agb = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-agent-block")
 _, _, p_agf = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-agent-flag")
+_, _, p_tl = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-tool-lists")
 _, _, p_hold = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-hold")
 _, _, p_topic = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-topic")
 _, _, p_schema = retry(supa.owner_setup, "sec-e2e-b@gateway.local", "sec-schema")
@@ -117,6 +118,7 @@ set_policy(jwtB, "set_org_security_policy", ("p_org", orgB), {})
 set_policy(jwtB, "set_project_security_policy", ("p_project", p_none), {})
 set_policy(jwtB, "set_project_security_policy", ("p_project", p_watch), {"guardrails": {"pii": g("flag", "both"), "secrets": g("flag", "both")}})
 set_policy(jwtB, "set_project_security_policy", ("p_project", p_agb), {"guardrails": {"tool_abuse": g("block", "out"), "exfiltration": g("mask", "out"), "prompt_leak": g("block", "out")}})
+set_policy(jwtB, "set_project_security_policy", ("p_project", p_tl), {"guardrails": {"tool_abuse": {**g("block", "out"), "deny": ["send_email"], "allow": ["search", "send_email", "run_shell"]}}})
 set_policy(jwtB, "set_project_security_policy", ("p_project", p_agf), {"guardrails": {"tool_abuse": g("flag", "out"), "exfiltration": g("flag", "out"), "prompt_leak": g("flag", "out")}})
 set_policy(jwtB, "set_project_security_policy", ("p_project", p_hold), {"guardrails": {"secrets": g("block", "out")}, "streaming": {"hold_back": True}})
 
@@ -141,7 +143,7 @@ assert st_ == 200, ("save_output_schema", st_, r_)
 
 keys = {name: retry(supa.new_key, j, o, p, name) for name, j, o, p in (
     ("base", jwtA, orgA, p_base), ("flag", jwtA, orgA, p_flag), ("mask", jwtA, orgA, p_mask), ("out", jwtA, orgA, p_out), ("outblock", jwtA, orgA, p_outblock),
-    ("none", jwtB, orgB, p_none), ("watch", jwtB, orgB, p_watch), ("agent-block", jwtB, orgB, p_agb), ("agent-flag", jwtB, orgB, p_agf), ("hold", jwtB, orgB, p_hold), ("topic", jwtB, orgB, p_topic), ("schema", jwtB, orgB, p_schema), ("route-eu", jwtB, orgB, p_eu), ("route-global", jwtB, orgB, p_glob))}
+    ("none", jwtB, orgB, p_none), ("watch", jwtB, orgB, p_watch), ("agent-block", jwtB, orgB, p_agb), ("agent-flag", jwtB, orgB, p_agf), ("tool-lists", jwtB, orgB, p_tl), ("hold", jwtB, orgB, p_hold), ("topic", jwtB, orgB, p_topic), ("schema", jwtB, orgB, p_schema), ("route-eu", jwtB, orgB, p_eu), ("route-global", jwtB, orgB, p_glob))}
 sec = {k: v[0] for k, v in keys.items()}
 kid = {k: v[1] for k, v in keys.items()}
 
@@ -257,6 +259,25 @@ try:
     r = log_row(h["x-request-id"])
     check(r == ["200", "", "tool_abuse:flag:out"], f"the request log names the guardrail: {r}")
     check(chq(f"SELECT count() FROM gateway.security_events WHERE key_id = '{kid['agent-flag']}' AND position(label, 'rm') > 0") == "0", "the command is nowhere in the event")
+
+    # ---- tool allow and deny lists (M4): the tool's NAME decides, whatever its arguments
+    st, h, b = chat(sec["tool-lists"], "[[mock:tool=send_email]] write to the customer")
+    e = json.loads(b).get("error", {})
+    check(st == 400 and e.get("code") == "blocked_by_security_policy" and "a tool your policy does not allow" in e.get("message", ""), f"a tool on the deny list is withheld ({st}): {e.get('message')}")
+    st, h, b = chat(sec["tool-lists"], "[[mock:tool=delete_account]] close it")
+    check(st == 400 and "a tool your policy does not allow" in b, f"a tool that is not on the allow list is withheld ({st})")
+    st, h, b = chat(sec["tool-lists"], "[[mock:tool=search]] [[mock:toolcmd=ls]] look it up")
+    check(st == 200 and "search" in b, f"an allowed tool passes ({st})")
+    st, h, b = chat(sec["tool-lists"], "[[mock:tool=run_shell]] [[mock:toolcmd=rm+-rf+/]] clean up")
+    e = json.loads(b).get("error", {})
+    check(st == 400 and "a dangerous tool call (shell)" in e.get("message", ""), f"an allowed name still gets the dangerous-call check ({st}): {e.get('message')}")
+    ev = events(kid["tool-lists"], 3)
+    check(("tool_abuse", "tool_denied", "block", "out", "1") in ev, f"the finding is stored with its own label (the name is not stored): {ev}")
+    check(chq(f"SELECT count() FROM gateway.security_events WHERE key_id = '{kid['tool-lists']}' AND position(label, 'delete_account') > 0") == "0", "the tool name is nowhere in the event")
+    st, h, b = chat(sec["tool-lists"], "[[mock:tool=delete_account]] close it", stream=True)
+    check(st == 200 and "[DONE]" in b, f"a stream is delivered and only watched ({st})")
+    st, h, b = chat(sec["agent-block"], "[[mock:tool=send_email]] write to the customer")
+    check(st == 200, f"a project with no lists is not touched ({st})")
 
     # ---- streaming hold-back (G12): the caller never sees what a refusing guardrail would refuse
     st, h, b = chat(sec["hold"], f"[[mock:words=8]] say hello", stream=True)

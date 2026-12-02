@@ -1,10 +1,12 @@
 package guard
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/selva/ai-gateway/gateway/internal/keystore"
+	"github.com/selva/ai-gateway/gateway/internal/reqlog"
 )
 
 func TestToolCallFindings(t *testing.T) {
@@ -168,5 +170,70 @@ func TestNewAgentContextLearnsHostsFromWhatTheOwnerAndTheUserWrote(t *testing.T)
 	}
 	if strings.Join(hosts, ",") != "docs.acme.example,shop.example.com" { // the tool result's site is not trusted
 		t.Fatalf("hosts = %v", hosts)
+	}
+}
+
+// M4: tool allow and deny lists.
+func TestToolAllowAndDenyListsOnAllThreeFormatsAndStreams(t *testing.T) {
+	m := Modes{ToolAbuse: Block}
+	bodies := map[string]string{
+		APIChat:      `{"choices":[{"message":{"role":"assistant","tool_calls":[{"function":{"name":"send_email","arguments":"{\"to\":\"a@b.c\"}"}},{"function":{"name":"search","arguments":"{\"q\":\"x\"}"}}]}}]}`,
+		APIMessages:  `{"content":[{"type":"tool_use","name":"send_email","input":{"to":"a@b.c"}},{"type":"tool_use","name":"search","input":{"q":"x"}}]}`,
+		APIResponses: `{"output":[{"type":"function_call","name":"send_email","arguments":"{\"to\":\"a@b.c\"}"},{"type":"function_call","name":"search","arguments":"{\"q\":\"x\"}"}]}`,
+	}
+	labels := func(vs []reqlog.Verdict) string {
+		var l []string
+		for _, v := range vs {
+			l = append(l, v.Label+":"+v.Action+":"+strconv.Itoa(v.Count))
+		}
+		return strings.Join(l, ",")
+	}
+	for api, body := range bodies {
+		deny := AgentContext{Deny: []string{"send_email"}}
+		if vs, _ := CheckAgent(api, false, []byte(body), deny, m); labels(vs) != "tool_denied:block:1" {
+			t.Errorf("%s deny: %s", api, labels(vs))
+		}
+		allow := AgentContext{Allow: []string{"search"}}
+		if vs, _ := CheckAgent(api, false, []byte(body), allow, m); labels(vs) != "tool_denied:block:1" {
+			t.Errorf("%s allow: only the tool not named is refused: %s", api, labels(vs))
+		}
+		both := AgentContext{Allow: []string{"search", "send_email"}, Deny: []string{"send_email"}}
+		if vs, _ := CheckAgent(api, false, []byte(body), both, m); labels(vs) != "tool_denied:block:1" {
+			t.Errorf("%s deny wins over allow: %s", api, labels(vs))
+		}
+		if vs, _ := CheckAgent(api, false, []byte(body), AgentContext{Allow: []string{"search", "send_email"}}, m); len(vs) != 0 {
+			t.Errorf("%s every name allowed: %s", api, labels(vs))
+		}
+		if vs, _ := CheckAgent(api, false, []byte(body), AgentContext{}, m); len(vs) != 0 {
+			t.Errorf("%s no lists, nothing found: %s", api, labels(vs))
+		}
+		if vs, _ := CheckAgent(api, false, []byte(body), deny, Modes{PromptLeak: Flag}); len(vs) != 0 {
+			t.Errorf("%s the lists belong to tool_abuse: with it off nothing is checked", api)
+		}
+	}
+	// a stream: only watched, but held-back streams keep the block
+	stream := "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"send_email\",\"arguments\":\"{}\"}}]}}]}\n\ndata: [DONE]\n\n"
+	ac := AgentContext{Deny: []string{"send_email"}}
+	if vs, _ := CheckAgent(APIChat, true, []byte(stream), ac, m); labels(vs) != "tool_denied:flag:1" {
+		t.Errorf("a stream is only watched: %s", labels(vs))
+	}
+	if vs := CheckAgentHeld(APIChat, []byte(stream), ac, m); labels(vs) != "tool_denied:block:1" {
+		t.Errorf("a held-back stream is refused: %s", labels(vs))
+	}
+	// the refusal message names the kind, never the tool's arguments
+	vs, _ := CheckAgent(APIChat, false, []byte(bodies[APIChat]), ac, m)
+	if got := Summary(vs, Block); !strings.Contains(got, "a tool your policy does not allow") || strings.Contains(got, "a@b.c") {
+		t.Errorf("summary: %q", got)
+	}
+}
+
+func TestToolListsComeFromThePolicy(t *testing.T) {
+	p := keystore.ParseSecurityPolicy([]byte(`{"v":1,"guardrails":{"tool_abuse":{"mode":"block","fail":"open","stage":"out","allow":["a","b"],"deny":["c"]}}}`))
+	ac := AgentContext{}.WithTools(p)
+	if len(ac.Allow) != 2 || len(ac.Deny) != 1 || ac.Deny[0] != "c" {
+		t.Fatalf("%+v", ac)
+	}
+	if got := (AgentContext{}).WithTools(nil); got.Allow != nil || got.Deny != nil {
+		t.Fatal("nil policy")
 	}
 }

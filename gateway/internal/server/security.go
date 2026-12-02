@@ -614,7 +614,7 @@ func (d Deps) guardOutputMode(r *http.Request, key *keystore.KeyInfo, api string
 	if len(agentM) > 0 {
 		var ac guard.AgentContext
 		if rec != nil {
-			ac = guard.AgentContext{System: rec.AgentSystem, Hosts: rec.AgentHosts}
+			ac = guard.AgentContext{System: rec.AgentSystem, Hosts: rec.AgentHosts}.WithTools(key.Security)
 		}
 		vs, nb := guard.CheckAgent(gapi, false, body, ac, agentM)
 		if rec != nil && len(vs) > 0 {
@@ -952,7 +952,7 @@ func (s *securitySink) one(rec reqlog.Record) {
 		}
 		if rec.SecStream { // a non-stream answer was checked for these while the request waited (they are rules); a stream can only be watched
 			vs = append(vs, guard.Cap(guard.TopicVerdicts(guard.TopicRulesFor(rec.SecPolicy, guard.Out), guard.Out, []string{guard.AnswerText(rec.API, true, rec.SecOut)}), guard.Flag)...)
-			av, _ := guard.CheckAgent(rec.API, true, rec.SecOut, guard.AgentContext{System: rec.AgentSystem, Hosts: rec.AgentHosts}, guard.AgentModes(rec.SecPolicy))
+			av, _ := guard.CheckAgent(rec.API, true, rec.SecOut, guard.AgentContext{System: rec.AgentSystem, Hosts: rec.AgentHosts}.WithTools(rec.SecPolicy), guard.AgentModes(rec.SecPolicy))
 			vs = append(vs, guard.Cap(av, guard.Flag)...)
 		}
 		if m := guard.ModesFor(rec.SecPolicy, guard.Out); len(m) > 0 {

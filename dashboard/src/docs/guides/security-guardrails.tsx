@@ -42,7 +42,7 @@ export default function SecurityGuardrails() {
           <tr>
             <td><strong>Dangerous tool calls</strong></td>
             <td>An agent asking for a risky command, a path it should not touch or a suspicious address.</td>
-            <td>Anything that looks harmless but is not. This is a tripwire, not a sandbox.</td>
+            <td>Anything that looks harmless but is not. This is a tripwire, not a sandbox. You can also list tools to refuse by name, or the only tools you allow; that looks at the tool&apos;s name, not at what it does.</td>
           </tr>
           <tr>
             <td><strong>System prompt leaks</strong> and <strong>Data leaving through links</strong></td>
