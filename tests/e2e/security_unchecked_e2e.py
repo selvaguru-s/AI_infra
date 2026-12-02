@@ -42,11 +42,16 @@ def chat(secret, text):
 
 
 def worker_once():
+    """One cycle of the real alert worker. A cycle also talks to the hosted Supabase over the internet, and a dropped connection fails the cycle: that is retried (3 tries) so
+    a network blip is not reported as a product failure; a cycle that fails three times in a row is a failure."""
     env = {**os.environ, "REDIS_URL": "redis://localhost:6379", "CLICKHOUSE_URL": CH, "DASHBOARD_URL": "http://localhost:3000"}
-    r = subprocess.run([ALERTW, "once"], env=env, capture_output=True, text=True, timeout=120)
-    if r.returncode != 0:
-        print(r.stdout[-500:], r.stderr[-500:])
-    return r.returncode == 0
+    for attempt in range(3):
+        r = subprocess.run([ALERTW, "once"], env=env, capture_output=True, text=True, timeout=120)
+        if r.returncode == 0:
+            return True
+        print(f"alert worker cycle failed (attempt {attempt + 1} of 3):", r.stdout[-300:], r.stderr[-300:])
+        time.sleep(3)
+    return False
 
 
 def svc(method, path, body=None):
@@ -79,6 +84,10 @@ for p, pol in ((proj, {"guardrails": {"injection": {"mode": "flag", "stage": "in
     st, r = supa.as_user(jwt, "POST", "/rest/v1/rpc/set_project_security_policy", {"p_project": p, "p_policy": pol})
     assert st in (200, 204), (st, r)
 
+# The workers start BEFORE the warm-up: the warm-up requests are logged too, and with no worker running they would wait in Redis and land in ClickHouse AFTER the clean-up
+# below (found in the full make e2e, where no other worker is alive at this point), and be counted as if they were part of the test.
+env = {**os.environ, "REDIS_URL": "redis://localhost:6379", "CLICKHOUSE_URL": CH}
+procs = [subprocess.Popen([b], env={**env, "WORKER_ID": "unchecked-e2e"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for b in (LOGW, SECW)]
 # a rerun right after a run: the gateway's sidecar circuit may still be open from the last failures and late background checks may still be arriving. Warm up with a few
 # ordinary requests (they close the circuit), let stragglers land, and only then clean up and start counting.
 for i in range(6):
@@ -91,8 +100,6 @@ was = svc("GET", f"/rest/v1/alert_rules?org_id=eq.{org}&select=id,enabled")[1]
 svc("PATCH", f"/rest/v1/alert_rules?org_id=eq.{org}", {"enabled": False})
 for t in ("security_events", "requests"):
     chq(f"ALTER TABLE gateway.{t} DELETE WHERE org_id = '{org}' SETTINGS mutations_sync = 2")
-env = {**os.environ, "REDIS_URL": "redis://localhost:6379", "CLICKHOUSE_URL": CH}
-procs = [subprocess.Popen([b], env={**env, "WORKER_ID": "unchecked-e2e"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for b in (LOGW, SECW)]
 NEEDED = f"SELECT count() FROM gateway.requests WHERE org_id = '{org}' AND project_id = '{proj}' AND sec_model = 1"
 UNCHECKED = f"SELECT uniqExact(request_id) FROM gateway.security_events WHERE org_id = '{org}' AND project_id = '{proj}' AND label = 'unavailable'"
 try:

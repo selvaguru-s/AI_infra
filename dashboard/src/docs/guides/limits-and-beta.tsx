@@ -41,7 +41,7 @@ export default function LimitsAndBeta() {
         <li><strong>Security guardrails are built but only tested with stand-ins and small test sets.</strong> They catch a good share, not everything, and the detection models were not tested on live traffic. See <Link href="/docs/guides/security-guardrails">Security guardrails</Link>.</li>
         <li><strong>Everything is tested with stand-ins.</strong> Collection, masking, dataset building, the price and refund, delivery, the quality check, the shadow test, rollouts and new versions all work against a simulated server and a simulated judge. <strong>No model has been trained on a real GPU yet</strong>, so real quality, speed and cost are unknown until the first real run.</li>
         <li><strong>Training is done by our team by hand.</strong> There is no automatic training job: a request waits for us, and the page shows its status.</li>
-        <li><strong>The masking step is basic.</strong> It hides emails, phone numbers, cards, IBANs, IPv4 addresses and keys, and can miss names, addresses and secrets written as sentences. See <Link href="/docs/guides/training-data">Training data</Link>.</li>
+        <li><strong>The masking step is basic.</strong> It hides emails, phone numbers, cards, IBANs, IPv4 addresses, keys and the national ID numbers of a few countries (see Security guardrails), and can miss names, addresses and secrets written as sentences. See <Link href="/docs/guides/training-data">Training data</Link>.</li>
         <li><strong>Savings and quality figures are estimates</strong> from your last 30 days and from a judge model. See <Link href="/docs/guides/own-models">Your own model</Link>.</li>
       </ul>
 

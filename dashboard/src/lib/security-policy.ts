@@ -46,7 +46,7 @@ export const GUARDRAIL_TEXT: Record<string, { name: string; what: string; note?:
     note: RULES_NOTE,
   },
   pii: {
-    name: "Personal data", what: "Names, street addresses, email addresses, phone numbers, card, bank account (IBAN), IP address, Aadhaar and PAN numbers.",
+    name: "Personal data", what: "Names, street addresses, email addresses, phone numbers, card, bank account (IBAN), IP address, and national ID numbers (Aadhaar and PAN in India; the US, UK, Spain, Brazil, France, Italy, Canada and Singapore).",
     note: RULES_NOTE + " Names and street addresses are found by a small model, so they need the security sidecar; it can miss a surname that stands alone and can flag a street name that is not a home. “Hide the match” replaces them with numbered placeholders such as [NAME_1], and the person who sent the text gets the originals back in the answer (not in a streamed answer), unless answers are hidden too.",
   },
   harm: {

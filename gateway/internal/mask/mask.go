@@ -211,6 +211,9 @@ func (m *masker) run(text string) string {
 	if h.iban {
 		s = m.sub(s, reIBAN, "[IBAN]", KindIBAN, validIBAN)
 	}
+	if h.run >= 15 {
+		s = m.nirRule(s, h) // before the card rule: a French number is 15 digits and could pass the card checksum by chance
+	}
 	if h.card {
 		s = m.sub(s, reCard, "[CARD]", KindCard, validCard)
 	}
@@ -219,6 +222,9 @@ func (m *masker) run(text string) string {
 	}
 	if mayHavePAN(s) {
 		s = m.sub(s, rePAN, "[PAN]", KindPAN, nil)
+	}
+	if h.nd >= 6 {
+		s = m.idRules(s, h) // M10: national identity numbers (ssn, nino, dni, cpf, nir, codice fiscale, sin, nric)
 	}
 	if h.phone {
 		if strings.Contains(s, "+") {
@@ -246,7 +252,11 @@ func containsAny(s string, words []string) bool {
 }
 
 // hints says which digit and hex rules could match; one pass over the text, no allocation.
-type hints struct{ hex32, card, phone, ip, iban, aadhaar bool }
+type hints struct {
+	hex32, card, phone, ip, iban, aadhaar bool
+	upper                                 bool // an upper-case ASCII letter is in the text
+	run, nd                               int  // the longest run of digits (single spaces and dashes inside it allowed) and the number of digits in the text
+}
 
 func scan(s string) hints {
 	var h hints
@@ -255,6 +265,9 @@ func scan(s string) hints {
 	for i := 0; i < len(s); i++ {
 		ch := s[i]
 		isDigit := ch >= '0' && ch <= '9'
+		if ch >= 'A' && ch <= 'Z' {
+			h.upper = true
+		}
 		if isDigit || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F') {
 			if hexRun++; hexRun >= 32 {
 				h.hex32 = true
@@ -266,6 +279,10 @@ func scan(s string) hints {
 		case isDigit:
 			cardDigits++
 			phoneDigits++
+			h.nd++
+			if cardDigits > h.run {
+				h.run = cardDigits
+			}
 			lastSep, inNum = false, true
 			if cardDigits >= 12 {
 				h.aadhaar = true

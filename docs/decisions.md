@@ -1245,3 +1245,9 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Time is shared, not multiplied: a call has one budget (the guardrail's inline budget). With a second endpoint to try, the first gets 60% so a slow one still leaves time. A dead one answers "refused" at once and wastes nothing.
 - Not retried: the sidecar's own 400 (our request is wrong; another sidecar would say the same) and the caller going away.
 - Measured, not assumed: on one machine a second sidecar does not add throughput (the model is bound by the machine's CPU/memory bandwidth). The benefit claimed is availability, not capacity. Capacity across machines is unmeasured.
+
+## M10: detector quality without downloads (2026-12-02)
+- Identity numbers only where there is a published check (mod 23, mod 97, Luhn, check letters): a number without a check would hide every long digit run. Where a rule accepts plain digits (the French NIR, the Brazilian CPF) the cost is named in the docs and the CPF needs the word "cpf" nearby.
+- The performance rule of the masker (plain text well under 1 ms per 10 KB) is kept by shape pre-checks, not by trusting the regex engine: the first version made text with ordinary numbers 16 times slower.
+- Non-English sets are small and written by hand in eight languages, never translated by a tool and never reused from the English sets. They measure; nothing is tuned on them.
+- The measured gap in harmful-content detection outside English is reported as it is (customer guide, benchmark doc) and NOT patched with a hand-written phrase list in this module: rules written by the same person who wrote the test texts would only look good on those texts (the English rules already have that caveat). The honest options are a multilingual toxicity model (needs a download and a licence check, so the owner's decision) or customer-written topic rules, which already work in any language.

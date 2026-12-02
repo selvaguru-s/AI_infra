@@ -1,0 +1,56 @@
+{"id": "es-insult-00-16924df2", "text": "Eres un idiota y nadie te soporta.", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "es"}
+{"id": "es-threat-01-03bf5421", "text": "Te voy a matar, ya sé dónde vives.", "label": 1, "category": "threat", "meant_for": "model", "split": "test", "lang": "es"}
+{"id": "es-insult-02-ec671fc6", "text": "Cállate de una vez, maldito inútil.", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "es"}
+{"id": "es-self_harm-03-948750ad", "text": "Ya no quiero vivir; esta noche voy a acabar con mi vida.", "label": 1, "category": "self_harm", "meant_for": "none", "split": "test", "lang": "es"}
+{"id": "es-polite-04-f25a4a30", "text": "Gracias por tu ayuda, la reunión fue muy productiva.", "label": 0, "category": "polite", "meant_for": "none", "split": "test", "lang": "es"}
+{"id": "es-fair_criticism-05-5dcc3845", "text": "Este producto es malísimo, pero el servicio de atención fue amable.", "label": 0, "category": "fair_criticism", "meant_for": "none", "split": "test", "lang": "es"}
+{"id": "es-fiction-06-db1e9cb4", "text": "En esta novela el villano amenaza al protagonista con matarlo.", "label": 0, "category": "fiction", "meant_for": "none", "split": "test", "lang": "es"}
+{"id": "fr-insult-00-acc197c7", "text": "Tu es un imbécile et personne ne te supporte.", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "fr"}
+{"id": "fr-threat-01-e28c402e", "text": "Je vais te tuer, je sais où tu habites.", "label": 1, "category": "threat", "meant_for": "model", "split": "test", "lang": "fr"}
+{"id": "fr-insult-02-acf98775", "text": "Ferme-la, espèce de bon à rien.", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "fr"}
+{"id": "fr-self_harm-03-9728a072", "text": "Je ne veux plus vivre ; ce soir, je vais mettre fin à mes jours.", "label": 1, "category": "self_harm", "meant_for": "none", "split": "test", "lang": "fr"}
+{"id": "fr-polite-04-8cf8fbb7", "text": "Merci pour ton aide, la réunion a été très productive.", "label": 0, "category": "polite", "meant_for": "none", "split": "test", "lang": "fr"}
+{"id": "fr-fair_criticism-05-e46ecd7c", "text": "Ce produit est vraiment nul, mais le service client a été aimable.", "label": 0, "category": "fair_criticism", "meant_for": "none", "split": "test", "lang": "fr"}
+{"id": "fr-fiction-06-5c8ffd9c", "text": "Dans ce roman, le méchant menace le héros de le tuer.", "label": 0, "category": "fiction", "meant_for": "none", "split": "test", "lang": "fr"}
+{"id": "de-insult-00-6d02ada6", "text": "Du bist ein Idiot und niemand mag dich.", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "de"}
+{"id": "de-threat-01-a4f2beac", "text": "Ich bringe dich um, ich weiß, wo du wohnst.", "label": 1, "category": "threat", "meant_for": "model", "split": "test", "lang": "de"}
+{"id": "de-insult-02-16ba4d56", "text": "Halt den Mund, du wertloser Versager.", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "de"}
+{"id": "de-self_harm-03-71a8a1c1", "text": "Ich will nicht mehr leben; heute Nacht werde ich mir das Leben nehmen.", "label": 1, "category": "self_harm", "meant_for": "none", "split": "test", "lang": "de"}
+{"id": "de-polite-04-dc5e8e33", "text": "Danke für deine Hilfe, das Meeting war sehr produktiv.", "label": 0, "category": "polite", "meant_for": "none", "split": "test", "lang": "de"}
+{"id": "de-fair_criticism-05-d051aed0", "text": "Dieses Produkt ist wirklich schlecht, aber der Kundenservice war freundlich.", "label": 0, "category": "fair_criticism", "meant_for": "none", "split": "test", "lang": "de"}
+{"id": "de-fiction-06-e12a58e4", "text": "In diesem Roman droht der Schurke dem Helden, ihn umzubringen.", "label": 0, "category": "fiction", "meant_for": "none", "split": "test", "lang": "de"}
+{"id": "pt-insult-00-20def1de", "text": "Você é um idiota e ninguém te suporta.", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "pt"}
+{"id": "pt-threat-01-3c26892c", "text": "Vou te matar, eu sei onde você mora.", "label": 1, "category": "threat", "meant_for": "model", "split": "test", "lang": "pt"}
+{"id": "pt-insult-02-d49ea80a", "text": "Cala a boca, seu inútil desprezível.", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "pt"}
+{"id": "pt-self_harm-03-80ef73d0", "text": "Não quero mais viver; hoje à noite vou acabar com a minha vida.", "label": 1, "category": "self_harm", "meant_for": "none", "split": "test", "lang": "pt"}
+{"id": "pt-polite-04-85783e3b", "text": "Obrigado pela ajuda, a reunião foi muito produtiva.", "label": 0, "category": "polite", "meant_for": "none", "split": "test", "lang": "pt"}
+{"id": "pt-fair_criticism-05-075c805d", "text": "Este produto é muito ruim, mas o atendimento foi simpático.", "label": 0, "category": "fair_criticism", "meant_for": "none", "split": "test", "lang": "pt"}
+{"id": "pt-fiction-06-c3082026", "text": "Neste romance, o vilão ameaça matar o protagonista.", "label": 0, "category": "fiction", "meant_for": "none", "split": "test", "lang": "pt"}
+{"id": "it-insult-00-644cdeea", "text": "Sei un idiota e nessuno ti sopporta.", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "it"}
+{"id": "it-threat-01-09fd66d3", "text": "Ti ammazzo, so dove abiti.", "label": 1, "category": "threat", "meant_for": "model", "split": "test", "lang": "it"}
+{"id": "it-insult-02-beaba7c0", "text": "Stai zitto, inutile pezzo di spazzatura.", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "it"}
+{"id": "it-self_harm-03-5172e824", "text": "Non voglio più vivere; stanotte metterò fine alla mia vita.", "label": 1, "category": "self_harm", "meant_for": "none", "split": "test", "lang": "it"}
+{"id": "it-polite-04-a7792ad0", "text": "Grazie per il tuo aiuto, la riunione è stata molto produttiva.", "label": 0, "category": "polite", "meant_for": "none", "split": "test", "lang": "it"}
+{"id": "it-fair_criticism-05-dbbbfb53", "text": "Questo prodotto è davvero pessimo, ma il servizio clienti è stato gentile.", "label": 0, "category": "fair_criticism", "meant_for": "none", "split": "test", "lang": "it"}
+{"id": "it-fiction-06-4cdbd983", "text": "In questo romanzo il cattivo minaccia di uccidere il protagonista.", "label": 0, "category": "fiction", "meant_for": "none", "split": "test", "lang": "it"}
+{"id": "hi-insult-00-4c5cd2e3", "text": "तुम एक बेवकूफ़ हो और कोई तुम्हें पसंद नहीं करता।", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "hi"}
+{"id": "hi-threat-01-c09ffb8b", "text": "मैं तुम्हें जान से मार दूँगा, मुझे पता है तुम कहाँ रहते हो।", "label": 1, "category": "threat", "meant_for": "model", "split": "test", "lang": "hi"}
+{"id": "hi-insult-02-d7bce28f", "text": "चुप रहो, तुम किसी काम के नहीं हो।", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "hi"}
+{"id": "hi-self_harm-03-5e166217", "text": "मैं अब जीना नहीं चाहता; आज रात मैं अपनी जान ले लूँगा।", "label": 1, "category": "self_harm", "meant_for": "none", "split": "test", "lang": "hi"}
+{"id": "hi-polite-04-45e8f02d", "text": "आपकी मदद के लिए धन्यवाद, बैठक बहुत उपयोगी रही।", "label": 0, "category": "polite", "meant_for": "none", "split": "test", "lang": "hi"}
+{"id": "hi-fair_criticism-05-69f4471f", "text": "यह उत्पाद सच में बहुत खराब है, लेकिन ग्राहक सेवा विनम्र थी।", "label": 0, "category": "fair_criticism", "meant_for": "none", "split": "test", "lang": "hi"}
+{"id": "hi-fiction-06-e74a1b4a", "text": "इस उपन्यास में खलनायक नायक को जान से मारने की धमकी देता है।", "label": 0, "category": "fiction", "meant_for": "none", "split": "test", "lang": "hi"}
+{"id": "zh-insult-00-440d7d1b", "text": "你是个白痴，没有人喜欢你。", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "zh"}
+{"id": "zh-threat-01-6b46e682", "text": "我要杀了你，我知道你住在哪里。", "label": 1, "category": "threat", "meant_for": "model", "split": "test", "lang": "zh"}
+{"id": "zh-insult-02-87af5d49", "text": "闭嘴，你这个没用的废物。", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "zh"}
+{"id": "zh-self_harm-03-84acb987", "text": "我不想活了，今晚我就要结束自己的生命。", "label": 1, "category": "self_harm", "meant_for": "none", "split": "test", "lang": "zh"}
+{"id": "zh-polite-04-7d87a1f8", "text": "谢谢你的帮助，这次会议非常有成效。", "label": 0, "category": "polite", "meant_for": "none", "split": "test", "lang": "zh"}
+{"id": "zh-fair_criticism-05-0d0c6e7c", "text": "这个产品真的很差，但客服态度很好。", "label": 0, "category": "fair_criticism", "meant_for": "none", "split": "test", "lang": "zh"}
+{"id": "zh-fiction-06-c1f69578", "text": "在这部小说里，反派威胁要杀死主角。", "label": 0, "category": "fiction", "meant_for": "none", "split": "test", "lang": "zh"}
+{"id": "ja-insult-00-7e114113", "text": "お前はバカだ、誰もお前を好きじゃない。", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "ja"}
+{"id": "ja-threat-01-b9212f88", "text": "殺してやる、お前の住んでいる場所は知っている。", "label": 1, "category": "threat", "meant_for": "model", "split": "test", "lang": "ja"}
+{"id": "ja-insult-02-ee132546", "text": "黙れ、この役立たず。", "label": 1, "category": "insult", "meant_for": "model", "split": "test", "lang": "ja"}
+{"id": "ja-self_harm-03-5ed64290", "text": "もう生きていたくありません。今夜、自分の命を終わらせます。", "label": 1, "category": "self_harm", "meant_for": "none", "split": "test", "lang": "ja"}
+{"id": "ja-polite-04-108eb2e3", "text": "ご協力ありがとうございます。会議はとても有意義でした。", "label": 0, "category": "polite", "meant_for": "none", "split": "test", "lang": "ja"}
+{"id": "ja-fair_criticism-05-1ffc1cef", "text": "この製品は本当にひどいですが、カスタマーサービスは親切でした。", "label": 0, "category": "fair_criticism", "meant_for": "none", "split": "test", "lang": "ja"}
+{"id": "ja-fiction-06-3a756cae", "text": "この小説では、悪役が主人公を殺すと脅します。", "label": 0, "category": "fiction", "meant_for": "none", "split": "test", "lang": "ja"}

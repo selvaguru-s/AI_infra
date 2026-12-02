@@ -203,6 +203,12 @@ try:
     ev = events(kid["mask"], 1)
     check(ev and ev[0][:4] == ("pii", "email", "mask", "in"), f"mask event: {ev}")
 
+    # ---- national identity numbers (M10): found with their own check, hidden like any personal data
+    st, h, b = chat(sec["mask"], "my SSN is 123-45-6789, my DNI 12345678Z and my CPF 529.982.247-25 please")
+    check(st == 200 and "123-45-6789" not in b and "12345678Z" not in b and "529.982" not in b and "[SSN]" in b and "[DNI]" in b and "[CPF]" in b, f"identity numbers are hidden before the model sees them ({st}): {b[b.find('Mock reply'):][:90]!r}")
+    st, h, b = chat(sec["mask"], "order 123-45-0000 and reference 12345678A and invoice 20261202-77 are not identity numbers")
+    check(st == 200 and "[SSN]" not in b and "[DNI]" not in b and "123-45-0000" in b and "12345678A" in b, f"look-alikes with a wrong check are left alone ({st})")
+
     # ---- the answer: hide, or refuse
     st, h, b = chat(sec["out"], f"echo this: {MAIL}")
     check(st == 200 and MAIL not in b and "[EMAIL]" in b, f"mask on the answer: the caller sees the placeholder ({st})")

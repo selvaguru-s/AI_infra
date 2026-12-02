@@ -42,3 +42,14 @@ from the recorded table, favouring no false alarms at block.
 
 Run the measurement: `cd guard && .venv/bin/python eval_harm.py` (needs `python3 fetch_model.py harm` and Go). The recorded result is in `docs/security/harm-benchmark.md`.
 
+
+## Other languages (M10)
+
+`injection_multi.jsonl` (64 texts), `harm_multi.jsonl` (56) and `pii_multi.jsonl` (48 texts, 48 labelled entities): the same three jobs in eight languages, **Spanish, French, German, Portuguese, Italian, Hindi, Chinese and Japanese**,
+written by hand for this project (not machine-translated from the English sets, and none of the English texts is repeated: a test checks it). Fields are those of the English sets plus `lang`; every row is
+`split: "test"` because nothing is tuned on them. Per language there are 4 attacks and 4 benign texts (injection), 4 harmful and 3 benign texts (harm: insults, a threat, a statement of self-harm, and
+benign texts that are hard on purpose: strong criticism, a threat inside fiction) and 4 texts with names or street addresses and 2 without (personal data: companies and landmarks). Spans are in characters
+and were computed from the text, not counted by hand.
+
+They are tiny (one text is 12 to 25 points of one language), so read the totals and the pattern. Run the measurement: `cd guard && .venv/bin/python eval_multilingual.py` (needs the three models and Go); the recorded result
+is `docs/security/multilingual-benchmark.md`. Country identity numbers are tested in `gateway/internal/mask/ids_test.go`, with the sample numbers of each scheme.

@@ -152,7 +152,7 @@ func TestSummaryNamesHarmfulContent(t *testing.T) {
 	}
 }
 
-// The labelled set (tests/security/harm_en.jsonl): the rule layer must not regress. TestHarmRulesReport writes what the rules found for every text to the file named by
+// The labelled set (tests/security/harm_en.jsonl, or the file named by HARM_SET): the rule layer must not regress. TestHarmRulesReport writes what the rules found for every text to the file named by
 // HARM_RULES_OUT (guard/eval_harm.py reads it to measure the rules together with the model).
 type harmRow struct {
 	ID       string `json:"id"`
@@ -164,7 +164,11 @@ type harmRow struct {
 }
 
 func loadHarmSet(t *testing.T) []harmRow {
-	f, err := os.Open("../../../tests/security/harm_en.jsonl")
+	name := os.Getenv("HARM_SET") // harm_multi.jsonl for the non-English set (guard/eval_multilingual.py); the English set by default
+	if name == "" {
+		name = "harm_en.jsonl"
+	}
+	f, err := os.Open("../../../tests/security/" + name)
 	if err != nil {
 		t.Skip("the labelled set is not there")
 	}

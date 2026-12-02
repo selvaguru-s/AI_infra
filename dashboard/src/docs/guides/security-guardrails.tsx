@@ -26,7 +26,7 @@ export default function SecurityGuardrails() {
           </tr>
           <tr>
             <td><strong>Personal data</strong></td>
-            <td>Emails, phone numbers, cards, IBANs and similar (rules that also check the digits), plus names and street addresses (a small model). On our test set the model found about 91% of names and 93% of addresses, with about 5% false alarms.</td>
+            <td>Emails, phone numbers, cards, IBANs and similar (rules that also check the digits), the national ID numbers of India, the US, the UK, Spain, Brazil, France, Italy, Canada and Singapore (also checked), plus names and street addresses (a small model). On our test set the model found about 91% of names and 93% of addresses, with about 5% false alarms.</td>
             <td>Companies, cities or countries on their own, and a surname standing alone. Those are left on purpose so company and place names are not masked.</td>
           </tr>
           <tr>
@@ -59,6 +59,16 @@ export default function SecurityGuardrails() {
       <p>
         Azure&apos;s own content filter also runs on Azure models. Its verdicts show up on the same Security events page, so you can compare the two.
       </p>
+
+      <h2>Other languages</h2>
+      <p>
+        The models were built mostly on English. We measured them on hand-written texts in Spanish, French, German, Portuguese, Italian, Hindi, Chinese and Japanese (small sets, so treat the figures as a guide):
+      </p>
+      <ul>
+        <li><strong>Personal data:</strong> works well. The names and addresses model is multilingual and found about 84% of names and 88% of addresses in those languages.</li>
+        <li><strong>Prompt injection:</strong> still catches most attacks (29 of 32), but also flags more harmless texts than in English, especially questions about prompt injection and technical text with the word &quot;ignore&quot;. Start with watch.</li>
+        <li><strong>Harmful content:</strong> <strong>almost no protection outside English.</strong> It caught only some insults (4 of 32 harmful texts) and none of the threats or statements of self-harm. If your users write in other languages, do not rely on this guardrail alone; the topic and keyword rules you write yourself work in any language.</li>
+      </ul>
 
       <h2>When a check cannot run</h2>
       <p>The model checks run in a small helper service. If it is slow or down, each guardrail follows its own setting:</p>
