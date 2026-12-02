@@ -1238,3 +1238,10 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Exports read as the signed-in user (audit: RLS) or with the org id of the verified session (ClickHouse). A developer gets 403, a signed-out caller a redirect. Same 50,000 row cap as the request log export.
 - Security events were already deleted by the log worker's retention run; M7 only adds the test and the sentence in the UI. They deliberately follow `retention_days` (request log), not the audit setting.
 - Not built: a webhook or SIEM forwarder. If it is, it must be exempt from the guardrails (it sends the customer's own findings out) and signed like alert webhooks.
+
+## M8: several security sidecars (2026-12-02)
+- One `*sidecar.Client` that spreads over several endpoints rather than a new pool type: the client is a concrete type in Deps and in four packages' constructors; a second type would have meant an interface and typed-nil traps. The single-URL setup is the one-endpoint case and behaves as before.
+- A breaker PER endpoint: one dead instance must not make the pool look dead. The pool counts as open only when every breaker is open.
+- Time is shared, not multiplied: a call has one budget (the guardrail's inline budget). With a second endpoint to try, the first gets 60% so a slow one still leaves time. A dead one answers "refused" at once and wastes nothing.
+- Not retried: the sidecar's own 400 (our request is wrong; another sidecar would say the same) and the caller going away.
+- Measured, not assumed: on one machine a second sidecar does not add throughput (the model is bound by the machine's CPU/memory bandwidth). The benefit claimed is availability, not capacity. Capacity across machines is unmeasured.

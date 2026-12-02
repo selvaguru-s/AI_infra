@@ -291,13 +291,13 @@ func TestResultsForThingsWeNeverSentAreDropped(t *testing.T) {
 func TestStatsPercentilesAndHealthy(t *testing.T) {
 	c := New(Config{BaseURL: "http://x"})
 	for i := 1; i <= 100; i++ {
-		c.record(float64(i))
+		c.eps[0].record(float64(i))
 	}
 	if st := c.Stats(); st.P50MS != 51 || st.P95MS != 96 {
 		t.Fatalf("%+v", st)
 	}
 	for i := 0; i < 1000; i++ {
-		c.record(5) // only the last 512 count
+		c.eps[0].record(5) // only the last 512 count
 	}
 	if st := c.Stats(); st.P95MS != 5 {
 		t.Fatalf("%+v", st)
@@ -314,8 +314,8 @@ func TestStatsPercentilesAndHealthy(t *testing.T) {
 
 func TestDefaultsAndConcurrency(t *testing.T) {
 	c := New(Config{BaseURL: "http://x/"})
-	if c.timeout != 150*time.Millisecond || c.base != "http://x" {
-		t.Fatalf("%v %q", c.timeout, c.base)
+	if c.timeout != 150*time.Millisecond || c.eps[0].base != "http://x" {
+		t.Fatalf("%v %q", c.timeout, c.eps[0].base)
 	}
 	f := &fake{}
 	c2, _ := newClient(t, f, nil)

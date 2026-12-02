@@ -69,7 +69,11 @@ Anything else is `benign` / `ok` / `none` with a low score.
 
 Environment of the gateway: `GUARD_SIDECAR_URL` (unset = no model guardrails), `GUARD_SIDECAR_TIMEOUT_MS` (default per call, 150), `GUARD_INLINE_BUDGET_MS`
 (the time a check may take while a request waits, 400), `GUARD_INLINE_MAX_INFLIGHT` (8), `GUARD_SIDECAR_OPEN_FOR_MS` (how long a failing sidecar is left alone, 10000).
-What a guardrail does when the sidecar is slow, down or busy is its own fail-open or fail-closed setting. See `docs/security/guardrail-latency.md`.
+`GUARD_SIDECAR_URLS` (M8) takes several sidecars, comma separated (`http://10.0.0.5:8095,http://10.0.0.6:8095`; `GUARD_SIDECAR_URL` still works and is added to the list). Calls are shared in turn; when one is
+down, too slow or shut off by its own circuit breaker the call goes on to the next within the call's time (the first one may use 60% of it, so a slow one leaves time for the next). Each sidecar has its own
+breaker and its own line in the gateway's report. To try it on the dev machine: start a second sidecar with `cd guard && GUARD_MODE=mock GUARD_PORT=8096 .venv/bin/python -m sidecar &` and start the gateway with
+`GUARD_SIDECAR_URLS=http://127.0.0.1:8095,http://127.0.0.1:8096` (`scripts/dev-up.sh` starts only the first one). `tests/e2e/guard_load_e2e.py` does this on its own ports and measures it.
+What a guardrail does when the sidecar is slow, down or busy is its own fail-open or fail-closed setting (when NONE of the sidecars can answer). See `docs/security/guardrail-latency.md`.
 
 ## The Go client
 

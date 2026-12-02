@@ -124,8 +124,15 @@ func main() {
 	// checks that make a request wait (a guardrail in block mode): the time one model check may take and how many may run at once
 	inlineGuard := server.NewInlineGuard(time.Duration(envInt("GUARD_INLINE_BUDGET_MS", 400))*time.Millisecond, envInt("GUARD_INLINE_MAX_INFLIGHT", 8))
 	var guardSidecar *sidecar.Client
-	if u := os.Getenv("GUARD_SIDECAR_URL"); u != "" {
-		guardSidecar = sidecar.New(sidecar.Config{BaseURL: u, Timeout: time.Duration(envInt("GUARD_SIDECAR_TIMEOUT_MS", 150)) * time.Millisecond,
+	// GUARD_SIDECAR_URLS (M8): several sidecars, comma separated; calls are shared between them and move to the next when one fails. GUARD_SIDECAR_URL (one) still works.
+	var guardURLs []string
+	for _, u := range strings.Split(os.Getenv("GUARD_SIDECAR_URLS"), ",") {
+		if u = strings.TrimSpace(u); u != "" {
+			guardURLs = append(guardURLs, u)
+		}
+	}
+	if u := os.Getenv("GUARD_SIDECAR_URL"); u != "" || len(guardURLs) > 0 {
+		guardSidecar = sidecar.New(sidecar.Config{BaseURL: u, BaseURLs: guardURLs, Timeout: time.Duration(envInt("GUARD_SIDECAR_TIMEOUT_MS", 150)) * time.Millisecond,
 			Breaker: breaker.Config{Threshold: 5, Window: 30 * time.Second, OpenFor: time.Duration(envInt("GUARD_SIDECAR_OPEN_FOR_MS", 10000)) * time.Millisecond}})
 		go watchSidecar(logger, guardSidecar, inlineGuard)
 	}
@@ -384,26 +391,41 @@ func envInt(k string, def int) int {
 // gateway sees, so an operator can tell "the models are off" from "the models are slow".
 func watchSidecar(log *slog.Logger, c *sidecar.Client, inline *server.InlineGuard) {
 	var lastCalls, lastChecks int64
-	up := false
-	first := true
+	up := make([]bool, c.Instances())
+	first, wasAny := true, false
 	time.Sleep(3 * time.Second) // the sidecar starts together with the gateway in dev: do not report a start-up race as an outage
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		mode, err := c.Healthy(ctx)
+		hs := c.HealthAll(ctx)
 		cancel()
-		if first || (err == nil) != up {
-			if err == nil {
-				log.Info("security sidecar reachable", "mode", mode)
-			} else {
-				log.Warn("security sidecar NOT reachable: model guardrails use their fail-open or fail-closed setting until it is back", "err", err)
+		anyUp := false
+		for i, h := range hs {
+			ok := h.Err == nil
+			anyUp = anyUp || ok
+			if first || ok != up[i] { // each sidecar is reported when it changes, not every check
+				if ok {
+					log.Info("security sidecar reachable", "instance", i+1, "of", len(hs), "url", h.URL, "mode", h.Mode)
+				} else if len(hs) == 1 {
+					log.Warn("security sidecar NOT reachable: model guardrails use their fail-open or fail-closed setting until it is back", "err", h.Err)
+				} else {
+					log.Warn("a security sidecar is NOT reachable: calls go to the others; model guardrails use their fail-open or fail-closed setting only when none is", "instance", i+1, "of", len(hs), "url", h.URL, "err", h.Err)
+				}
 			}
-			first = false
+			up[i] = ok
 		}
-		up = err == nil
+		if len(hs) > 1 && !anyUp && (first || wasAny) {
+			log.Warn("NO security sidecar is reachable: model guardrails use their fail-open or fail-closed setting until one is back", "instances", len(hs))
+		}
+		wasAny, first = anyUp, false
 		// the added-latency report: what the sidecar costs (its own calls) and what the checks that made requests wait cost (p50 and p95 of the last 512)
 		if st, is := c.Stats(), inline.Stats(); st.Calls != lastCalls || is.Checks != lastChecks {
-			log.Info("security sidecar report", "calls", st.Calls, "errors", st.Errors, "timeouts", st.Timeouts, "circuit_refused", st.Rejected, "circuit_open", st.Open,
+			log.Info("security sidecar report", "instances", len(hs), "calls", st.Calls, "errors", st.Errors, "timeouts", st.Timeouts, "circuit_refused", st.Rejected, "circuit_open", st.Open,
 				"p50_ms", st.P50MS, "p95_ms", st.P95MS, "inline_checks", is.Checks, "inline_p50_ms", is.P50MS, "inline_p95_ms", is.P95MS, "inline_results", is.Counts)
+			if len(hs) > 1 {
+				for i, e := range c.EndpointStats() {
+					log.Info("security sidecar instance", "instance", i+1, "url", e.URL, "calls", e.Calls, "errors", e.Errors, "timeouts", e.Timeouts, "circuit_refused", e.Rejected, "circuit_open", e.Open, "p50_ms", e.P50MS, "p95_ms", e.P95MS)
+				}
+			}
 			lastCalls, lastChecks = st.Calls, is.Checks
 		}
 		time.Sleep(10 * time.Second)

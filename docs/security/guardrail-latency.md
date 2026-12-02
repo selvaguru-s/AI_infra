@@ -37,3 +37,33 @@ checks that made requests wait.
 Two things about the personal-data model that are not in the table: the gateway remembers its answer for every text it has asked about (up to 2,048 texts), so the earlier turns of a
 chat, which every request repeats, cost nothing after the first request; and a long prompt costs about 1 ms per 100 characters, so the inline budget (400 ms) is reached only by prompts of
 several tens of thousands of characters, which are cut into pieces of 8,000 characters.
+
+## Several sidecars, and what load does (M8)
+
+`GUARD_SIDECAR_URLS` lists more than one sidecar. Each has its own circuit breaker; a call starts at the next sidecar in turn and, if that one fails (down, slow, unreadable answer, circuit open),
+goes on to the next one within the same time budget (the first may use 60% of it). A sidecar's own refusal of a request, and the caller leaving, are not retried. The guardrail's fail-open or
+fail-closed setting only applies when NONE of the sidecars can answer.
+
+Measured with `tests/e2e/guard_load_e2e.py` (its own gateways and sidecars; the real injection model, `GUARD_LOAD_MODE=onnx`; each sidecar limited to 2 CPU threads; injection in **refuse** mode,
+short prompts of about 130 characters, every text different, 10 s per row, on the same development machine as above, which shares CPU and memory bandwidth between everything it runs):
+
+| Client threads | Sidecars | Requests per second | p50 | p95 | p99 |
+|---|---|---|---|---|---|
+| 4 | one | 62 | 64 ms | 75 ms | 81 ms |
+| 4 | two | 67 | 59 ms | 65 ms | 68 ms |
+| 16 | one | 97 | 160 ms | 203 ms | 216 ms |
+| 16 | two | 94 | 171 ms | 203 ms | 217 ms |
+
+What this says:
+
+1. **One sidecar answers about 30 ms per check when it is alone** and about 90 to 100 checks per second at most on this machine. Past that, requests queue: at 16 threads the median wait is 160 ms, still inside the
+   400 ms budget but 6 times the idle cost. Plan for roughly 100 refused-mode checks per second per machine, and watch `inline_p95_ms` in the gateway's report.
+2. **A second sidecar on the SAME machine adds no capacity** (x0.98 to x1.08): the model is limited by the machine's CPU and memory bandwidth, not by the sidecar process. We checked by calling two sidecars
+   directly, bypassing the gateway: one alone 90 requests per second with 8 threads, both together 98. The pool itself costs nothing (the same numbers with one or two). More capacity needs sidecars on
+   other machines (or a bigger machine with more cores per sidecar); that was not measured here.
+3. **Failover works under load.** With the real model and 8 clients, killing one of two sidecars and restarting it later lost no request (about 1,200 requests, none failed), and the restarted sidecar was used again.
+   With the mock sidecar (about 2,000 requests per second through the gateway) the same.
+4. **With both sidecars down**, a guardrail set to fail closed answered 503 `security_check_unavailable` within about 2 ms (the circuits were already open); fail open let the request through. Both recovered
+   when one sidecar was back.
+
+To run it again: `GUARD_LOAD_MODE=onnx GUARD_LOAD_THREADS=16 GUARD_LOAD_SECONDS=10 tests/e2e/.venv/bin/python tests/e2e/guard_load_e2e.py` (needs `/tmp/gateway-bin`, the mock LLM on :9001, `guard/.venv` and the model files).
