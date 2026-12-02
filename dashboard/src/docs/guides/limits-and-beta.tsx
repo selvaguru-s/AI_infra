@@ -38,6 +38,7 @@ export default function LimitsAndBeta() {
 
       <h2>Own models: built, not yet run for real</h2>
       <ul>
+        <li><strong>Security guardrails are built but only tested with stand-ins and small test sets.</strong> They catch a good share, not everything, and the detection models were not tested on live traffic. See <Link href="/docs/guides/security-guardrails">Security guardrails</Link>.</li>
         <li><strong>Everything is tested with stand-ins.</strong> Collection, masking, dataset building, the price and refund, delivery, the quality check, the shadow test, rollouts and new versions all work against a simulated server and a simulated judge. <strong>No model has been trained on a real GPU yet</strong>, so real quality, speed and cost are unknown until the first real run.</li>
         <li><strong>Training is done by our team by hand.</strong> There is no automatic training job: a request waits for us, and the page shows its status.</li>
         <li><strong>The masking step is basic.</strong> It hides emails, phone numbers, cards, IBANs, IPv4 addresses and keys, and can miss names, addresses and secrets written as sentences. See <Link href="/docs/guides/training-data">Training data</Link>.</li>
@@ -46,7 +47,6 @@ export default function LimitsAndBeta() {
 
       <h2>Does not exist yet</h2>
       <ul>
-        <li><strong>Security guardrails:</strong> redacting personal data, detecting prompt injection, content rules. The hook where they will run exists; the checks do not.</li>
         <li><strong>Images, audio and other endpoints</strong> beyond chat, messages, responses, embeddings and models.</li>
         <li><strong>The Python SDK (<code>qantuslab</code>)</strong> is built and tested but not published, so it cannot be installed yet. See <Link href="/docs/developers/python-sdk">Python SDK</Link>. A TypeScript package does not exist.</li>
       </ul>

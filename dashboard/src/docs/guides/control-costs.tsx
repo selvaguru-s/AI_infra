@@ -64,7 +64,7 @@ export default function ControlCosts() {
           <tr><td>Slow answers</td><td>the slowest 5% of requests take longer than your limit</td></tr>
           <tr><td>Provider outage</td><td>a provider is down or degraded on the public status page</td></tr>
           <tr><td>Security spike</td><td>the security guardrails refuse several times more requests than usual for that time of day</td></tr>
-          <tr><td>Security checks not running</td><td>the security guardrails could not check a large share of requests (for example their service is down)</td></tr>
+          <tr><td>Security checks not running</td><td>the security guardrails could not check a large share of requests (for example their service is down). See <Link href="/docs/guides/security-guardrails">Security guardrails</Link></td></tr>
           <tr><td>Quality drop</td><td>the average judged quality of answers falls compared with the period before</td></tr>
           <tr><td>New suggestions</td><td>the weekly check found a cheaper model worth looking at (see <Link href="/docs/guides/test-before-you-switch">Test before you switch</Link>)</td></tr>
         </tbody>

@@ -25,6 +25,7 @@ export const DOCS: DocEntry[] = [
   { audience: "guides", slug: "cheaper-first-and-experiments", title: "Cheaper model first and experiments", summary: "Try the cheap model first, test a new model on 10% of traffic, and learn from a small share of requests.", pair: "cascade-and-experiments" },
   { audience: "guides", slug: "training-data", title: "Training data: what is saved and how it is protected", summary: "What the gateway copies when you switch collection on, what is hidden first, who can see it, how long it stays, and how to delete it." },
   { audience: "guides", slug: "own-models", title: "Your own model", summary: "Train a small model on your own traffic: the price and refunds, the quality check, rolling it out step by step, the shadow test, fallback and new versions.", pair: "own-models" },
+  { audience: "guides", slug: "security-guardrails", title: "Security guardrails", summary: "What each guardrail catches and misses, watch, hide or refuse, what happens when a check cannot run, and what it costs in time.", pair: "security-errors" },
   { audience: "guides", slug: "limits-and-beta", title: "What is beta, and the limits", summary: "An honest list of what is an estimate, what is a test stand-in, and what does not exist yet." },
   { audience: "guides", slug: "faq", title: "Frequently asked questions", summary: "Short answers to the questions people ask first: code changes, privacy, cost, backups and safety." },
   // ---- Developer docs
@@ -41,6 +42,7 @@ export const DOCS: DocEntry[] = [
   { audience: "developers", slug: "quality-data", title: "Quality data and recommendations", summary: "How scores are blended, what monitors and evaluations record, the recommendation rules, trials, the weekly job and its alert.", pair: "save-money-safely" },
   { audience: "developers", slug: "own-models", title: "Own models reference", summary: "Calling <name>-vN, fallback and headers, prices and the ledger, the statuses, the exact quality-check and shadow-test numbers, how a rollout picks requests, and versions.", pair: "own-models" },
   { audience: "developers", slug: "limits-and-failover", title: "Limits, budgets and failover", summary: "Rate-limit buckets, how a request reserves and settles budget, failover order, the circuit breaker and timeouts." },
+  { audience: "developers", slug: "security-errors", title: "Security errors and behaviour", summary: "The codes blocked_by_security_policy and security_check_unavailable, Retry-After, streams, fail open or closed and the time bounds.", pair: "security-guardrails" },
 ];
 
 export const entriesOf = (a: Audience): DocEntry[] => DOCS.filter((d) => d.audience === a);
