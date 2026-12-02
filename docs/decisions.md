@@ -1205,3 +1205,9 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - The gateway keeps a failing sidecar's circuit open for 10 s; requests in that window really are unchecked and the rule reports them, so an alert resolves only after the circuit has closed AND the share has dropped. That is correct behaviour and is part of the e2e.
 - The Security spike alert counted fail-closed "unavailable" verdicts (they have action block) as refusals. An outage that refuses requests is not an attack and must not look like one.
 - No separate sidecar health feed (the plan listed one): the per-request events say when protection stopped, per organization. A platform-level feed arrives with M8 where per-instance health exists.
+
+## M3: embeddings guardrails and cached-answer re-check (2026-12-02)
+- Embeddings check EVERY string of `input` (each is a separate document; "latest turn" makes no sense here), skip token arrays, and run before the cache so the cache key is built from the masked text, as for chat.
+- Cached answers are re-checked with the rule layer only (secrets, personal-data patterns, tool/link checks, topic rules, schema): a model call on a hit would remove the point of the cache. Model-based findings in a stored answer are not caught on a hit; they were checked when the answer was created if the policy then asked for it.
+- A refused cached answer is a miss, not an error: the caller still gets a good answer if the fresh one passes. The refused cached verdict stays on the request record so the Security events page shows it.
+- No cache-key fingerprint of the policy (decided in the plan): re-checking on every hit is simpler than invalidating entries when a policy changes.

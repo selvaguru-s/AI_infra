@@ -21,6 +21,8 @@ const (
 	APIChat      = "chat"
 	APIMessages  = "messages"
 	APIResponses = "responses"
+	// APIEmbeddings is POST /v1/embeddings: the whole input (a string or a list of strings) is text a person supplied. Token arrays are not text and are skipped.
+	APIEmbeddings = "embeddings"
 )
 
 func decode(b []byte) (any, error) {
@@ -143,6 +145,23 @@ func WalkRequest(api string, body []byte, fn visit) ([]byte, error) {
 					textField(im, "output", fn, &changed)
 				case str(im, "role") == "user":
 					parts(im, "content", []string{"input_text", "text"}, "text", fn, &changed)
+				}
+			}
+		}
+	case APIEmbeddings:
+		switch in := top["input"].(type) {
+		case string:
+			if n := fn(in); n != in && in != "" {
+				top["input"] = n
+				changed = true
+			}
+		case []any:
+			for i, it := range in { // every string, not the latest: each one is a separate document
+				if sv, ok := it.(string); ok && sv != "" {
+					if n := fn(sv); n != sv {
+						in[i] = n
+						changed = true
+					}
 				}
 			}
 		}

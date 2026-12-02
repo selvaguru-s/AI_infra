@@ -89,6 +89,13 @@ export default function SecurityGuardrails() {
         least one guardrail set to refuse, the gateway holds back a short piece of the stream, checks it, and cuts the stream with an error if it breaks a rule. The first words arrive a little later.
       </p>
 
+      <h2>Embeddings and cached answers</h2>
+      <p>
+        Text sent to <strong>embeddings</strong> is checked like a prompt: every string in the list, not just the last. Lists of token numbers are not text and are not checked.
+        If you use the cache, a stored answer is <strong>checked again with today&apos;s rules</strong> before it is served, so a rule you add later also applies to answers saved earlier.
+        Only the quick rule checks run on a cached answer (no model), so a cache hit stays fast. If a rule refuses the stored answer, the gateway asks the model again and checks the new answer in full.
+      </p>
+
       <h2>See and improve what it does</h2>
       <ul>
         <li><strong>Security events</strong> lists what was refused, changed, watched or could not be checked, per guardrail, key and day.</li>

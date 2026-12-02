@@ -528,6 +528,30 @@ type secRefusal struct {
 // to be sent or cached). Steps: (0) put the originals back where the answer uses a placeholder of this request's prompt, unless the project also masks answers;
 // (1) the rules; (2) the personal-data model (names and addresses), inline in mask or block mode; or a copy for the background checks (flag mode).
 func (d Deps) guardOutput(r *http.Request, key *keystore.KeyInfo, api string, body []byte) ([]byte, *secRefusal) {
+	return d.guardOutputMode(r, key, api, body, false)
+}
+
+// cacheAPI maps the name the caches use ("chat", "messages", "responses") to the name respondOK and guardOutput use.
+func cacheAPI(api string) string {
+	switch api {
+	case "chat":
+		return "openai"
+	case "messages":
+		return "anthropic"
+	}
+	return api
+}
+
+// guardCached re-checks an answer that came out of a cache (M3): the policy may have changed since it was stored, or it may have been stored while a guardrail was off.
+// Only the rules run (secrets, personal data patterns, tool and link checks, topic rules): no model is called, so a hit stays as fast as it was. It returns the answer to
+// deliver (masked or replaced when a rule says so) and, when the answer must not be delivered, the refusal: the caller then treats the cache entry as a miss and asks the
+// model again, which is itself checked in full and only stored if it passes. Findings are recorded on the request like any other.
+func (d Deps) guardCached(r *http.Request, api string, body []byte) ([]byte, *secRefusal) {
+	return d.guardOutputMode(r, gwctx.Key(r.Context()), cacheAPI(api), body, true)
+}
+
+// guardOutputMode is guardOutput; rulesOnly (a cached answer) skips every check that needs a model.
+func (d Deps) guardOutputMode(r *http.Request, key *keystore.KeyInfo, api string, body []byte, rulesOnly bool) ([]byte, *secRefusal) {
 	tr := trace.From(r.Context())
 	rec := recOf(r)
 	gapi := guardAPI(api)
@@ -537,14 +561,14 @@ func (d Deps) guardOutput(r *http.Request, key *keystore.KeyInfo, api string, bo
 		modes = guard.ModesFor(key.Security, guard.Out)
 		piiG, piiOn = guard.PIIPolicy(key.Security, guard.Out)
 	}
-	piiModel := piiOn && d.PII != nil && gapi != ""
+	piiModel := piiOn && d.PII != nil && gapi != "" && !rulesOnly
 	piiWait := piiModel && piiG.Mode != keystore.ModeFlag
 	piiWatch := piiModel && piiG.Mode == keystore.ModeFlag
 	harmG, harmOn := keystore.GuardrailPolicy{}, false
 	if key != nil && key.Security != nil {
 		harmG, harmOn = guard.HarmPolicy(key.Security, guard.Out)
 	}
-	harmOn = harmOn && gapi != ""
+	harmOn = harmOn && gapi != "" && !rulesOnly
 	harmWait := harmOn && harmG.Mode == keystore.ModeBlock
 	harmWatch := harmOn && !harmWait
 	// (0) the round trip: the prompt was masked with numbered placeholders; this caller sent the originals, so they get them back, unless answers are masked too

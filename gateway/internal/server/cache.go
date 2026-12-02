@@ -107,6 +107,11 @@ func (d Deps) exactLookup(w http.ResponseWriter, r *http.Request, api string, bo
 		csp.End("ok", "result", "miss")
 		return false
 	}
+	hitBody, refusal := d.guardCached(r, api, []byte(e.Body)) // M3: the policy may have changed since the answer was stored
+	if refusal != nil {
+		csp.End("ok", "result", "rejected_by_policy")
+		return false // a miss: the model is asked again, and that answer is checked in full
+	}
 	csp.End("ok", "result", "hit", "saved_cost_usd", strconv.FormatFloat(e.CostUSD, 'f', 8, 64))
 	h := w.Header()
 	h.Set("Content-Type", "application/json")
@@ -116,7 +121,7 @@ func (d Deps) exactLookup(w http.ResponseWriter, r *http.Request, api string, bo
 	h.Set("x-model-used", e.Model)
 	h.Del("x-gateway-cache-reason")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(e.Body))
+	_, _ = w.Write(hitBody)
 	if rec := recOf(r); rec != nil {
 		rec.ModelRequested, rec.Model, rec.Provider, rec.SavedCostUSD = model.PublicName, e.Model, e.Provider, e.CostUSD
 		rec.PromptTokens, rec.CompletionTokens, rec.CachedTokens = 0, 0, 0

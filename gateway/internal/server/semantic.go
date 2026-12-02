@@ -175,6 +175,11 @@ func (d Deps) semanticLookup(w http.ResponseWriter, r *http.Request, api string,
 		sp.End("ok", "result", "miss", "ms", strconv.FormatInt(took.Milliseconds(), 10))
 		return setMiss("miss")
 	}
+	hitBody, refusal := d.guardCached(r, api, hit.Response) // M3: the policy may have changed since the answer was stored
+	if refusal != nil {
+		sp.End("ok", "result", "rejected_by_policy", "similarity", strconv.FormatFloat(hit.Similarity, 'f', 4, 64), "ms", strconv.FormatInt(took.Milliseconds(), 10))
+		return setMiss("miss") // the model is asked again, and that answer is checked in full and stored in its place
+	}
 	sp.End("ok", "result", "hit", "similarity", strconv.FormatFloat(hit.Similarity, 'f', 4, 64), "ms", strconv.FormatInt(took.Milliseconds(), 10))
 	st.semantic = nil // answered: nothing to store
 	h.Set("Content-Type", "application/json")
@@ -186,7 +191,7 @@ func (d Deps) semanticLookup(w http.ResponseWriter, r *http.Request, api string,
 	h.Del("x-gateway-cache-reason")
 	h.Del("x-gateway-semantic")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(hit.Response)
+	_, _ = w.Write(hitBody)
 	if rec := recOf(r); rec != nil {
 		rec.ModelRequested, rec.Model, rec.Provider, rec.SavedCostUSD = model.PublicName, model.PublicName, hit.Provider, hit.CostUSD
 		rec.PromptTokens, rec.CompletionTokens, rec.CachedTokens = 0, 0, 0

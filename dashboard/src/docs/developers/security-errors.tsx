@@ -38,6 +38,12 @@ export default function SecurityErrors() {
         <li>Each model-based guardrail also has a fail setting: <em>open</em> (the request goes through and is recorded as <code>skipped</code>) or <em>closed</em> (<code>security_check_unavailable</code>).</li>
       </ul>
 
+      <h2>Embeddings and cache hits</h2>
+      <ul>
+        <li><code>POST /v1/embeddings</code> runs the input guardrails on <strong>every</strong> string of <code>input</code>, before the cache and the provider. Token arrays are skipped. A refusal is the same <code>blocked_by_security_policy</code> 400. Hide mode sends the masked list to the provider.</li>
+        <li>A <strong>cache hit</strong> (exact or semantic) is re-checked with the rule-based guardrails of the current policy: no model call. If the stored answer would be refused, the entry is treated as a miss and the model is called again; that answer goes through the full output checks and is cached only if it passes. A rule that only hides something returns the stored answer with that part hidden, still as a hit.</li>
+      </ul>
+
       <h2>Bounds on the wait</h2>
       <ol>
         <li>A <strong>time budget</strong> of 400 ms per inline check. Going over it counts as a failure of the helper.</li>

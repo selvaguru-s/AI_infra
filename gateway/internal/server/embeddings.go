@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/selva/ai-gateway/gateway/internal/chat"
+	"github.com/selva/ai-gateway/gateway/internal/guard"
 	"github.com/selva/ai-gateway/gateway/internal/gwctx"
 	"github.com/selva/ai-gateway/gateway/internal/providers"
 )
@@ -26,6 +27,9 @@ func (d Deps) embeddings(w http.ResponseWriter, r *http.Request) {
 	start := d.Now()
 	body, ok := readBody(w, r)
 	if !ok {
+		return
+	}
+	if body, ok = d.guardInput(w, r, guard.APIEmbeddings, body); !ok { // M3: the input is checked before anything else (and so before the cache), as for chat; a masked body is what gets parsed and sent
 		return
 	}
 	req, err := chat.ParseEmbeddingsRequest(body)
@@ -56,7 +60,6 @@ func (d Deps) embeddings(w http.ResponseWriter, r *http.Request) {
 	if d.cacheLookup(w, r, "embeddings", body, model, false) {
 		return
 	}
-	noInputGuardrails(r) // guardrails look at chat, messages and responses; there is nothing to check in an embeddings input yet
 	if !d.admit(w, r, body, model, cands, false) {
 		return
 	}

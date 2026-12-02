@@ -128,7 +128,7 @@ func TestResponsesInputAsAPlainString(t *testing.T) {
 }
 
 func TestInputSegmentsBadInput(t *testing.T) {
-	for _, c := range []struct{ api, body string }{{APIChat, `nope`}, {APIChat, `[]`}, {"embeddings", `{"input":"x"}`}, {APIChat, `{"a":1} x`}} {
+	for _, c := range []struct{ api, body string }{{APIChat, `nope`}, {APIChat, `[]`}, {"images", `{"input":"x"}`}, {APIChat, `{"a":1} x`}} {
 		if _, err := InputSegments(c.api, []byte(c.body), ProfileInjection); err == nil {
 			t.Errorf("%s %q must be an error", c.api, c.body)
 		}

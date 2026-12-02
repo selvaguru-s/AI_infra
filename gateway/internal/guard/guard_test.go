@@ -140,7 +140,7 @@ func TestWalkRequestRewritesOnlyThoseStringsAndKeepsTheRest(t *testing.T) {
 }
 
 func TestWalkRequestBadInput(t *testing.T) {
-	for _, c := range []struct{ api, body string }{{APIChat, `not json`}, {APIChat, `[]`}, {APIChat, `{"a":1} {"b":2}`}, {"embeddings", `{"input":"x"}`}} {
+	for _, c := range []struct{ api, body string }{{APIChat, `not json`}, {APIChat, `[]`}, {APIChat, `{"a":1} {"b":2}`}, {"images", `{"input":"x"}`}} {
 		if _, err := WalkRequest(c.api, []byte(c.body), func(s string) string { return s }); err == nil {
 			t.Errorf("%s %q should be an error", c.api, c.body)
 		}

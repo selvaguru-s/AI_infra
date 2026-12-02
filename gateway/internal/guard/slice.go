@@ -183,6 +183,17 @@ func InputSegments(api string, body []byte, p Profile) ([]Segment, error) {
 				}
 			}
 		}
+	case APIEmbeddings:
+		switch in := top["input"].(type) {
+		case string:
+			add(KindUser, 0, in)
+		case []any:
+			for i, it := range in {
+				if sv, ok := it.(string); ok {
+					add(KindUser, i, sv)
+				}
+			}
+		}
 	default:
 		return nil, io.ErrUnexpectedEOF
 	}
