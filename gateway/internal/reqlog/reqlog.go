@@ -58,6 +58,7 @@ type Record struct {
 	Attempts            int               `json:"attempts"`
 	RouteTrail          string            `json:"route_trail,omitempty"`
 	Tags                map[string]string `json:"tags"`
+	EndUser             string            `json:"end_user,omitempty"` // M5: the caller's own end user id (header, body field or the "user" tag); never a gateway identity
 	// bodies are present ONLY when the org enabled "store bodies" (capped, see server.maxBodyLog); never sent to Postgres
 	RequestBody     string `json:"request_body,omitempty"`
 	ResponseBody    string `json:"response_body,omitempty"`

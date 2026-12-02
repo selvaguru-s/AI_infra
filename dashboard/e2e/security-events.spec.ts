@@ -86,7 +86,7 @@ test.describe.serial("security events page", () => {
     ].map((e) => JSON.stringify({ ...e, created_at: ago(2), org_id: orgId, project_id: projectId, key_id: KEY_A, api: "chat", model: "gpt-x", source: "llm", stage: "in", count: 1, score: 1 })).join("\n"));
     const rqLines = reqRows.map((r) => JSON.stringify({
       request_id: r.req, created_at: ago(r.hours), org_id: r.org ?? orgId, project_id: r.project ?? projectId, key_id: r.key ?? KEY_A, key_prefix: r.key === KEY_B ? "gw_live_bbbb" : "gw_live_aaaa",
-      api: "chat", model_requested: "gpt-x", model: "gpt-x", provider: "azure-openai", status: 200, tags: r.user ? { user: r.user } : {}, guardrail_flags: r.flags ?? "", filtered: r.filtered ?? "", sec_model: r.sec ? 1 : 0,
+      api: "chat", model_requested: "gpt-x", model: "gpt-x", provider: "azure-openai", status: 200, tags: r.user && r.user !== "bo" ? { user: r.user } : {}, end_user_id: r.user === "bo" ? "bo" : "", /* M5: "bo" arrives as the end user id, "ana" as the older user tag: both are shown */ guardrail_flags: r.flags ?? "", filtered: r.filtered ?? "", sec_model: r.sec ? 1 : 0,
     }));
     await chExec("INSERT INTO gateway.requests SETTINGS date_time_input_format='best_effort' FORMAT JSONEachRow", rqLines.join("\n"));
     expect(Number(await chExec(`SELECT count() FROM gateway.security_events WHERE org_id = '${orgId}'`))).toBe(events.filter(mine).length + 2); // + the two second-opinion rows seeded above

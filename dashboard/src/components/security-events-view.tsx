@@ -124,10 +124,10 @@ function Body({ o, filters }: { o: SecurityOverview; filters: EventFilters }) {
               </CardContent>
             </Card>
             <Card className="min-w-0">
-              <CardHeader><CardTitle>People with the most findings</CardTitle><CardDescription>By the “user” tag your code sends in the x-gateway-tags header.</CardDescription></CardHeader>
+              <CardHeader><CardTitle>People with the most findings</CardTitle><CardDescription>By the end user id your code sends: the x-end-user-id header, the request’s own <code>user</code> field (<code>metadata.user_id</code> for Anthropic), or a “user” tag.</CardDescription></CardHeader>
               <CardContent>
                 {o.users.length === 0 ? (
-                  <p className="text-sm text-muted-foreground" data-testid="users-empty">No request in this time carries a user tag. Send <code>x-gateway-tags: user=&lt;id&gt;</code> with your requests to see who triggers the guardrails.</p>
+                  <p className="text-sm text-muted-foreground" data-testid="users-empty">No request in this time carries an end user id. Send <code>x-end-user-id: &lt;id&gt;</code> with your requests to see who triggers the guardrails.</p>
                 ) : (
                   <TableFrame>
                     <Table data-testid="users-table">

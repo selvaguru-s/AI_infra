@@ -44,6 +44,9 @@ type Event struct {
 	Count     int       `json:"count"`
 	Score     float64   `json:"score"`
 	LatencyMS float64   `json:"latency_ms"`
+	// EndUserID (M5): the caller's own id for the person behind the request. ChunkHash (M6): a keyed hash of the text that was found, never the text.
+	EndUserID string `json:"end_user_id,omitempty"`
+	ChunkHash string `json:"chunk_hash,omitempty"`
 }
 
 // EventsOf turns the verdicts of one finished request into events.
@@ -51,7 +54,7 @@ func EventsOf(rec reqlog.Record, vs []reqlog.Verdict) []Event {
 	out := make([]Event, 0, len(vs))
 	for _, v := range vs {
 		out = append(out, Event{RequestID: rec.RequestID, CreatedAt: rec.CreatedAt, OrgID: rec.OrgID, ProjectID: rec.ProjectID, KeyID: rec.KeyID, API: rec.API, Model: rec.Model,
-			Guardrail: v.Guardrail, Source: v.Source, Label: v.Label, Action: v.Action, Stage: v.Stage, Count: v.Count, Score: v.Score, LatencyMS: v.LatencyMS})
+			Guardrail: v.Guardrail, Source: v.Source, Label: v.Label, Action: v.Action, Stage: v.Stage, Count: v.Count, Score: v.Score, LatencyMS: v.LatencyMS, EndUserID: rec.EndUser})
 	}
 	return out
 }
@@ -157,7 +160,7 @@ func (s ClickHouseStore) Write(ctx context.Context, events []Event) error {
 		rows[i] = map[string]any{
 			"request_id": e.RequestID, "created_at": e.CreatedAt.UTC().Format("2006-01-02 15:04:05.000"), "org_id": e.OrgID, "project_id": e.ProjectID, "key_id": e.KeyID,
 			"api": e.API, "model": e.Model, "guardrail": e.Guardrail, "source": e.Source, "label": e.Label, "action": e.Action, "stage": e.Stage,
-			"count": max(e.Count, 0), "score": e.Score, "latency_ms": e.LatencyMS,
+			"count": max(e.Count, 0), "score": e.Score, "latency_ms": e.LatencyMS, "end_user_id": e.EndUserID, "chunk_hash": e.ChunkHash,
 		}
 		ids[i] = e.RequestID + "/" + e.Guardrail + "/" + e.Label + "/" + e.Stage
 	}

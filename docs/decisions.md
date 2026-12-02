@@ -1218,3 +1218,9 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Deny wins over allow. An empty allow intersection means "no tool allowed", written as the one name "(no tools)" because an empty list is indistinguishable from "no list" after the JSON round trip through the key cache (omitempty).
 - Only the NAME is checked by the lists; the arguments still go through the dangerous-call rules. The finding label is `tool_denied` and events never store the tool's name.
 - Policy size limit raised from 4 KB to 8 KB: two lists of 40 names would not fit otherwise. This does not loosen any protection.
+
+## M5: the end user id (2026-12-02)
+- Source order: header `x-end-user-id`, then the body field the vendors' own SDKs already have (OpenAI `user`, Anthropic `metadata.user_id`), then the old `user` tag. The header wins because it is the only one that costs no body scan.
+- Stored as the customer sent it (trimmed, at most 128 characters, control characters drop it). It is the customer's own id; the docs tell them to send an opaque id, not an email or a name.
+- Read at the top of guardInput so a refused request still says who it was for, which is when the security events matter most.
+- `chunk_hash` is added to security_events now (empty until M6) to keep it to one ClickHouse schema change.

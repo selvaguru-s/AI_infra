@@ -71,6 +71,7 @@ func (o outcome) word() string {
 // personal-data MODEL (names and addresses), inline in mask or block mode; (3) a copy of the text for the checks that run in the background (flag mode);
 // (4) the injection model, inline in block mode. Every model check reads the text the provider will read: what the earlier steps masked is already gone.
 func (d Deps) guardInput(w http.ResponseWriter, r *http.Request, api string, body []byte) ([]byte, bool) {
+	recEndUser(r, body) // M5: every request, also one refused below, says who it was for
 	key := gwctx.Key(r.Context())
 	tr := trace.From(r.Context())
 	if key == nil || key.Security == nil {

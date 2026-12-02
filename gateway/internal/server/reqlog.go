@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"hash/fnv"
 	"net/http"
 	"regexp"
@@ -201,4 +202,56 @@ func rollOf(requestID, salt string) int {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(salt + ":" + requestID))
 	return int(h.Sum32() % 100)
+}
+
+// maxEndUserLen is the longest end user id kept. A longer one is cut, never rejected: an id must never make a request fail.
+const maxEndUserLen = 128
+
+// cleanEndUser trims an id and drops it when it has control characters or nothing is left.
+func cleanEndUser(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	for _, c := range s {
+		if c < 0x20 || c == 0x7f {
+			return ""
+		}
+	}
+	if len(s) > maxEndUserLen {
+		s = strings.ToValidUTF8(s[:maxEndUserLen], "")
+	}
+	return s
+}
+
+// recEndUser stamps the caller's end user id on the record (M5). Order: the x-end-user-id header, then the body field the API's own SDKs have for it
+// (OpenAI-style "user", Anthropic's metadata.user_id), then the "user" tag. Only the header is read when it is there; otherwise the body is scanned once for
+// those two fields (nothing is kept from it).
+func recEndUser(r *http.Request, body []byte) {
+	rec := recOf(r)
+	if rec == nil || rec.EndUser != "" {
+		return
+	}
+	if v := cleanEndUser(r.Header.Get("x-end-user-id")); v != "" {
+		rec.EndUser = v
+		return
+	}
+	var f struct {
+		User     json.RawMessage `json:"user"`
+		Metadata struct {
+			UserID json.RawMessage `json:"user_id"`
+		} `json:"metadata"`
+	}
+	if json.Unmarshal(body, &f) == nil {
+		for _, raw := range []json.RawMessage{f.User, f.Metadata.UserID} {
+			var s string
+			if len(raw) > 0 && json.Unmarshal(raw, &s) == nil {
+				if v := cleanEndUser(s); v != "" {
+					rec.EndUser = v
+					return
+				}
+			}
+		}
+	}
+	rec.EndUser = cleanEndUser(rec.Tags["user"])
 }

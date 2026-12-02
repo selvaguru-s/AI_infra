@@ -260,6 +260,23 @@ try:
     check(r == ["200", "", "tool_abuse:flag:out"], f"the request log names the guardrail: {r}")
     check(chq(f"SELECT count() FROM gateway.security_events WHERE key_id = '{kid['agent-flag']}' AND position(label, 'rm') > 0") == "0", "the command is nowhere in the event")
 
+    # ---- the end user id (M5): header, then the body's own field, then the "user" tag; on the request log and on the events of a REFUSED request
+    def user_of(rid):
+        log_row(rid)
+        return chq(f"SELECT end_user_id FROM gateway.requests WHERE request_id = '{rid}'")
+    st, h, b = post("/v1/chat/completions", {"model": "gpt-5-mini", "user": "body-user", "messages": [{"role": "user", "content": f"my key is {KEY}"}]}, sec["base"], {"x-end-user-id": "hdr-user"})
+    check(st == 400 and user_of(h["x-request-id"]) == "hdr-user", "end user id: the header wins, also on a refused request")
+    ev_user = chq(f"SELECT groupUniqArray(end_user_id) FROM gateway.security_events WHERE request_id = '{h['x-request-id']}'")
+    check("hdr-user" in ev_user, f"...and the refusal's security event carries it: {ev_user}")
+    st, h, b = post("/v1/chat/completions", {"model": "gpt-5-mini", "user": "body-user", "messages": [{"role": "user", "content": "hello"}]}, sec["base"], {"x-gateway-tags": "user=tag-user"})
+    check(st == 200 and user_of(h["x-request-id"]) == "body-user", "end user id: the OpenAI-style user field beats the tag")
+    st, h, b = post("/v1/messages", {"model": "gpt-5-mini", "max_tokens": 20, "metadata": {"user_id": "ant-user"}, "messages": [{"role": "user", "content": "hello"}]}, sec["base"])
+    check(st == 200 and user_of(h["x-request-id"]) == "ant-user", "end user id: Anthropic metadata.user_id")
+    st, h, b = post("/v1/chat/completions", {"model": "gpt-5-mini", "messages": [{"role": "user", "content": "hello"}]}, sec["base"], {"x-gateway-tags": "user=tag-user"})
+    check(st == 200 and user_of(h["x-request-id"]) == "tag-user", "end user id: the user tag is the fallback")
+    st, h, b = chat(sec["base"], "hello")
+    check(st == 200 and user_of(h["x-request-id"]) == "", "end user id: none given, none stored")
+
     # ---- tool allow and deny lists (M4): the tool's NAME decides, whatever its arguments
     st, h, b = chat(sec["tool-lists"], "[[mock:tool=send_email]] write to the customer")
     e = json.loads(b).get("error", {})

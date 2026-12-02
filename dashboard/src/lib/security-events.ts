@@ -30,15 +30,15 @@ export async function loadSecurityOverview(orgId: string, projectId: string | nu
   const scope = f.scope === "project" && projectId ? "project" : "org";
   const p: Record<string, string | number> = { org: orgId, days: f.days, ...(scope === "project" ? { project: projectId! } : {}) };
   const EV = `FROM gateway.security_events FINAL WHERE ${EVENT_WHERE(scope)}`;
-  const joined = (extra: string) => `FROM (SELECT request_id, key_id, action, count FROM gateway.security_events FINAL WHERE ${EVENT_WHERE(scope)}) e
-    LEFT JOIN (SELECT request_id, key_prefix, tags FROM gateway.requests WHERE ${REQ_WHERE(scope)}) r ON r.request_id = e.request_id ${extra}`;
+  const joined = (extra: string) => `FROM (SELECT request_id, key_id, action, count, end_user_id FROM gateway.security_events FINAL WHERE ${EVENT_WHERE(scope)}) e
+    LEFT JOIN (SELECT request_id, key_prefix, tags, end_user_id FROM gateway.requests WHERE ${REQ_WHERE(scope)}) r ON r.request_id = e.request_id ${extra}`;
   const [totals, types, days, keys, users, compare, coverage] = await Promise.all([
     chQuery<OutcomeRow>(`SELECT action, sum(count) AS findings, uniqExact(request_id) AS requests ${EV} GROUP BY action`, p),
     chQuery<TypeRow>(`SELECT guardrail, action, sum(count) AS findings, uniqExact(request_id) AS requests ${EV} GROUP BY guardrail, action`, p),
     chQuery<DayRowRaw>(`SELECT toString(toDate(created_at, 'UTC')) AS day, action, uniqExact(request_id) AS requests ${EV} GROUP BY day, action ORDER BY day`, p),
     chQuery<KeyRowRaw>(`SELECT e.key_id AS key_id, anyIf(r.key_prefix, r.key_prefix != '') AS key_prefix, sum(e.count) AS findings, uniqExactIf(e.request_id, e.action = 'block') AS blocked
       ${joined("GROUP BY e.key_id ORDER BY findings DESC LIMIT 10")}`, p),
-    chQuery<UserRowRaw>(`SELECT r.tags['user'] AS user, sum(e.count) AS findings, uniqExactIf(e.request_id, e.action = 'block') AS blocked
+    chQuery<UserRowRaw>(`SELECT multiIf(e.end_user_id != '', e.end_user_id, r.end_user_id != '', r.end_user_id, r.tags['user']) AS user, sum(e.count) AS findings, uniqExactIf(e.request_id, e.action = 'block') AS blocked
       ${joined("GROUP BY user HAVING user != '' ORDER BY findings DESC LIMIT 10")}`, p),
     chQuery<CompareRaw>(`SELECT count() AS total,
         countIf(guardrail_flags LIKE '%:block:%') AS ours_block, countIf(guardrail_flags != '' AND guardrail_flags NOT LIKE '%:block:%') AS ours_watch,

@@ -363,3 +363,9 @@ ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS guardrail_flags String DEF
 -- 1 when the request needed a MODEL security check (injection, harmful content or names) and so counts in the "checked" coverage of the Security events page and in
 -- the "security checks not running" alert; the checks that could not run are the security_events rows labelled "unavailable" (M1 of the post-Phase-4 plan)
 ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS sec_model UInt8 DEFAULT 0;
+
+-- M5: the caller's own end user id (header x-end-user-id, body "user" / metadata.user_id, or the "user" tag), on the request and on each security event;
+-- chunk_hash (M6) is a keyed hash of the text a finding came from, never the text
+ALTER TABLE gateway.requests ADD COLUMN IF NOT EXISTS end_user_id String DEFAULT '';
+ALTER TABLE gateway.security_events ADD COLUMN IF NOT EXISTS end_user_id String DEFAULT '';
+ALTER TABLE gateway.security_events ADD COLUMN IF NOT EXISTS chunk_hash String DEFAULT '';

@@ -162,3 +162,44 @@ func TestCachedAnswerIsMaskedWhenThePolicyMasks(t *testing.T) {
 		t.Fatal("still a hit: the provider was called once")
 	}
 }
+
+// M5: the end user id.
+func TestEndUserIDComesFromHeaderThenBodyThenTag(t *testing.T) {
+	cases := []struct {
+		name, path, body string
+		hdr              map[string]string
+		want             string
+	}{
+		{"header wins", "/v1/chat/completions", `{"model":"gpt-x","user":"body-user","messages":[{"role":"user","content":"hi"}]}`, map[string]string{"x-end-user-id": " hdr-user "}, "hdr-user"},
+		{"openai user field", "/v1/chat/completions", `{"model":"gpt-x","user":"body-user","messages":[{"role":"user","content":"hi"}]}`, nil, "body-user"},
+		{"anthropic metadata.user_id", "/v1/messages", `{"model":"claude-x","max_tokens":5,"metadata":{"user_id":"ant-user"},"messages":[{"role":"user","content":"hi"}]}`, nil, "ant-user"},
+		{"the user tag is the last resort", "/v1/chat/completions", `{"model":"gpt-x","messages":[{"role":"user","content":"hi"}]}`, map[string]string{"x-gateway-tags": "user=tag-user,team=a"}, "tag-user"},
+		{"body beats the tag", "/v1/chat/completions", `{"model":"gpt-x","user":"body-user","messages":[{"role":"user","content":"hi"}]}`, map[string]string{"x-gateway-tags": "user=tag-user"}, "body-user"},
+		{"nothing given", "/v1/chat/completions", `{"model":"gpt-x","messages":[{"role":"user","content":"hi"}]}`, nil, ""},
+		{"control characters are dropped", "/v1/chat/completions", `{"model":"gpt-x","user":"a\u0000b","messages":[{"role":"user","content":"hi"}]}`, nil, ""},
+		{"a number is not an id", "/v1/chat/completions", `{"model":"gpt-x","user":42,"messages":[{"role":"user","content":"hi"}]}`, nil, ""},
+		{"a long id is cut, not refused", "/v1/chat/completions", `{"model":"gpt-x","user":"` + strings.Repeat("x", 300) + `","messages":[{"role":"user","content":"hi"}]}`, nil, strings.Repeat("x", 128)},
+	}
+	for _, c := range cases {
+		sink := &capSink{}
+		e := newBudgetEnv(t, bkey(nil), func(d *Deps) { d.RequestLog = []reqlog.Sink{sink} })
+		rec := call(e.h, "POST", c.path, c.body, c.hdr, "")
+		if rec.Code != 200 {
+			t.Fatalf("%s: %d %s", c.name, rec.Code, rec.Body)
+		}
+		if got := sink.all(); len(got) != 1 || got[0].EndUser != c.want {
+			t.Errorf("%s: end user %+v want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestEndUserIDIsOnTheEventsOfARefusedRequest(t *testing.T) {
+	e, _, _, pub := secEnv(t, policy(map[string]keystore.GuardrailPolicy{"secrets": gp("block", "in")}), "ok")
+	rec := call(e.h, "POST", "/v1/chat/completions", chatBody("my key is "+secretKey), map[string]string{"x-end-user-id": "cust-42"}, "")
+	if rec.Code != 400 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if ev := pub.waitFor(t, 1)[0]; ev.EndUserID != "cust-42" {
+		t.Fatalf("a refused request still says who it was for: %+v", ev)
+	}
+}
