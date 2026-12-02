@@ -2,7 +2,7 @@ import { SecurityReviewView } from "@/components/security-review-view";
 import { requireCap } from "@/lib/data";
 import { EVENT_DAYS, type EventDays } from "@/lib/security-events-shape";
 import { REPORTABLE, suggestThreshold, type LabelRow } from "@/lib/security-review";
-import { loadFindings, type FindingRow } from "@/lib/security-review-store";
+import { loadFindings, type FindingRow, type SilencedRow } from "@/lib/security-review-store";
 import { createClient } from "@/lib/supabase/server";
 
 // Phase 4 G16: the review queue. Owners and admins say whether what a guardrail found was right. Findings come from ClickHouse (kinds and counts, never request
@@ -21,6 +21,7 @@ export default async function SecurityReviewPage({ searchParams }: { searchParam
   try { findings = await loadFindings(ctx.org.id, days, guardrail); } catch { findings = null; }
   const { data } = await supabase.from("security_labels").select("id, request_id, guardrail, finding, source, stage, action, score, verdict, note, created_at").eq("org_id", ctx.org.id).order("created_at", { ascending: false }).limit(5000);
   const labels = (data ?? []) as LabelRow[];
+  const { data: sup } = await supabase.from("security_suppressions").select("id, project_id, guardrail, label, note, created_at, expires_at").eq("org_id", ctx.org.id).order("created_at", { ascending: false }).limit(200);
   const suggestions = Object.keys(CURRENT_THRESHOLD).map((id) => ({ guardrail: id, current: CURRENT_THRESHOLD[id], s: suggestThreshold(labels.filter((l) => l.guardrail === id), CURRENT_THRESHOLD[id]) }));
-  return <SecurityReviewView findings={findings} labels={labels} suggestions={suggestions} days={days} guardrail={guardrail} />;
+  return <SecurityReviewView silenced={(sup ?? []) as SilencedRow[]} findings={findings} labels={labels} suggestions={suggestions} days={days} guardrail={guardrail} />;
 }

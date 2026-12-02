@@ -65,3 +65,40 @@ function labelError(error: { code?: string; message?: string }): string {
   return "Could not save the label. Try again.";
 }
 
+
+/**
+ * Never flag this again (M6): remember the fingerprint the gateway recorded for a finding of the injection or harm model, so the same text is not flagged again.
+ * The fingerprint is read again from ClickHouse on the server (with this organization's id), never taken from the browser. Only owners and admins (the database checks).
+ * scope "project" silences it for the project the finding came from, "org" for every project. days: 30, 90, or null for no end date.
+ */
+export async function silenceFinding(key: FindingKey, scope: "project" | "org", days: number | null, note: string): Promise<ActionResult & { id?: string }> {
+  const ctx = await requireCap("org.settings");
+  if (scope !== "project" && scope !== "org") return { ok: false, error: "Choose this project or the whole organization." };
+  if (days !== null && ![30, 90].includes(days)) return { ok: false, error: "Choose 30 days, 90 days or no end date." };
+  if (!key || typeof key.requestId !== "string" || key.requestId.length > 80 || typeof key.guardrail !== "string" || typeof key.finding !== "string" || typeof key.stage !== "string") return { ok: false, error: "Invalid request." };
+  if (note.length > 200) return { ok: false, error: "The note is too long (200 characters at most)." };
+  if (key.guardrail !== "injection" && key.guardrail !== "harm") return { ok: false, error: "Only prompt injection and harmful content findings can be silenced." };
+  let found = null;
+  try { found = await readFinding(ctx.org.id, key); } catch { return { ok: false, error: "The finding could not be checked right now. Try again in a moment." }; }
+  if (!found) return { ok: false, error: "That finding was not found in this organization." };
+  if (!found.chunk_hash) return { ok: false, error: "This finding has no fingerprint (it was recorded before this feature existed), so it cannot be silenced. A new finding of the same kind can." };
+  if (scope === "project" && !found.project_id) return { ok: false, error: "This finding has no project. Choose the whole organization." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("add_security_suppression", {
+    p_org: ctx.org.id, p_project: scope === "project" ? found.project_id : null, p_guardrail: key.guardrail, p_label: key.finding, p_hash: found.chunk_hash, p_note: note.trim(), p_days: days,
+  });
+  if (error) return { ok: false, error: error.code === "42501" ? "Only owners and admins can change this." : error.code === "22023" ? error.message : "Could not save this. Try again." };
+  revalidatePath("/security/review");
+  return { ok: true, message: "Done. This text will not be flagged again (gateways pick it up within a minute).", id: data as string };
+}
+
+/** Stop silencing a finding. */
+export async function removeSuppression(id: string): Promise<ActionResult> {
+  await requireCap("org.settings");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("delete_security_suppression", { p_id: id });
+  if (error) return { ok: false, error: error.code === "42501" ? "Only owners and admins can change this." : "Could not remove it. Try again." };
+  revalidatePath("/security/review");
+  return { ok: true, message: "Removed. Findings like this are flagged again." };
+}

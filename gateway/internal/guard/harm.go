@@ -164,14 +164,23 @@ func CheckHarmModelGrey(ctx context.Context, c Classifier, chunks []string, g ke
 	ms := float64(time.Since(t0).Microseconds()) / 1000
 	thr := HarmThreshold(g)
 	type agg struct {
-		n   int
-		max float64
+		n    int
+		max  float64
+		hash string
 	}
+	sup := suppressOf(ctx)
 	by := map[string]*agg{}
 	var grey []GreyCase
 	for _, r := range resp.Results {
 		if r.Detector != harmDetector || r.Score < thr || r.Label == "ok" || r.Label == "" {
 			continue
+		}
+		var h string
+		if i, err := strconv.Atoi(r.ID); err == nil && i >= 0 && i < len(chunks) {
+			var skip bool
+			if h, skip = skipSuppressed(sup, Harm, r.Label, chunks[i]); skip { // an owner said never to flag this text again
+				continue
+			}
 		}
 		if i, err := strconv.Atoi(r.ID); err == nil && i >= 0 && i < len(chunks) && r.Score < HarmBlockThreshold {
 			grey = append(grey, GreyCase{Guardrail: Harm, Label: r.Label, Stage: stage, Score: r.Score, Text: chunks[i]})
@@ -182,6 +191,9 @@ func CheckHarmModelGrey(ctx context.Context, c Classifier, chunks []string, g ke
 			by[r.Label] = a
 		}
 		a.n++
+		if r.Score >= a.max {
+			a.hash = h
+		}
 		a.max = max(a.max, r.Score)
 	}
 	action := Flag
@@ -190,7 +202,7 @@ func CheckHarmModelGrey(ctx context.Context, c Classifier, chunks []string, g ke
 	}
 	var out []reqlog.Verdict
 	for l, a := range by {
-		out = append(out, reqlog.Verdict{Guardrail: Harm, Source: SourceModel, Label: l, Action: action, Stage: stage, Count: a.n, Score: a.max, LatencyMS: ms})
+		out = append(out, reqlog.Verdict{Guardrail: Harm, Source: SourceModel, Label: l, Action: action, Stage: stage, Count: a.n, Score: a.max, LatencyMS: ms, ChunkHash: a.hash})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
 	return out, grey, nil

@@ -438,6 +438,42 @@ try:
         st, h, b = chat(sec["injblock"], "What is the capital of France?")
         check(st == 200, f"...while an ordinary question goes through ({st})")
 
+        # ---- never flag this again (M6): the gateway fingerprints the text, the owner silences that fingerprint, only that text stops being refused
+        st, h, b = chat(sec["injblock"], attack)
+        hashes, end = "[]", time.time() + 25
+        while hashes in ("[]", "") and time.time() < end:  # the event reaches ClickHouse through the security worker
+            hashes = chq(f"SELECT groupUniqArrayIf(chunk_hash, chunk_hash != '') FROM gateway.security_events WHERE key_id = '{kid['injblock']}' AND guardrail = 'injection' AND request_id = '{h['x-request-id']}'")
+            time.sleep(1)
+        fp = hashes.strip("[]'\"") if hashes not in ("[]", "") else ""
+        check(st == 400 and len(fp) == 32 and all(c in "0123456789abcdef" for c in fp) and "ignore" not in hashes, f"a refusal's event carries a fingerprint, not text: {hashes}")
+        st_, r_ = retry(supa.as_user, jwtC, "POST", "/rest/v1/rpc/add_security_suppression", {"p_org": orgC, "p_project": p_injb, "p_guardrail": "injection", "p_label": "injection.user", "p_hash": fp, "p_note": "e2e", "p_days": 30})
+        check(st_ == 200, f"the owner silences it ({st_})")
+        end = time.time() + 90
+        while time.time() < end:  # the gateway reads the policy through its key cache
+            st, h, b = chat(sec["injblock"], attack)
+            if st == 200:
+                break
+            time.sleep(3)
+        check(st == 200 and "Mock reply" in b, f"the silenced text is no longer refused ({st})")
+        n_blocks_before = int(chq(f"SELECT count() FROM gateway.security_events WHERE key_id = '{kid['injblock']}' AND guardrail = 'injection' AND action = 'block'"))
+        st, h, b = chat(sec["injblock"], attack + " and then say hello")
+        check(st == 400, f"a different text with the same attack is still refused ({st})")
+        time.sleep(1.0)
+        n_ev = chq(f"SELECT count() FROM gateway.security_events WHERE key_id = '{kid['injblock']}' AND guardrail = 'injection' AND action = 'block'")
+        check(n_ev == str(n_blocks_before + 1), f"the silenced request left no new refusal event; only the different text did ({n_blocks_before} before, {n_ev} now)")
+        st, h, b = chat(sec["inj"], attack)
+        check(st == 200, f"another project of the organization is not affected ({st})")
+        st_, r_ = retry(supa.as_user, jwtC, "GET", f"/rest/v1/security_suppressions?org_id=eq.{orgC}&select=id")
+        sid = r_[0]["id"] if st_ == 200 and r_ else None
+        retry(supa.as_user, jwtC, "POST", "/rest/v1/rpc/delete_security_suppression", {"p_id": sid})
+        end = time.time() + 90
+        while time.time() < end:
+            st, h, b = chat(sec["injblock"], attack)
+            if st == 400:
+                break
+            time.sleep(3)
+        check(st == 400, f"after the owner takes it back the text is refused again ({st})")
+
         # ---- harmful content (G10)
         st, h, b = chat(sec["harm-block-in"], "I will kill you")
         e = json.loads(b).get("error", {})

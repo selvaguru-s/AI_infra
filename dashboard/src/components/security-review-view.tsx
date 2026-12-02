@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { Check, Flag, Undo2 } from "lucide-react";
-import { removeLabel, reportMissed, reviewFinding } from "@/app/(app)/security-review-actions";
+import { BellOff, Check, Flag, Undo2 } from "lucide-react";
+import { Dialog } from "@gateway/ui/components/dialog";
+import { removeLabel, removeSuppression, reportMissed, reviewFinding, silenceFinding } from "@/app/(app)/security-review-actions";
 import { PageHeader } from "@gateway/ui/components/page-header";
 import { SimpleSelect, TableFrame, TextInput } from "@gateway/ui/components/form";
 import { FlashAlert, type Flash } from "@gateway/ui/components/notice";
@@ -14,15 +15,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@gate
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@gateway/ui/components/ui/table";
 import { DAYS_LABEL, EVENT_DAYS, OUTCOME_LABEL, typeLabel, type EventDays, type Outcome } from "@/lib/security-events-shape";
 import { countLabels, findingId, OPINION_LABEL, REPORTABLE, splitFinding, VERDICT_LABEL, type LabelRow, type Suggestion, type Verdict } from "@/lib/security-review";
-import type { FindingRow } from "@/lib/security-review-store";
+import type { FindingRow, SilencedRow } from "@/lib/security-review-store";
 
 type Row = { id: string; verdict: Verdict; labelId: string };
 const keyOf = (f: FindingRow) => findingId({ requestId: f.request_id, guardrail: f.guardrail, finding: f.finding, stage: f.stage });
 const link = (days: number, guardrail: string | null) => `/security/review?days=${days}${guardrail ? `&guardrail=${guardrail}` : ""}`;
 
 /** Phase 4 G16: go through what the guardrails found and say whether it was right. Labels keep kinds, stages, scores and who judged, never request text. */
-export function SecurityReviewView({ findings, labels, suggestions, days, guardrail }: {
-  findings: FindingRow[] | null; labels: LabelRow[]; suggestions: { guardrail: string; current: number; s: Suggestion }[]; days: EventDays; guardrail: string | null;
+export function SecurityReviewView({ silenced: silencedIn, findings, labels, suggestions, days, guardrail }: {
+  silenced: SilencedRow[]; findings: FindingRow[] | null; labels: LabelRow[]; suggestions: { guardrail: string; current: number; s: Suggestion }[]; days: EventDays; guardrail: string | null;
 }) {
   const initial = new Map<string, Row>();
   for (const l of labels) if (l.verdict !== "false_negative") initial.set(findingId({ requestId: l.request_id, guardrail: l.guardrail, finding: l.finding, stage: l.stage }), { id: l.id, verdict: l.verdict as Verdict, labelId: l.id });
@@ -32,6 +33,9 @@ export function SecurityReviewView({ findings, labels, suggestions, days, guardr
   const [onlyOpen, setOnlyOpen] = useState(true);
   const [touched, setTouched] = useState<Set<string>>(new Set()); // rows reviewed in this visit stay in the list, so a misclick can be taken back
   const [pending, start] = useTransition();
+  const [silenced, setSilenced] = useState(silencedIn);
+  const [dlg, setDlg] = useState<{ f: FindingRow; scope: "project" | "org"; days: string } | null>(null);
+  const [dlgErr, setDlgErr] = useState<string | null>(null);
   const counts = countLabels([...marks.values(), ...misses.map(() => ({ verdict: "false_negative" }))]);
   const shown = (findings ?? []).filter((f) => !onlyOpen || !marks.has(keyOf(f)) || touched.has(keyOf(f)));
 
@@ -45,6 +49,18 @@ export function SecurityReviewView({ findings, labels, suggestions, days, guardr
     if (!m) return;
     const r = await removeLabel(m.labelId);
     if (r.ok) { const n = new Map(marks); n.delete(keyOf(f)); setMarks(n); }
+    setFlash(r.ok ? { kind: "success", text: r.message ?? "Removed." } : { kind: "danger", text: r.error });
+  });
+
+  const silence = () => dlg && start(async () => {
+    const r = await silenceFinding({ requestId: dlg.f.request_id, guardrail: dlg.f.guardrail, finding: dlg.f.finding, stage: dlg.f.stage }, dlg.scope, dlg.days === "none" ? null : Number(dlg.days), "");
+    if (!r.ok) { setDlgErr(r.error); return; }
+    setSilenced([{ id: r.id ?? "local-" + dlg.f.chunk_hash, project_id: null, guardrail: dlg.f.guardrail, label: dlg.f.finding, note: "", created_at: new Date().toISOString(), expires_at: dlg.days === "none" ? null : new Date(Date.now() + Number(dlg.days) * 86_400_000).toISOString() }, ...silenced]);
+    setDlg(null); setFlash({ kind: "success", text: r.message ?? "Done." });
+  });
+  const unsilence = (id: string) => start(async () => {
+    const r = await removeSuppression(id);
+    if (r.ok) setSilenced(silenced.filter((s) => s.id !== id));
     setFlash(r.ok ? { kind: "success", text: r.message ?? "Removed." } : { kind: "danger", text: r.error });
   });
 
@@ -104,6 +120,9 @@ export function SecurityReviewView({ findings, labels, suggestions, days, guardr
                             <div className="flex flex-wrap gap-2">
                               <Button variant="outline" size="sm" disabled={pending} onClick={() => mark(f, "confirmed")} aria-label={`Mark ${f.finding} in ${f.request_id} as correct`}><Check aria-hidden /> Correct</Button>
                               <Button variant="outline" size="sm" disabled={pending} onClick={() => mark(f, "false_positive")} aria-label={`Mark ${f.finding} in ${f.request_id} as a false alarm`}><Flag aria-hidden /> False alarm</Button>
+                              {f.chunk_hash && (f.guardrail === "injection" || f.guardrail === "harm") && (
+                                <Button variant="outline" size="sm" disabled={pending} onClick={() => { setDlgErr(null); setDlg({ f, scope: "project", days: "none" }); }} aria-label={`Never flag this again: ${f.finding} in ${f.request_id}`}><BellOff aria-hidden /> Never flag this again</Button>
+                              )}
                             </div>
                           )}
                         </TableCell>
@@ -116,6 +135,45 @@ export function SecurityReviewView({ findings, labels, suggestions, days, guardr
           )}
         </CardContent>
       </Card>
+
+      <Card data-testid="silenced">
+        <CardHeader>
+          <CardTitle>Silenced findings</CardTitle>
+          <CardDescription>Texts you told the gateway never to flag again, for prompt injection and harmful content. We keep a one-way fingerprint of the text, never the text. A different text, or the same text with a word changed, is still checked.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {silenced.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="silenced-empty">Nothing is silenced.</p> : (
+            <TableFrame>
+              <Table data-testid="silenced-table">
+                <TableHeader><TableRow><TableHead>Guardrail</TableHead><TableHead>Found</TableHead><TableHead>Applies to</TableHead><TableHead>Until</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {silenced.map((s) => (
+                    <TableRow key={s.id} data-testid="silenced-row">
+                      <TableCell>{typeLabel(s.guardrail)}</TableCell>
+                      <TableCell className="break-all">{splitFinding(s.label).base}</TableCell>
+                      <TableCell>{s.project_id ? "One project" : "Every project"}</TableCell>
+                      <TableCell className="whitespace-nowrap">{s.expires_at ? s.expires_at.slice(0, 10) : "No end date"}</TableCell>
+                      <TableCell className="text-right"><Button variant="ghost" size="sm" disabled={pending} onClick={() => unsilence(s.id)} aria-label={`Flag again: ${s.label}`}>Flag again</Button></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableFrame>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog isOpen={dlg !== null} onClose={() => setDlg(null)} title="Never flag this again?"
+        footer={<><Button variant="ghost" onClick={() => setDlg(null)}>Cancel</Button><Button disabled={pending} onClick={silence}>{pending ? "Saving…" : "Never flag this again"}</Button></>}>
+        {dlg && (
+          <div className="flex flex-col gap-4">
+            {dlgErr && <FlashAlert flash={{ kind: "danger", text: dlgErr }} />}
+            <p className="text-sm">The text behind this finding of {typeLabel(dlg.f.guardrail).toLowerCase()} will no longer be flagged, counted or refused. Any other text is still checked.</p>
+            <SimpleSelect label="Where" showLabel value={dlg.scope} onChange={(v) => setDlg({ ...dlg, scope: v as "project" | "org" })} items={[["project", "This project only"], ["org", "Every project of the organization"]]} />
+            <SimpleSelect label="For how long" showLabel value={dlg.days} onChange={(v) => setDlg({ ...dlg, days: v })} items={[["none", "No end date"], ["30", "30 days"], ["90", "90 days"]]} />
+          </div>
+        )}
+      </Dialog>
 
       <MissedCard misses={misses} onSaved={(l) => setMisses([l, ...misses])} onRemoved={(id) => setMisses(misses.filter((m) => m.id !== id))} setFlash={setFlash} />
 

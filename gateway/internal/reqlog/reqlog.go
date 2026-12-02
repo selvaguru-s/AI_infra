@@ -130,6 +130,8 @@ type Verdict struct {
 	Count     int     `json:"count"`
 	Score     float64 `json:"score"`
 	LatencyMS float64 `json:"latency_ms"`
+	// ChunkHash (M6) is the keyed fingerprint of the text the strongest finding of this verdict came from (injection and harm models), so a person can say "never again".
+	ChunkHash string `json:"chunk_hash,omitempty"`
 }
 
 // Span is one timed step of a request (auth, cache, a provider attempt, ...). Times are Unix microseconds.

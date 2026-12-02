@@ -1224,3 +1224,10 @@ The setup checklist moved from Home to its own page `/get-started` (components/s
 - Stored as the customer sent it (trimmed, at most 128 characters, control characters drop it). It is the customer's own id; the docs tell them to send an opaque id, not an email or a name.
 - Read at the top of guardInput so a refused request still says who it was for, which is when the security events matter most.
 - `chunk_hash` is added to security_events now (empty until M6) to keep it to one ClickHouse schema change.
+
+## M6: the suppress list (2026-12-02)
+- Silence by a keyed fingerprint of the chunk, never by text: HMAC-SHA256(salt, guardrail + normalized text), 16 bytes. An organization-wide random salt (not an env secret) so it can be rotated per org and travels with the policy; only the service role gets it (the dashboard's session sees the list but never the salt).
+- The fingerprint is computed by the gateway at finding time and stored on the security event; the dashboard copies it from ClickHouse on the server. The browser never supplies a hash, so nobody can silence a text they have not seen flagged.
+- Injection and harm only: those models judge chunks of text. The personal-data model judges entities inside whole texts; a name false alarm is better handled by the threshold or a future allow-list of names, not by this.
+- A silenced chunk is dropped BEFORE counting, so the verdict's count, score, grey-zone second opinion and the refusal all ignore it.
+- Honest limit: the inline check uses shorter chunks than the background check, so a long text can have two fingerprints and be silenced in only one of them. A one-chunk message is the same in both.

@@ -251,7 +251,7 @@ func (d Deps) injectionInline(w http.ResponseWriter, r *http.Request, api string
 	sp := trace.From(r.Context()).Start("guardrails.injection", "", "mode", "block", "fail", g.Fail)
 	var vs []reqlog.Verdict
 	ms, err := d.runModel(func(budget time.Duration) (e error) {
-		vs, e = guard.CheckInjection(r.Context(), d.Sidecar, api, body, g, guard.InlineLimits, budget)
+		vs, e = guard.CheckInjection(guard.WithPolicySuppress(r.Context(), gwctx.Key(r.Context()).Security), d.Sidecar, api, body, g, guard.InlineLimits, budget)
 		return e
 	})
 	switch {
@@ -360,7 +360,7 @@ func (d Deps) harmCheck(r *http.Request, texts []string, g keystore.GuardrailPol
 	}
 	var mv []reqlog.Verdict
 	_, err := d.runModel(func(budget time.Duration) (e error) {
-		mv, e = guard.CheckHarmModel(r.Context(), d.Sidecar, harmChunks(kind, texts), g, stage, budget)
+		mv, e = guard.CheckHarmModel(guard.WithPolicySuppress(r.Context(), gwctx.Key(r.Context()).Security), d.Sidecar, harmChunks(kind, texts), g, stage, budget)
 		return e
 	})
 	ms := float64(time.Since(t0).Microseconds()) / 1000
@@ -899,7 +899,7 @@ func (s *securitySink) one(rec reqlog.Record) {
 			vs = append(vs, unavailableVerdict(guard.Injection, guard.In))
 		}
 		if g, ok := guard.InjectionPolicy(rec.SecPolicy); ok && g.Mode != keystore.ModeBlock && s.model != nil { // block mode was checked while the request waited
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			ctx, cancel := context.WithTimeout(guard.WithPolicySuppress(context.Background(), rec.SecPolicy), 10*time.Second)
 			found, grey, err := guard.CheckInjectionGrey(ctx, s.model, rec.API, rec.SecIn, g, guard.DefaultLimits, 8*time.Second) // background: it holds nothing up, so the full view and seconds of time
 			cancel()
 			s.enqueueGrey(rec, grey)
@@ -981,7 +981,7 @@ func (s *securitySink) harmVerdicts(rec reqlog.Record, g keystore.GuardrailPolic
 	}
 	if s.model != nil {
 		g.Mode = keystore.ModeFlag
-		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		ctx, cancel := context.WithTimeout(guard.WithPolicySuppress(context.Background(), rec.SecPolicy), 12*time.Second)
 		mv, grey, err := guard.CheckHarmModelGrey(ctx, s.model, harmChunks(kind, ts), g, stage, 10*time.Second)
 		cancel()
 		s.enqueueGrey(rec, grey)

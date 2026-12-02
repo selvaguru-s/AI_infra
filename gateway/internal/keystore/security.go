@@ -38,6 +38,32 @@ type GuardrailPolicy struct {
 	Deny  []string `json:"deny,omitempty"`
 }
 
+// Suppress is the list of findings to leave out, by the keyed fingerprint of the text they came from (never the text).
+type Suppress struct {
+	Salt  string         `json:"salt,omitempty"`
+	Items []SuppressItem `json:"items,omitempty"`
+}
+
+// SuppressItem silences one finding of one guardrail for the one piece of text with this fingerprint.
+type SuppressItem struct {
+	Guardrail string `json:"g"`
+	Label     string `json:"l"`
+	Hash      string `json:"h"`
+}
+
+// Has reports whether this exact finding is on the list.
+func (s *Suppress) Has(guardrail, label, hash string) bool {
+	if s == nil || hash == "" {
+		return false
+	}
+	for _, it := range s.Items {
+		if it.Hash == hash && it.Guardrail == guardrail && it.Label == label {
+			return true
+		}
+	}
+	return false
+}
+
 // Inline reports whether this guardrail must run inside the request (it can change or refuse it) rather than in the background.
 func (g GuardrailPolicy) Inline() bool { return g.Mode == ModeMask || g.Mode == ModeBlock }
 
@@ -57,6 +83,8 @@ type SecurityPolicy struct {
 	Judge bool `json:"judge,omitempty"`
 	// Routing (G14) narrows which catalog routes a request may use. Nil = no restriction.
 	Routing *RoutingPolicy `json:"routing,omitempty"`
+	// Suppress (M6): findings an owner said never to flag again, and the organization's salt for fingerprinting text. Nil = none.
+	Suppress *Suppress `json:"suppress,omitempty"`
 }
 
 // RoutingPolicy: never use a route whose provider may train on the data, and only use routes in the listed regions.
@@ -168,10 +196,11 @@ func ParseSecurityPolicy(raw []byte) *SecurityPolicy {
 		Streaming struct {
 			HoldBack bool `json:"hold_back"`
 		} `json:"streaming"`
-		Rules   []TopicRule     `json:"rules"`
-		Schema  json.RawMessage `json:"schema"`
-		Judge   bool            `json:"judge"`
-		Routing *struct {
+		Rules    []TopicRule     `json:"rules"`
+		Schema   json.RawMessage `json:"schema"`
+		Judge    bool            `json:"judge"`
+		Suppress *Suppress       `json:"suppress"`
+		Routing  *struct {
 			NoTraining bool      `json:"no_training"`
 			Regions    *[]string `json:"regions"`
 		} `json:"routing"`
@@ -181,6 +210,9 @@ func ParseSecurityPolicy(raw []byte) *SecurityPolicy {
 	}
 	out := &SecurityPolicy{Guardrails: make(map[string]GuardrailPolicy, len(in.Guardrails)), HoldBack: in.Streaming.HoldBack}
 	out.Judge = in.Judge
+	if in.Suppress != nil && (in.Suppress.Salt != "" || len(in.Suppress.Items) > 0) {
+		out.Suppress = in.Suppress
+	}
 	if hasSchema(in.Schema) {
 		out.Schema = in.Schema
 	}

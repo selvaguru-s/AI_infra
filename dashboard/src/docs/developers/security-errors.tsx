@@ -38,6 +38,13 @@ export default function SecurityErrors() {
         <li>Each model-based guardrail also has a fail setting: <em>open</em> (the request goes through and is recorded as <code>skipped</code>) or <em>closed</em> (<code>security_check_unavailable</code>).</li>
       </ul>
 
+      <h2>Silenced findings</h2>
+      <p>
+        Each finding of the injection and harm models is stored with a <code>chunk_hash</code>: HMAC-SHA256 of the lower-cased, whitespace-collapsed chunk with your organization&apos;s secret salt, cut to 16 bytes. Owners and admins can put a hash on the
+        silence list (<strong>Never flag this again</strong>); a finding with the same guardrail, label and hash is then dropped before it is counted, recorded or refused. The salt stays inside the gateway. The check that waits for the request cuts shorter chunks than the
+        background check, so a long text can have two different hashes; a message that fits in one chunk has one. Personal-data and rule-based findings cannot be silenced this way.
+      </p>
+
       <h2>Tool allow and deny lists</h2>
       <p>
         The <code>tool_abuse</code> guardrail takes two optional lists of tool names (up to 40 each, letters, digits, <code>_ . : -</code>): <code>deny</code> refuses a call to any name on it, and <code>allow</code>, when present,

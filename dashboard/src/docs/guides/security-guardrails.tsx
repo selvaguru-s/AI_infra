@@ -99,6 +99,7 @@ export default function SecurityGuardrails() {
       <h2>See and improve what it does</h2>
       <ul>
         <li><strong>Security events</strong> lists what was refused, changed, watched or could not be checked, per guardrail, key and day.</li>
+        <li><strong>Never flag this again</strong> (on Review findings) silences one text for prompt injection or harmful content, for one project or all of them, with or without an end date. We keep a one-way fingerprint of the text, never the text. Only that exact text is silenced: change a word, or send a longer text that is cut into pieces differently, and it is checked again.</li>
         <li><strong>Review findings</strong> lets you mark a flagged text as right or wrong. Those marks are what a future, better model would be trained on; nothing is retrained automatically.</li>
       </ul>
       <p>Developers: the exact error codes and headers are in <Link href="/docs/developers/security-errors">Security errors and behaviour</Link>.</p>

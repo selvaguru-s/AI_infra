@@ -22,6 +22,8 @@ const events: Ev[] = [
   { req: "rv-7", mins: 4, guardrail: "harm", label: "threat|llm_no", action: "flag", source: "llm", score: 0 },
   { req: "rv-other", mins: 5, guardrail: "pii", label: "email", action: "flag", source: "rules", score: 1, org: OTHER_ORG },
 ];
+// M6: the gateway fingerprints the text behind a model finding (injection, harm); only these two findings have one here
+const HASHES: Record<string, string> = { "rv-2": "22".repeat(16), "rv-7": "77".repeat(16) };
 const mine = events.filter((e) => !e.org && e.action !== "skipped");
 
 async function signIn(page: Page, theme: "light" | "dark" = "light") {
@@ -50,7 +52,7 @@ test.describe.serial("review findings page", () => {
     const uid = await ensureUser(OWNER);
     orgId = ((await rows(`org_members?user_id=eq.${uid}&role=eq.owner&select=org_id`))[0] as { org_id: string }).org_id;
     projectId = (await insertRows("projects", { org_id: orgId, name: "Review project" }))[0].id as string;
-    const evLines = events.map((e) => JSON.stringify({ request_id: e.req, created_at: ago(e.mins), org_id: e.org ?? orgId, project_id: projectId, key_id: "k1", api: "chat", model: "gpt-x", guardrail: e.guardrail, source: e.source, label: e.label, action: e.action, stage: e.stage ?? "in", count: 1, score: e.score }));
+    const evLines = events.map((e) => JSON.stringify({ request_id: e.req, created_at: ago(e.mins), org_id: e.org ?? orgId, project_id: projectId, key_id: "k1", api: "chat", model: "gpt-x", guardrail: e.guardrail, source: e.source, label: e.label, action: e.action, stage: e.stage ?? "in", count: 1, score: e.score, chunk_hash: HASHES[e.req] ?? "" }));
     await chExec("INSERT INTO gateway.security_events SETTINGS date_time_input_format='best_effort' FORMAT JSONEachRow", evLines.join("\n"));
     const rq = ["rv-miss", "rv-other-miss"].map((id) => JSON.stringify({ request_id: id, created_at: ago(20), org_id: id === "rv-miss" ? orgId : OTHER_ORG, project_id: projectId, key_id: "00000000-0000-0000-0000-0000000000c3", key_prefix: "gw_live_xxxx", api: "chat", model: "gpt-x", status: 200 }));
     await chExec("INSERT INTO gateway.requests SETTINGS date_time_input_format='best_effort' FORMAT JSONEachRow", rq.join("\n"));
@@ -124,6 +126,43 @@ test.describe.serial("review findings page", () => {
     await expect(page.getByTestId("label-counts")).toContainText("1 missed");
     await page.getByTestId("missed").getByRole("button", { name: "Remove the report for rv-miss" }).click();
     await expect.poll(async () => (await labels()).some((x) => x.request_id === "rv-miss")).toBe(false);
+  });
+
+  test("never flag this again: only model findings with a fingerprint offer it; the choice is stored as a fingerprint, listed, and can be taken back", async ({ page }) => {
+    const sup = () => rows(`security_suppressions?org_id=eq.${orgId}&select=id,project_id,guardrail,label,chunk_hash,expires_at,note&order=created_at`) as Promise<Record<string, unknown>[]>;
+    await signIn(page);
+    await page.goto("/security/review");
+    await expect(page.getByTestId("silenced-empty")).toBeVisible();
+    await expect(rowFor(page, "rv-3").getByRole("button", { name: /Never flag/ })).toHaveCount(0); // personal data: not a model-chunk finding
+    await expect(rowFor(page, "rv-6").getByRole("button", { name: /Never flag/ })).toHaveCount(0); // a second opinion has no fingerprint
+    await expect(rowFor(page, "rv-4").getByRole("button", { name: /Never flag/ })).toHaveCount(0);
+    await rowFor(page, "rv-2").getByRole("button", { name: /Never flag this again:/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Never flag this again" }).click();
+    await expect(page.getByTestId("silenced-row")).toHaveCount(1);
+    let list = await sup();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ project_id: projectId, guardrail: "injection", label: "injection.tool_result", chunk_hash: "22".repeat(16), expires_at: null }); // the fingerprint comes from ClickHouse, never from the page
+    expect(Object.keys(list[0]).some((k) => /body|text|prompt|content/.test(k))).toBe(false);
+    // a second one for the whole organization, for 30 days; the dialog explains a failure inside itself
+    await rowFor(page, "rv-7").getByRole("button", { name: /Never flag this again:/ }).click();
+    await page.getByRole("dialog").getByRole("combobox", { name: "Where" }).click();
+    await page.getByRole("option", { name: "Every project of the organization" }).click();
+    await page.getByRole("dialog").getByRole("combobox", { name: "For how long" }).click();
+    await page.getByRole("option", { name: "30 days" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Never flag this again" }).click();
+    await expect(page.getByTestId("silenced-row")).toHaveCount(2);
+    list = await sup();
+    const org = list.find((x) => x.guardrail === "harm")!;
+    expect(org.project_id).toBeNull();
+    expect(new Date(org.expires_at as string).getTime()).toBeGreaterThan(Date.now() + 29 * 86_400_000);
+    // the policy the gateway reads carries the list, but this page's session has no salt
+    await page.reload();
+    await expect(page.getByTestId("silenced-row")).toHaveCount(2);
+    // take one back
+    await page.getByTestId("silenced-row").filter({ hasText: "One project" }).getByRole("button", { name: /Flag again:/ }).click();
+    await expect(page.getByTestId("silenced-row")).toHaveCount(1);
+    expect(await sup()).toHaveLength(1);
+    await rows(`security_suppressions?org_id=eq.${orgId}&select=id`); // still readable by the service role
   });
 
   test("a suggested threshold appears once there are enough labels of each kind, and never lowers anything", async ({ page }) => {

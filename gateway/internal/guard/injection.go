@@ -93,9 +93,11 @@ func CheckInjectionGrey(ctx context.Context, c Classifier, api string, body []by
 	ms := float64(time.Since(t0).Microseconds()) / 1000
 	thr := InjectionThreshold(g)
 	type agg struct {
-		n   int
-		max float64
+		n    int
+		max  float64
+		hash string
 	}
+	sup := suppressOf(ctx)
 	by := map[Kind]*agg{}
 	var grey []GreyCase
 	for _, r := range resp.Results {
@@ -107,6 +109,10 @@ func CheckInjectionGrey(ctx context.Context, c Classifier, api string, body []by
 			continue
 		}
 		k := slice.Chunks[i].Kind
+		h, skip := skipSuppressed(sup, Injection, Injection+"."+string(k), slice.Chunks[i].Text)
+		if skip { // an owner said never to flag this text again
+			continue
+		}
 		if r.Score < InjectionBlockThreshold { // sure enough to record, not sure enough to refuse: a second opinion may help
 			grey = append(grey, GreyCase{Guardrail: Injection, Label: Injection + "." + string(k), Stage: In, Score: r.Score, Text: slice.Chunks[i].Text})
 		}
@@ -114,6 +120,9 @@ func CheckInjectionGrey(ctx context.Context, c Classifier, api string, body []by
 			by[k] = &agg{}
 		}
 		by[k].n++
+		if r.Score >= by[k].max {
+			by[k].hash = h
+		}
 		by[k].max = max(by[k].max, r.Score)
 	}
 	act := Flag
@@ -122,7 +131,7 @@ func CheckInjectionGrey(ctx context.Context, c Classifier, api string, body []by
 	}
 	var out []reqlog.Verdict
 	for k, a := range by {
-		out = append(out, reqlog.Verdict{Guardrail: Injection, Source: SourceModel, Label: Injection + "." + string(k), Action: act, Stage: In, Count: a.n, Score: a.max, LatencyMS: ms})
+		out = append(out, reqlog.Verdict{Guardrail: Injection, Source: SourceModel, Label: Injection + "." + string(k), Action: act, Stage: In, Count: a.n, Score: a.max, LatencyMS: ms, ChunkHash: a.hash})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
 	return out, grey, nil

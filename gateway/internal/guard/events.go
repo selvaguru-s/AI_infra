@@ -54,7 +54,7 @@ func EventsOf(rec reqlog.Record, vs []reqlog.Verdict) []Event {
 	out := make([]Event, 0, len(vs))
 	for _, v := range vs {
 		out = append(out, Event{RequestID: rec.RequestID, CreatedAt: rec.CreatedAt, OrgID: rec.OrgID, ProjectID: rec.ProjectID, KeyID: rec.KeyID, API: rec.API, Model: rec.Model,
-			Guardrail: v.Guardrail, Source: v.Source, Label: v.Label, Action: v.Action, Stage: v.Stage, Count: v.Count, Score: v.Score, LatencyMS: v.LatencyMS, EndUserID: rec.EndUser})
+			Guardrail: v.Guardrail, Source: v.Source, Label: v.Label, Action: v.Action, Stage: v.Stage, Count: v.Count, Score: v.Score, LatencyMS: v.LatencyMS, EndUserID: rec.EndUser, ChunkHash: v.ChunkHash})
 	}
 	return out
 }
